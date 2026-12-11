@@ -33,6 +33,17 @@ jobs:
           $r | Format-Table ScriptName, Line, RuleName, Message -AutoSize -Wrap
           if ($r) { throw "$($r.Count) erreur(s) d'analyse statique" }
 
+      - name: Analyse statique (avertissements, non bloquant)
+        shell: powershell
+        continue-on-error: true
+        run: |
+          $w = @(Invoke-ScriptAnalyzer -Path ./src -Recurse -Severity Warning)
+          $w | Format-Table ScriptName, Line, RuleName, Message -AutoSize -Wrap
+          $lines = @("### Avertissements PSScriptAnalyzer : $($w.Count)", '')
+          $w | Group-Object RuleName | Sort-Object Count -Descending |
+              ForEach-Object { $lines += "- $($_.Name) : $($_.Count)" }
+          $lines | Out-File -FilePath $env:GITHUB_STEP_SUMMARY -Append -Encoding utf8
+
       - name: Tests Pester (Windows PowerShell 5.1)
         shell: powershell
         run: |

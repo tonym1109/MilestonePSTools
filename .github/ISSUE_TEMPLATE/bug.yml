@@ -1,0 +1,40 @@
+name: Signaler un bug
+description: Quelque chose ne fonctionne pas comme prevu
+labels: ["bug"]
+body:
+  - type: input
+    id: version
+    attributes:
+      label: Version de Milestone Toolkit
+      description: Visible dans Accueil > A propos, ou dans le titre de la fenetre.
+      placeholder: "5.1.0"
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Ce que vous avez fait
+      description: Les etapes, dans l'ordre (page, bouton, options choisies).
+    validations:
+      required: true
+  - type: textarea
+    id: actual
+    attributes:
+      label: Ce qui s'est passe
+      description: Message d'erreur, comportement observe. Une capture d'ecran aide.
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: Ce que vous attendiez
+    validations:
+      required: true
+  - type: checkboxes
+    id: diagnostic
+    attributes:
+      label: Pack diagnostic
+      description: Page Journal > bouton "Pack diagnostic". Le fichier est anonymise (pas de mot de passe ni d'adresse). Glissez-le dans ce ticket.
+      options:
+        - label: J'ai joint le pack diagnostic a ce ticket
+          required: true

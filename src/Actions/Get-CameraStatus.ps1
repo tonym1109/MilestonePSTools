@@ -68,6 +68,6 @@
             & $Log ($script:T.CS_LogExported -f $csvPath)
             Register-ActionOutput -Path $csvPath
         }
-        catch { & $Log ("ERREUR: Export CSV : $_") }
+        catch { & $Log ("ERREUR: Export CSV : $_") }  # TODO lang : cle Err_ExportCsv
     }
 }
