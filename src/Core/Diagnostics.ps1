@@ -116,9 +116,11 @@ function Get-DiagnosticReplacements {
     param([string[]]$ServerNames = @())
     $map = @{}
     $add = { param($value, $tag) if ($value -and "$value".Trim().Length -ge 3) { $map["$value".Trim()] = $tag } }
+    # Domaine d'abord : sur un poste hors domaine, Windows renvoie le nom du poste
+    # comme domaine, et le repere [POSTE] (ecrit ensuite) doit l'emporter.
+    & $add ([System.Environment]::UserDomainName) '[DOMAINE]'
     & $add ([System.Environment]::MachineName) '[POSTE]'
     & $add ([System.Environment]::UserName) '[UTILISATEUR]'
-    & $add ([System.Environment]::UserDomainName) '[DOMAINE]'
     foreach ($s in $ServerNames) {
         if (-not $s) { continue }
         & $add $s '[SERVEUR]'
