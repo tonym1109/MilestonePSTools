@@ -66,8 +66,25 @@ function Get-DashboardData {
         catch [System.Management.Automation.ParameterBindingException] {
             $script:_DB_Cams = @(Get-VmsCamera -ErrorAction Stop)
         }
+        # Modele, adresse et serveur d'enregistrement : facultatifs (vue Cameras). Un echec
+        # ici ne doit pas faire echouer la collecte des cameras.
+        $hwByPath = @{}
+        try {
+            foreach ($rs in @(Get-VmsRecordingServer -ErrorAction Stop)) {
+                foreach ($hw in @(Get-VmsHardware -RecordingServer $rs -ErrorAction Stop)) {
+                    $hwByPath["$($hw.Path)"] = [pscustomobject]@{ Model = "$($hw.Model)"; Address = "$($hw.Address)"; Server = "$($rs.Name)" }
+                }
+            }
+        }
+        catch { Write-ToolkitErrorLog $_ -Context 'Tableau de bord / details materiel' -Level 'WARN' }
         $data.Cameras = @($script:_DB_Cams | ForEach-Object {
-            [pscustomobject]@{ Id = "$($_.Id)"; Name = $_.Name; Enabled = [bool]$_.Enabled }
+            $hw = $hwByPath["$($_.ParentItemPath)"]
+            [pscustomobject]@{
+                Id = "$($_.Id)"; Name = $_.Name; Enabled = [bool]$_.Enabled
+                Model = if ($hw) { $hw.Model } else { '' }
+                Address = if ($hw) { $hw.Address } else { '' }
+                RecordingServer = if ($hw) { $hw.Server } else { '' }
+            }
         })
     }
     $vmsCameras = @($script:_DB_Cams | Where-Object { $_ })

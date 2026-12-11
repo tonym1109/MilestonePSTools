@@ -105,3 +105,33 @@ Describe 'Traductions et rapport HTML' {
         $html | Should -Match '&lt;script&gt;'
     }
 }
+
+Describe 'Conseils et echeance des licences' {
+    It 'chaque type de point d attention a un conseil dans les deux langues' {
+        $keys = @('HS_CamNotResponding','HS_LicExpired','HS_LicExpiresSoon','HS_LicNotLicensed','HS_LicInGrace',
+                  'HS_RetNoRecording','HS_RetShort','HS_RetStale','HS_SectionUnavailable')
+        $en = @{}
+        $script:AppVersion = '0.0.0'
+        $saved = $script:T
+        . (Join-Path $PSScriptRoot '..\src\Lang\en.ps1'); $en = $script:T
+        $script:T = $saved
+        foreach ($k in $keys) {
+            $issue = [pscustomobject]@{ MessageKey = $k }
+            (Get-HealthAdvice -Issue $issue -Strings $script:T) | Should -Not -BeNullOrEmpty -Because "fr $k"
+            (Get-HealthAdvice -Issue $issue -Strings $en)       | Should -Not -BeNullOrEmpty -Because "en $k"
+        }
+    }
+    It 'cle inconnue : conseil vide' {
+        Get-HealthAdvice -Issue ([pscustomobject]@{ MessageKey = 'HS_Inconnue' }) -Strings $script:T | Should -Be ''
+    }
+    It 'jours avant la prochaine expiration (negatif si expiree, null si perpetuelles)' {
+        $d = [pscustomobject]@{ Licenses = @(
+            [pscustomobject]@{ Name = 'A'; ExpirationDate = '2027-12-31' }
+            [pscustomobject]@{ Name = 'B'; ExpirationDate = [datetime]'2026-12-23' }
+            [pscustomobject]@{ Name = 'C'; ExpirationDate = 'N/A' }) }
+        Get-LicenseMinDays -Data $d -Now $script:Now | Should -Be 12
+        Get-LicenseMinDays -Data ([pscustomobject]@{ Licenses = @([pscustomobject]@{ Name = 'X'; ExpirationDate = '2026-12-01' }) }) -Now $script:Now | Should -Be -10
+        Get-LicenseMinDays -Data ([pscustomobject]@{ Licenses = @([pscustomobject]@{ Name = 'X'; ExpirationDate = 'N/A' }) }) -Now $script:Now | Should -BeNullOrEmpty
+        Get-LicenseMinDays -Data ([pscustomobject]@{ Licenses = @() }) -Now $script:Now | Should -BeNullOrEmpty
+    }
+}

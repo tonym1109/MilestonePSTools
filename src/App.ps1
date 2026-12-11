@@ -10,8 +10,8 @@
       3. Modules et connexion au serveur Milestone
       4. Fenetre : textes traduits, aide contextuelle
       5. Journal, file d'attente et execution des actions (Submit-ToolkitTask)
-      6. Tableau de bord sante
-      7. Evenements des boutons
+      6. Accueil (sante du parc) et page Cameras
+      7. Evenements des boutons, mise a jour
 #>
 
 param(
@@ -47,7 +47,7 @@ $script:ActionFiles = @(
 )
 
 # ServerConnection / UpdateCheck : utiles a la fenetre principale seulement (changer de serveur, mise a jour)
-foreach ($core in @('ConsoleWindow') + $script:TaskCoreFiles + @('Show-SettingsWindow', 'ServerConnection', 'UpdateCheck')) {
+foreach ($core in @('ConsoleWindow') + $script:TaskCoreFiles + @('CameraView', 'Show-SettingsWindow', 'ServerConnection', 'UpdateCheck')) {
     . (Join-Path $script:SrcPath "Core/$core.ps1")
 }
 foreach ($action in $script:ActionFiles) { . (Join-Path $script:SrcPath "Actions/$action.ps1") }
@@ -201,97 +201,185 @@ $script:C      = $ui.Controls       # tous les controles nommes : $C.BtnSettings
 $C = $script:C
 
 # --- Textes traduits
-$C.LblOutputDirHeader.Text = $script:T.MW_LblOutputDir
-$C.LblModeCapture.Text     = $script:T.MW_LblModeCapture
-$C.LblDate.Text            = $script:T.MW_LblDate
-$C.LblHeure.Text           = $script:T.MW_LblHeure
-$C.LblSnapshots.Text       = $script:T.MW_LblSnapshots
-$C.LblGestion.Text         = $script:T.MW_LblGestion
-$C.LblMonitoring.Text      = $script:T.MW_LblMonitoring
-$C.LblDiagnostic.Text      = $script:T.MW_LblDiagnostic
-$C.LblVersion.Text         = $script:T.MW_Version
-$C.BtnOutputDir.Content    = $script:T.MW_BtnOutputDir
-$C.BtnOpenOutput.Content   = $script:T.MW_BtnOpenOutput
-$C.BtnChangeServer.Content = $script:T.MW_BtnChangeServer
-$C.BtnClearLog.Content     = $script:T.MW_BtnClearLog
-$C.BtnLogFolder.Content    = $script:T.MW_BtnLogFolder
-$C.BtnLogFolder.ToolTip    = $script:T.TT_LogFolder
-$C.BtnDiagnostic.Content   = $script:T.MW_BtnDiagnostic
-$C.BtnDiagnostic.ToolTip   = $script:T.TT_Diagnostic
-$C.TxtJournalHint.Text     = $script:T.MW_JournalHint
-$C.BtnCancel.Content       = $script:T.MW_BtnCancel
-$C.BtnOpenResult.Content   = $script:T.MW_BtnOpenResult
-$C.BtnSettings.Content.Children[1].Text = $script:T.MW_BtnSettings
-$C.TabDashboard.Header     = $script:T.MW_TabDashboard
-$C.TabJournal.Header       = $script:T.MW_TabJournal
-$C.SimulationText.Text     = $script:T.MW_SimulationBanner
-$C.TxtBadgeGroup.Text      = $script:T.MW_BadgeWrite
-$C.TxtBadgeAlarms.Text     = $script:T.MW_BadgeWrite
+# Controles dont le texte vient de la langue : nom du controle -> cle de traduction
+$textKeys = [ordered]@{
+    TxtNavHome = 'NV_Home'; TxtNavCameras = 'NV_Cameras'; TxtNavExports = 'NV_Exports'
+    TxtNavChanges = 'NV_Changes'; TxtNavJournal = 'NV_Journal'; TxtBtnSettings = 'MW_BtnSettings'
+    LblVersion = 'MW_Version'; SimulationText = 'MW_ModeEssai'
+    UpdateSub = 'HM_UpdateSub'
+    TxtNotAnalysedTitle = 'HM_NotAnalysedTitle'; TxtNotAnalysedBody = 'HM_NotAnalysedBody'
+    TxtTasksTitle = 'HM_TasksTitle'; TxtTasksHint = 'HM_TasksHint'
+    DbTitle = 'DB_Title'; DbIssuesTitle = 'HS_IssuesTitle'; DbPlaceholder = 'HS_NoIssues'; RingSub = 'HM_RingOnline'
+    Kpi1Title = 'HS_CardCameras'; Kpi2Title = 'HS_CardOffline'; Kpi3Title = 'HM_KpiLicense'
+    Kpi4Title = 'HS_CardServers'; Kpi5Title = 'HS_CardRetention'
+    TxtCamTitle = 'CV_Title'; TxtCamEmptyTitle = 'CV_EmptyTitle'; TxtCamEmptyBody = 'CV_EmptyBody'
+    TxtCamNoRows = 'CV_NoRows'; TxtDetTitle = 'CV_DetailTitle'; DetEmpty = 'CV_DetailNone'
+    LblDetModel = 'CV_ColModel'; LblDetServer = 'CV_ColServer'; LblDetAddress = 'CV_Address'
+    LblDetRetention = 'CV_ColRetention'; LblDetFirst = 'CV_FirstRec'; LblDetLast = 'CV_LastRec'
+    TxtExTitle = 'EX_Title'; TxtExSub = 'EX_Sub'; TxtExGroupReports = 'EX_GroupReports'; TxtExGroupSnaps = 'EX_GroupSnaps'
+    LblModeCapture = 'EX_CaptureMode'; LblOutputDirHeader = 'MW_LblOutputDir'; LblDate = 'MW_LblDate'; LblHeure = 'MW_LblHeure'
+    TxtChTitle = 'CH_Title'; TxtChSub = 'CH_Sub'; TxtChWarn = 'CH_Warn'
+    TagTextGroupByModel = 'HM_TagWrite'; TagTextAlarms = 'HM_TagWrite'
+    TxtJnTitle = 'MW_LblJournal'; TxtJournalHint = 'MW_JournalHint'
+    TxtTaskPanelTitle = 'TK_PanelTitle'; TxtTaskPanelHint = 'TK_PanelHint'
+}
+foreach ($name in $textKeys.Keys) { $C[$name].Text = $script:T[$textKeys[$name]] }
+
+# Boutons et cases : meme principe pour la propriete Content
+$contentKeys = [ordered]@{
+    BtnChangeServer = 'MW_BtnChangeServer'; BtnUpdateNotes = 'HM_UpdateNotes'; BtnUpdateInstall = 'HM_UpdateInstall'
+    BtnAnalyse = 'HM_BtnAnalyse'; BtnCamAnalyse = 'HM_BtnAnalyse'; BtnDbRefresh = 'HM_BtnRerun'; BtnDbReport = 'HM_BtnClientReport'
+    ChkDbRetention = 'DB_ChkRetention'; ChkDbRetention2 = 'DB_ChkRetention'
+    BtnCamExport = 'CV_BtnExport'; BtnCamSnapshot = 'CV_BtnSnap'; BtnCamRefresh = 'CV_BtnRefresh'
+    BtnOutputDir = 'MW_BtnOutputDir'; BtnOpenOutput = 'MW_BtnOpenOutput'
+    BtnClearLog = 'MW_BtnClearLog'; BtnLogFolder = 'MW_BtnLogFolder'; BtnDiagnostic = 'MW_BtnDiagnostic'
+}
+foreach ($name in $contentKeys.Keys) { $C[$name].Content = $script:T[$contentKeys[$name]] }
+$C.BtnLogFolder.ToolTip  = $script:T.TT_LogFolder
+$C.BtnDiagnostic.ToolTip = $script:T.TT_Diagnostic
+$C.CamFilter.ToolTip     = $script:T.CV_FilterHint
 $C.SnapshotMode.Items[0].Content = $script:T.MW_CbiLive
 $C.SnapshotMode.Items[1].Content = $script:T.MW_CbiHistorique
-$C.ActionStatus.Text       = $script:T.MW_StatusReady
+$C.SimulationBanner.ToolTip = $script:T.MW_SimulationBanner
+$C.NavChangesBadge.ToolTip  = $script:T.HM_TagWrite
+$C.CamGrid.Columns[0].Header = $script:T.CV_ColName
+$C.CamGrid.Columns[1].Header = $script:T.CV_ColState
+$C.CamGrid.Columns[2].Header = $script:T.CV_ColModel
+$C.CamGrid.Columns[3].Header = $script:T.CV_ColServer
+$C.CamGrid.Columns[4].Header = $script:T.CV_ColRetention
 
-$C.DbTitle.Text            = $script:T.DB_Title
-$C.BtnDbRefresh.Content    = $script:T.DB_BtnRefresh
-$C.BtnDbReport.Content     = $script:T.DB_BtnReport
-$C.ChkDbRetention.Content  = $script:T.DB_ChkRetention
-$C.DbIssuesTitle.Text      = $script:T.HS_IssuesTitle
-$C.DbPlaceholder.Text      = $script:T.DB_NotLoaded
+# Accessibilite : boutons sans texte et elements de navigation (lus par les lecteurs d'ecran)
+function Set-AutomationName {
+    param($Control, [string]$Name)
+    [System.Windows.Automation.AutomationProperties]::SetName($Control, $Name)
+}
+Set-AutomationName $C.BtnUpdateClose $script:T.HM_Dismiss
+Set-AutomationName $C.BtnTasksHide   $script:T.TK_BtnHide
+Set-AutomationName $C.CamFilter      $script:T.CV_FilterHint
+Set-AutomationName $C.CamGrid        $script:T.CV_Title
+Set-AutomationName $C.BtnSettings    $script:T.MW_BtnSettings
+foreach ($pair in @(@('NavHome', 'NV_Home'), @('NavCameras', 'NV_Cameras'), @('NavExports', 'NV_Exports'),
+                    @('NavChanges', 'NV_Changes'), @('NavJournal', 'NV_Journal'))) {
+    Set-AutomationName $C[$pair[0]] $script:T[$pair[1]]
+}
 
-# --- Boutons d'action : libelle + aide contextuelle (infobulle)
+# --- Boutons d'action : titre + description + aide contextuelle (infobulle).
+# Les memes actions sont proposees sur la page Exports/Modifications (cartes) ; les
+# tuiles de l'accueil (TileDefs) et de la page Cameras reutilisent les memes fonctions.
 $script:ActionDefs = @(
-    @{ Btn = 'BtnSnapshotSelected'; Txt = 'TxtSnapshotSelected'; Label = 'MW_BtnSnapshotSel';    Tip = 'TT_SnapshotSel' }
-    @{ Btn = 'BtnSnapshotAll';      Txt = 'TxtSnapshotAll';      Label = 'MW_BtnSnapshotAll';    Tip = 'TT_SnapshotAll' }
-    @{ Btn = 'BtnPtzSnapshot';      Txt = 'TxtPtzSnapshot';      Label = 'MW_BtnPtz';            Tip = 'TT_Ptz' }
-    @{ Btn = 'BtnExportHardware';   Txt = 'TxtExportHardware';   Label = 'MW_BtnExportHardware'; Tip = 'TT_ExportHW' }
-    @{ Btn = 'BtnGroupByModel';     Txt = 'TxtGroupByModel';     Label = 'MW_BtnGroupByModel';   Tip = 'TT_GroupModel' }
-    @{ Btn = 'BtnAlarms';           Txt = 'TxtAlarms';           Label = 'MW_BtnAlarms';         Tip = 'TT_Alarms' }
-    @{ Btn = 'BtnCameraStatus';     Txt = 'TxtCameraStatus';     Label = 'MW_BtnCameraStatus';   Tip = 'TT_CamStatus' }
-    @{ Btn = 'BtnPlaybackReport';   Txt = 'TxtPlaybackReport';   Label = 'MW_BtnPlaybackReport'; Tip = 'TT_Playback' }
-    @{ Btn = 'BtnRecordingStats';   Txt = 'TxtRecordingStats';   Label = 'MW_BtnRecordingStats'; Tip = 'TT_RecStats' }
-    @{ Btn = 'BtnLicenseInfo';      Txt = 'TxtLicenseInfo';      Label = 'MW_BtnLicenseInfo';    Tip = 'TT_License' }
+    @{ Btn = 'BtnSnapshotSelected'; Txt = 'TxtSnapshotSelected'; Desc = 'DescSnapshotSelected'; Label = 'MW_BtnSnapshotSel';    Tip = 'TT_SnapshotSel' }
+    @{ Btn = 'BtnSnapshotAll';      Txt = 'TxtSnapshotAll';      Desc = 'DescSnapshotAll';      Label = 'MW_BtnSnapshotAll';    Tip = 'TT_SnapshotAll' }
+    @{ Btn = 'BtnPtzSnapshot';      Txt = 'TxtPtzSnapshot';      Desc = 'DescPtzSnapshot';      Label = 'MW_BtnPtz';            Tip = 'TT_Ptz' }
+    @{ Btn = 'BtnExportHardware';   Txt = 'TxtExportHardware';   Desc = 'DescExportHardware';   Label = 'MW_BtnExportHardware'; Tip = 'TT_ExportHW' }
+    @{ Btn = 'BtnGroupByModel';     Txt = 'TxtGroupByModel';     Desc = 'DescGroupByModel';     Label = 'MW_BtnGroupByModel';   Tip = 'TT_GroupModel' }
+    @{ Btn = 'BtnAlarms';           Txt = 'TxtAlarms';           Desc = 'DescAlarms';           Label = 'MW_BtnAlarms';         Tip = 'TT_Alarms' }
+    @{ Btn = 'BtnCameraStatus';     Txt = 'TxtCameraStatus';     Desc = 'DescCameraStatus';     Label = 'MW_BtnCameraStatus';   Tip = 'TT_CamStatus' }
+    @{ Btn = 'BtnPlaybackReport';   Txt = 'TxtPlaybackReport';   Desc = 'DescPlaybackReport';   Label = 'MW_BtnPlaybackReport'; Tip = 'TT_Playback' }
+    @{ Btn = 'BtnRecordingStats';   Txt = 'TxtRecordingStats';   Desc = 'DescRecordingStats';   Label = 'MW_BtnRecordingStats'; Tip = 'TT_RecStats' }
+    @{ Btn = 'BtnLicenseInfo';      Txt = 'TxtLicenseInfo';      Desc = 'DescLicenseInfo';      Label = 'MW_BtnLicenseInfo';    Tip = 'TT_License' }
 )
 foreach ($def in $script:ActionDefs) {
     $C[$def.Txt].Text    = $script:T[$def.Label]
+    $C[$def.Desc].Text   = $script:T[$def.Tip]
+    $C[$def.Btn].Content = $script:T.MW_BtnLaunch
     $C[$def.Btn].ToolTip = $script:T[$def.Tip]
+    Set-AutomationName $C[$def.Btn] ("{0} - {1}" -f $script:T.MW_BtnLaunch, $script:T[$def.Label])
 }
 
-# Tous les boutons desactives pendant une action ou sans connexion
-$script:BusyButtons = @($script:ActionDefs | ForEach-Object { $C[$_.Btn] }) +
-    @($C.BtnDbRefresh, $C.BtnDbReport, $C.BtnChangeServer, $C.BtnSettings)
+# Tuiles "Taches courantes" de l'accueil
+$script:TileDefs = @(
+    @{ Tile = 'TileExportHW';      Title = 'MW_BtnExportHardware'; Desc = 'HM_TileExportDesc'; Tip = 'TT_ExportHW';   Write = $false }
+    @{ Tile = 'TileSnapshots';     Title = 'HM_TileSnap';          Desc = 'HM_TileSnapDesc';   Tip = 'TT_SnapshotAll'; Write = $false }
+    @{ Tile = 'TileCamStatus';     Title = 'MW_BtnCameraStatus';   Desc = 'HM_TileStatusDesc'; Tip = 'TT_CamStatus';   Write = $false }
+    @{ Tile = 'TileReport';        Title = 'HM_BtnClientReport';   Desc = 'HM_TileReportDesc'; Tip = 'DB_NoData';      Write = $false }
+    @{ Tile = 'TileGroupByModel';  Title = 'MW_BtnGroupByModel';   Desc = 'HM_TileGroupDesc';  Tip = 'TT_GroupModel';  Write = $true }
+    @{ Tile = 'TileAlarms';        Title = 'MW_BtnAlarms';         Desc = 'HM_TileAlarmDesc';  Tip = 'TT_Alarms';      Write = $true }
+)
+foreach ($def in $script:TileDefs) {
+    $C["Txt$($def.Tile)"].Text  = $script:T[$def.Title]
+    $C["Desc$($def.Tile)"].Text = $script:T[$def.Desc]
+    $C["Tag$($def.Tile)"].Text  = if ($def.Write) { $script:T.HM_TagWrite } else { $script:T.HM_TagRead }
+    $C[$def.Tile].ToolTip       = $script:T[$def.Tip]
+    Set-AutomationName $C[$def.Tile] ("{0} - {1}" -f $script:T[$def.Title], $script:T[$def.Desc])
+}
+# Le rapport client n'a pas encore de donnees au demarrage : son aide devient utile apres l'analyse
+$C.TileReport.ToolTip = $script:T.HM_TileReportDesc
+
+# Boutons actifs seulement si le serveur est connecte (actions) ; boutons d'analyse
+$script:ActionButtons  = @($script:ActionDefs | ForEach-Object { $C[$_.Btn] }) +
+    @($script:TileDefs | Where-Object { $_.Tile -ne 'TileReport' } | ForEach-Object { $C[$_.Tile] }) +
+    @($C.BtnCamExport, $C.BtnCamSnapshot)
+$script:AnalyseButtons = @($C.BtnAnalyse, $C.BtnDbRefresh, $C.BtnCamRefresh, $C.BtnCamAnalyse)
+
+# Tous les boutons desactives pendant une action (mode classique) ou sans connexion
+$script:BusyButtons = $script:ActionButtons + $script:AnalyseButtons +
+    @($C.BtnDbReport, $C.TileReport, $C.BtnChangeServer, $C.BtnSettings)
 
 $C.LogOutput.Document.Blocks.Clear()
 $C.LogOutput.Document.PagePadding = [System.Windows.Thickness]::new(16, 12, 16, 12)
 $C.SnapshotDate.SelectedDate = [datetime]::Today.AddDays(-1)
 
+# --- Navigation : une page visible a la fois (les pages sont des panneaux superposes)
+$script:Pages    = [ordered]@{ Home = 'PageHome'; Cameras = 'PageCameras'; Exports = 'PageExports'; Changes = 'PageChanges'; Journal = 'PageJournal' }
+$script:NavItems = [ordered]@{ Home = 'NavHome';  Cameras = 'NavCameras';  Exports = 'NavExports';  Changes = 'NavChanges';  Journal = 'NavJournal' }
+foreach ($key in $script:NavItems.Keys) { $C[$script:NavItems[$key]].Tag = $key }
+
+function Show-Page {
+    param([Parameter(Mandatory)] [string]$Name)
+    foreach ($key in $script:Pages.Keys) {
+        $C[$script:Pages[$key]].Visibility = if ($key -eq $Name) { 'Visible' } else { 'Collapsed' }
+    }
+    $nav = $C[$script:NavItems[$Name]]
+    if (-not $nav.IsChecked) { $nav.IsChecked = $true }
+}
+
 # --- Elements qui dependent des parametres (rappele apres la fenetre Parametres)
 function Update-SettingsView {
     $company = $script:Settings.branding.companyName
     $script:Window.Title = if ($company) { "$($script:T.MW_AppTitle)  -  $company" } else { $script:T.MW_AppTitle }
-    $C.CompanyText.Text       = $company
+    $C.CompanyText.Text       = if ($company) { "- $company" } else { '' }
     $C.CompanyText.Visibility = if ($company) { 'Visible' } else { 'Collapsed' }
     $C.OutputDirText.Text     = $script:Config.outputDirectory
     $C.OutputDirText.ToolTip  = $script:Config.outputDirectory
     $C.SimulationBanner.Visibility = if ($script:Settings.simulationMode) { 'Visible' } else { 'Collapsed' }
-    $C.ChkDbRetention.IsChecked    = [bool]$script:Settings.dashboard.includeRetention
+    $C.TxtChSim.Text = if ($script:Settings.simulationMode) { $script:T.CH_SimOn } else { $script:T.CH_SimOff }
+    $retention = [bool]$script:Settings.dashboard.includeRetention
+    $C.ChkDbRetention.IsChecked  = $retention
+    $C.ChkDbRetention2.IsChecked = $retention
 }
 
 function Update-ConnectionView {
     if ($script:IsConnected) {
-        $C.StatusIndicator.Fill = New-SolidBrush '#A6E3A1'
+        $C.StatusIndicator.Fill = New-SolidBrush '#0F7B0F'
         $C.StatusText.Text = if ($script:ServerName) { $script:T.CN_Connected -f $script:ServerName } else { $script:T.MW_StatusConnected }
     }
     else {
-        $C.StatusIndicator.Fill = New-SolidBrush '#F38BA8'
+        $C.StatusIndicator.Fill = New-SolidBrush '#B3261E'
         $C.StatusText.Text = $script:T.MW_StatusDisconnected
     }
     $C.StatusText.ToolTip = $C.StatusText.Text
-    foreach ($def in $script:ActionDefs) { $C[$def.Btn].IsEnabled = $script:IsConnected }
-    $C.BtnDbRefresh.IsEnabled = $script:IsConnected
+    foreach ($btn in $script:ActionButtons) { $btn.IsEnabled = $script:IsConnected }
+    foreach ($btn in $script:AnalyseButtons) { $btn.IsEnabled = $script:IsConnected }
+    Update-HomeHeader
 }
+
+function Update-HomeHeader {
+    # Titre de l'accueil : nom du serveur ; sous-titre : taille du parc si deja analyse
+    $C.TxtSiteTitle.Text = if ($script:ServerName) { $script:ServerName } else { $script:T.MW_AppTitle }
+    $sum = $script:DashboardSummary
+    $C.TxtSiteSub.Text = if ($sum) { $script:T.HM_SiteSub -f $sum.Cameras.Total, $sum.RecordingServers }
+                         elseif ($script:IsConnected -and $script:ServerName) { $script:T.HM_SiteSubNone -f $script:ServerName }
+                         else { '' }
+}
+
+$script:DashboardSummary = $null
+$script:DashboardData    = $null
+$script:CameraRows       = @()
+$script:PrevAnalysis     = $null    # derniere analyse d'un serveur precedent (affichee en gris)
 
 Update-SettingsView
 Update-ConnectionView
+Show-Page 'Home'
 
 # ============================================================
 # 5. JOURNAL ET EXECUTION DES ACTIONS
@@ -309,12 +397,13 @@ $script:LastUIPump          = 0
 $script:LastActionOutput    = $null
 $script:UiThreadTaskRunning = $false   # vrai pendant une action en mode classique
 
+# Couleurs du journal : lisibles sur le fond clair de la page Journal
 $script:LogBrushes = @{
-    ERROR   = New-SolidBrush '#F38BA8'
-    WARN    = New-SolidBrush '#F9A825'
-    SUCCESS = New-SolidBrush '#A6E3A1'
-    ACTION  = New-SolidBrush '#89B4FA'
-    INFO    = New-SolidBrush '#CDD6F4'
+    ERROR   = New-SolidBrush '#B3261E'
+    WARN    = New-SolidBrush '#9A5B00'
+    SUCCESS = New-SolidBrush '#0F7B0F'
+    ACTION  = New-SolidBrush '#005FB8'
+    INFO    = New-SolidBrush '#1B1F24'
 }
 
 function Write-UILog {
@@ -369,12 +458,12 @@ $logCallback = {
 }
 
 function Set-UIProgress {
+    # La progression s'affiche dans le panneau "Taches en cours" : on la memorise sur la
+    # tache en cours (en arriere-plan la minuterie l'a deja fait, en mode classique c'est ici).
     param([int]$Current, [int]$Total)
-    if ($Total -gt 0) {
-        $C.ProgressBar.IsIndeterminate = $false
-        $C.ProgressBar.Maximum = [double]$Total
-        $C.ProgressBar.Value   = [double]$Current
-    }
+    $running = Get-RunningToolkitTask -Queue $script:TaskQueue
+    if ($running -and $Total -gt 0) { $running.Progress = $Current; $running.Total = $Total }
+    Update-TaskPanel
 }
 
 $script:ReportProgress = {
@@ -464,45 +553,205 @@ function Update-TaskEngineMode {
 function Update-TaskView {
     <#
     .SYNOPSIS
-        Etat des boutons et du texte de statut selon la file d'attente.
+        Etat des boutons et panneau "Taches en cours" selon la file d'attente.
         En arriere-plan, les boutons d'action restent actifs (nouvelle action = file
         d'attente). Seuls sont grises : "Changer de serveur" pendant une tache et
-        "Actualiser" si une analyse est deja prevue.
+        l'analyse si une analyse est deja prevue.
     #>
-    if ($script:UiThreadTaskRunning) { return }   # mode classique : Set-UIBusy a tout grise
+    if ($script:UiThreadTaskRunning) { Update-TaskPanel; return }   # mode classique : Set-UIBusy a tout grise
     $pending = Test-ToolkitTaskPending -Queue $script:TaskQueue
-    foreach ($def in $script:ActionDefs) { $C[$def.Btn].IsEnabled = $script:IsConnected }
-    $C.BtnDbRefresh.IsEnabled    = $script:IsConnected -and -not (Test-ToolkitTaskPending -Queue $script:TaskQueue -Kind 'Dashboard')
+    foreach ($btn in $script:ActionButtons) { $btn.IsEnabled = $script:IsConnected }
+    $analysePending = Test-ToolkitTaskPending -Queue $script:TaskQueue -Kind 'Dashboard'
+    foreach ($btn in $script:AnalyseButtons) { $btn.IsEnabled = $script:IsConnected -and -not $analysePending }
     $C.BtnChangeServer.IsEnabled = -not $pending
     $C.BtnDbReport.IsEnabled     = $true
+    $C.TileReport.IsEnabled      = $true
     $C.BtnSettings.IsEnabled     = $true
+    Update-TaskPanel
+}
 
-    $running = Get-RunningToolkitTask -Queue $script:TaskQueue
-    if ($running -and -not $script:CancelRequested) {
-        $queued = Get-QueuedToolkitTaskCount -Queue $script:TaskQueue
-        $C.ActionStatus.Text = if ($queued -gt 0) { $script:T.TK_StatusQueued -f $running.Name, $queued } else { $running.Name }
+# ------------------------------------------------------------------
+# Panneau flottant "Taches en cours" (en bas a droite du contenu)
+# ------------------------------------------------------------------
+$script:TaskViews     = @{}                                       # Id de tache -> vue (controles)
+$script:HiddenTaskIds = [System.Collections.Generic.HashSet[int]]::new()   # taches terminees masquees
+$script:TaskItemXaml  = @'
+<Border xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        BorderBrush="{DynamicResource LBg}" BorderThickness="0,1,0,0" Margin="0,10,0,0" Padding="0,8,0,0">
+    <StackPanel>
+        <DockPanel>
+            <TextBlock x:Name="DetailText" DockPanel.Dock="Right" FontSize="12" Foreground="{DynamicResource LTextMuted}"
+                       VerticalAlignment="Center" Margin="8,0,0,0"/>
+            <Path x:Name="IcoDone" Data="M3,8 L7,12 L13,4" Stroke="{DynamicResource LOk}" StrokeThickness="2" Width="14" Height="14"
+                  Stretch="Uniform" Margin="0,0,8,0" VerticalAlignment="Center" Visibility="Collapsed"/>
+            <Path x:Name="IcoFail" Data="M4,4 L12,12 M12,4 L4,12" Stroke="{DynamicResource LError}" StrokeThickness="2" Width="12" Height="12"
+                  Stretch="Uniform" Margin="0,0,8,0" VerticalAlignment="Center" Visibility="Collapsed"/>
+            <TextBlock x:Name="NameText" TextTrimming="CharacterEllipsis"/>
+        </DockPanel>
+        <ProgressBar x:Name="Bar" Height="4" Margin="0,6,0,6" BorderThickness="0" Minimum="0" Maximum="100"
+                     Background="{DynamicResource LBorder}" Foreground="{DynamicResource LAccent}"/>
+        <DockPanel>
+            <Button x:Name="ActBtn" DockPanel.Dock="Right" Style="{DynamicResource LLinkButton}" Visibility="Collapsed" Margin="8,0,0,0"/>
+            <TextBlock x:Name="StateText" FontSize="13" Foreground="{DynamicResource LTextMuted}" TextTrimming="CharacterEllipsis"/>
+        </DockPanel>
+    </StackPanel>
+</Border>
+'@
+
+function New-TaskPanelItem {
+    $root = [System.Windows.Markup.XamlReader]::Parse($script:TaskItemXaml)
+    $view = @{
+        Root = $root; Status = ''; Cancelling = $false; HasOutput = $false
+        NameText = $root.FindName('NameText'); DetailText = $root.FindName('DetailText')
+        IcoDone = $root.FindName('IcoDone'); IcoFail = $root.FindName('IcoFail')
+        Bar = $root.FindName('Bar'); ActBtn = $root.FindName('ActBtn'); StateText = $root.FindName('StateText')
     }
-    elseif ($pending -and -not $running) {
-        # Moteur encore en preparation : on montre que la demande est prise en compte
-        $C.ActionStatus.Text = (Get-NextToolkitTask -Queue $script:TaskQueue).Name
-        $C.ProgressBar.IsIndeterminate = $true
-        $C.ProgressBar.Visibility      = 'Visible'
+    # Le clic lit l'action a faire dans Tag (mise a jour a chaque changement d'etat)
+    $view.ActBtn.Add_Click({
+        param($eventSource, $e)
+        [void]$e
+        Invoke-TaskPanelAction -Action $eventSource.Tag
+    })
+    return $view
+}
+
+function Update-TaskPanel {
+    <#
+    .SYNOPSIS
+        Synchronise le panneau avec la file : taches en attente / en cours, puis les
+        dernieres taches terminees (jusqu'a ce qu'on les masque ou qu'elles expirent).
+        Appele a chaque changement et par la minuterie : les controles existants sont
+        mis a jour sur place (pas de reconstruction, donc les clics ne sont pas perdus).
+    #>
+    $now   = Get-Date
+    $tasks = @(Get-ToolkitTaskState -Queue $script:TaskQueue)
+    $show  = [System.Collections.Generic.List[object]]::new()
+    $finished = [System.Collections.Generic.List[object]]::new()
+
+    foreach ($t in $tasks) {
+        if ($t.Status -in 'Queued', 'Running') { $show.Add($t); continue }
+        if ($t.Status -eq 'Cancelled' -and -not $t.StartedAt) { continue }   # retiree de la file avant de tourner
+        if ($script:HiddenTaskIds.Contains([int]$t.Id)) { continue }
+        $view = $script:TaskViews[[int]$t.Id]
+        $hasOutput = if ($view -and $view.Status -eq $t.Status) { $view.HasOutput }
+                     else { [bool]($t.OutputPath -and (Test-Path -LiteralPath $t.OutputPath)) }
+        # Duree d'affichage : longue si un resultat est a ouvrir, courte sinon
+        $limit = if ($hasOutput) { 600 } elseif ($t.Status -eq 'Done') { 20 } else { 60 }
+        $age = if ($t.EndedAt) { ($now - $t.EndedAt).TotalSeconds } else { 0 }
+        if ($age -le $limit) { $finished.Add($t) }
+        else { [void]$script:HiddenTaskIds.Add([int]$t.Id) }   # expiree : plus jamais reevaluee
     }
+    # Au plus 3 taches terminees (les plus recentes)
+    $skip = [Math]::Max(0, $finished.Count - 3)
+    for ($i = $skip; $i -lt $finished.Count; $i++) { $show.Add($finished[$i]) }
+
+    # Retire les vues qui ne sont plus affichees
+    $wanted = @{}
+    foreach ($t in $show) { $wanted[[int]$t.Id] = $true }
+    foreach ($id in @($script:TaskViews.Keys)) {
+        if (-not $wanted.ContainsKey($id)) {
+            $C.TaskList.Children.Remove($script:TaskViews[$id].Root)
+            $script:TaskViews.Remove($id)
+        }
+    }
+
+    foreach ($t in $show) {
+        $id = [int]$t.Id
+        if (-not $script:TaskViews.ContainsKey($id)) {
+            $script:TaskViews[$id] = New-TaskPanelItem
+            [void]$C.TaskList.Children.Add($script:TaskViews[$id].Root)
+        }
+        $v = $script:TaskViews[$id]
+        $v.NameText.Text = $t.Name
+        $v.NameText.ToolTip = $t.Name
+
+        $cancelling = ($t.Status -eq 'Running' -and $script:CancelRequested)
+        if ($v.Status -ne $t.Status -or $v.Cancelling -ne $cancelling) {
+            # Changement d'etat : textes, icones et action du lien
+            $v.Status = $t.Status; $v.Cancelling = $cancelling
+            $v.IcoDone.Visibility = if ($t.Status -eq 'Done') { 'Visible' } else { 'Collapsed' }
+            $v.IcoFail.Visibility = if ($t.Status -in 'Failed', 'Cancelled') { 'Visible' } else { 'Collapsed' }
+            $v.Bar.Visibility     = if ($t.Status -in 'Queued', 'Running') { 'Visible' } else { 'Collapsed' }
+            $v.Bar.IsIndeterminate = ($t.Status -eq 'Queued') -or ($t.Status -eq 'Running' -and $t.Total -le 0)
+            $v.HasOutput = [bool]($t.OutputPath -and (Test-Path -LiteralPath $t.OutputPath))
+            $v.StateText.Text = switch ($t.Status) {
+                'Queued'    { $script:T.TK_StateQueued }
+                'Running'   { if ($cancelling) { $script:T.MW_StatusCancelling } else { $script:T.TK_StateRunning } }
+                'Done'      { $script:T.TK_StateDone }
+                'Cancelled' { $script:T.TK_StateCancelled }
+                default     { $script:T.TK_StateFailed }
+            }
+            $v.StateText.ToolTip = if ($t.Status -eq 'Failed') { "$($t.Error)" } else { $null }
+            $v.DetailText.Text = ''
+            if (($t.Status -in 'Queued', 'Running') -and -not $cancelling) {
+                $v.ActBtn.Content    = $script:T.MW_BtnCancel
+                $v.ActBtn.Tag        = @{ Kind = 'Cancel'; Id = $t.Id }
+                $v.ActBtn.Visibility = 'Visible'
+                Set-AutomationName $v.ActBtn ("{0} - {1}" -f $script:T.MW_BtnCancel, $t.Name)
+            }
+            elseif ($v.HasOutput) {
+                $v.ActBtn.Content    = $script:T.TK_BtnOpen
+                $v.ActBtn.Tag        = @{ Kind = 'Open'; Path = $t.OutputPath }
+                $v.ActBtn.ToolTip    = $t.OutputPath
+                $v.ActBtn.Visibility = 'Visible'
+                Set-AutomationName $v.ActBtn ("{0} - {1}" -f $script:T.TK_BtnOpen, $t.Name)
+            }
+            else { $v.ActBtn.Visibility = 'Collapsed' }
+        }
+
+        if ($t.Status -eq 'Running') {
+            if ($t.Total -gt 0) {
+                $v.Bar.IsIndeterminate = $false
+                $v.Bar.Maximum = [double]$t.Total
+                $v.Bar.Value   = [double]$t.Progress
+                $v.DetailText.Text = "$($t.Progress) / $($t.Total)"
+            }
+            else { $v.Bar.IsIndeterminate = $true }
+        }
+    }
+    $C.TaskPanel.Visibility = if ($show.Count -gt 0) { 'Visible' } else { 'Collapsed' }
+}
+
+function Invoke-TaskPanelAction {
+    # Clic sur "Annuler" ou "Ouvrir" d'une ligne du panneau
+    param($Action)
+    if (-not $Action) { return }
+    switch ($Action.Kind) {
+        'Open' {
+            try { Open-ToolkitPath -Path $Action.Path | Out-Null }
+            catch { Write-UILog ($script:T.App_OpenFailed -f $_) 'WARN' }
+        }
+        'Cancel' {
+            $task = $script:TaskQueue.Items | Where-Object { $_.Id -eq $Action.Id } | Select-Object -First 1
+            if (-not $task) { return }
+            if ($task.Status -eq 'Queued') {
+                # Pas encore lancee : on la retire simplement de la file
+                Set-ToolkitTaskStatus -Task $task -Status Cancelled
+                Write-UILog "$($task.Name) : $($script:T.TK_StateCancelled)" 'WARN'
+                Update-TaskView
+                if (-not (Test-ToolkitTaskPending -Queue $script:TaskQueue)) { Set-UIReady }
+            }
+            elseif ($task.Status -eq 'Running') { Request-TaskCancel }
+        }
+    }
+}
+
+function Request-TaskCancel {
+    # Annule la tache EN COURS (les taches en attente restent dans la file)
+    $script:CancelRequested = $true
+    if ($script:TaskEngine -and $script:TaskEngine.Phase -eq 'Running') { $script:TaskEngine.Sync.CancelRequested = $true }
+    Update-TaskPanel
 }
 
 function Set-UIBusy {
     param([string]$ActionName)
+    [void]$ActionName
     if ($script:UiThreadTaskRunning) {
         # Mode classique : comme avant, tout est grise pendant l'action
         foreach ($btn in $script:BusyButtons) { $btn.IsEnabled = $false }
         $script:Window.Cursor = [System.Windows.Input.Cursors]::Wait
     }
-    $C.BtnCancel.IsEnabled        = $true
-    $C.BtnCancel.Visibility       = 'Visible'
-    $C.BtnOpenResult.Visibility   = 'Collapsed'
-    $C.ActionStatus.Text          = $ActionName
-    $C.ProgressBar.IsIndeterminate = $true
-    $C.ProgressBar.Visibility     = 'Visible'
     Update-TaskView
 }
 
@@ -510,12 +759,7 @@ function Set-UIReady {
     foreach ($btn in $script:BusyButtons) { $btn.IsEnabled = $true }
     Update-ConnectionView
     Update-TaskView
-    $C.BtnCancel.Visibility        = 'Collapsed'
-    $C.ActionStatus.Text           = $script:T.MW_StatusReady
-    $C.ProgressBar.IsIndeterminate = $false
-    $C.ProgressBar.Value           = 0
-    $C.ProgressBar.Visibility      = 'Collapsed'
-    $script:Window.Cursor          = [System.Windows.Input.Cursors]::Arrow
+    $script:Window.Cursor = [System.Windows.Input.Cursors]::Arrow
 }
 
 function Submit-ToolkitTask {
@@ -531,7 +775,8 @@ function Submit-ToolkitTask {
         Execute sur le fil de la fenetre en cas de succes : param($Result, $Task).
         C'est la qu'on met a jour l'affichage.
     .PARAMETER StayOnTab
-        Ne pas basculer sur l'onglet Journal (utilise par le tableau de bord).
+        Conserve pour compatibilite : la progression s'affiche dans le panneau
+        "Taches en cours", on ne change plus de page au lancement d'une action.
     #>
     param(
         [Parameter(Mandatory)] [string]$Name,
@@ -544,7 +789,6 @@ function Submit-ToolkitTask {
     $ahead = @($script:TaskQueue.Items | Where-Object { $_.Status -in 'Queued', 'Running' }).Count
     Add-ToolkitTask -Queue $script:TaskQueue -Name $Name -Script $Script -Arguments $Arguments `
         -OnCompleted $OnCompleted -Kind $Kind -StayOnTab:$StayOnTab | Out-Null
-    if (-not $StayOnTab) { $C.MainTabs.SelectedItem = $C.TabJournal }
     if ($ahead -gt 0) {
         Write-UILog ($script:T.TK_Queued -f $Name, $ahead) 'INFO'
         Write-ActivityLog "Tache '$Name' en file d'attente ($ahead avant)" -Level 'DEBUG'
@@ -605,9 +849,8 @@ function Complete-TaskRun {
         }
     }
 
+    # Le bouton "Ouvrir" est dans le panneau "Taches en cours" (il lit OutputPath de la tache)
     if ($script:LastActionOutput -and (Test-Path -LiteralPath $script:LastActionOutput)) {
-        $C.BtnOpenResult.Visibility = 'Visible'
-        $C.BtnOpenResult.ToolTip    = $script:LastActionOutput
         Write-UILog ($script:T.App_ResultReady -f $script:LastActionOutput) 'SUCCESS'
         if ($script:Settings.openOutputAfter -and $Outcome.Status -eq 'Done') {
             try { Open-ToolkitPath -Path $script:LastActionOutput | Out-Null } catch { Write-UILog ($script:T.App_OpenFailed -f $_) 'WARN' }
@@ -724,7 +967,7 @@ function Update-TaskEngineTick {
 
 $script:TaskTimer = [System.Windows.Threading.DispatcherTimer]::new()
 $script:TaskTimer.Interval = [TimeSpan]::FromMilliseconds(100)
-$script:TaskTimer.Add_Tick({ Update-TaskEngineTick })
+$script:TaskTimer.Add_Tick({ Update-TaskEngineTick; Update-TaskPanel })   # le panneau gere aussi l'expiration des taches terminees
 
 # Retourne @{ Ok = $true; Time = [datetime] ou $null (live) }
 function Get-SnapshotDateTime {
@@ -748,72 +991,193 @@ function Get-SnapshotDateTime {
 }
 
 # ============================================================
-# 6. TABLEAU DE BORD SANTE
+# 6. ACCUEIL (SANTE DU PARC) ET PAGE CAMERAS
 # ============================================================
 
-$script:DashboardSummary = $null
-$script:SeverityBrushes = @{
-    Critical = New-SolidBrush '#F38BA8'
-    Warning  = New-SolidBrush '#FAB387'
-    Info     = New-SolidBrush '#89B4FA'
+$script:SeverityStyle = @{
+    Critical = @{ Bg = '#FDE7E9'; Fg = '#A4262C' }
+    Warning  = @{ Bg = '#FFF4DC'; Fg = '#6B4200' }
+    Info     = @{ Bg = '#E8F1FB'; Fg = '#12385E' }
+}
+
+function Set-CardTint {
+    # Carte indicateur : teinte rouge si $Alert, sinon style normal du theme
+    param($Card, $TitleBlock, $ValueBlock, [bool]$Alert, [string]$ValueColor = '')
+    if ($Alert) {
+        $Card.Background  = New-SolidBrush '#FDE7E9'
+        $Card.BorderBrush = New-SolidBrush '#F4C7CB'
+        $TitleBlock.Foreground = New-SolidBrush '#8A1F25'
+    }
+    else {
+        $Card.SetResourceReference([System.Windows.Controls.Border]::BackgroundProperty, 'LCard')
+        $Card.SetResourceReference([System.Windows.Controls.Border]::BorderBrushProperty, 'LBorder')
+        $TitleBlock.SetResourceReference([System.Windows.Controls.TextBlock]::ForegroundProperty, 'LTextMuted')
+    }
+    if ($ValueColor) { $ValueBlock.Foreground = New-SolidBrush $ValueColor }
+    else { $ValueBlock.SetResourceReference([System.Windows.Controls.TextBlock]::ForegroundProperty, 'LText') }
+}
+
+function Show-NotAnalysed {
+    # Etat "pas encore analyse" (demarrage, changement de serveur)
+    $C.PanelNotAnalysed.Visibility = 'Visible'
+    $C.PanelAnalysed.Visibility    = 'Collapsed'
+    $prev = $script:PrevAnalysis
+    if ($prev) {
+        $C.TxtPrevAnalysis.Text = $script:T.HM_PrevAnalysis -f $prev.Server, $prev.At.ToString('dd/MM/yyyy HH:mm'), $prev.IssueCount
+        $C.TxtPrevAnalysis.Visibility = 'Visible'
+    }
+    else { $C.TxtPrevAnalysis.Visibility = 'Collapsed' }
+    $C.NavCamerasBadge.Visibility = 'Collapsed'
+    Update-HomeHeader
+    Update-CameraView
 }
 
 function Show-DashboardSummary {
-    param([Parameter(Mandatory)] $Summary, [datetime]$At = (Get-Date))
+    param([Parameter(Mandatory)] $Summary, [datetime]$At = (Get-Date), [double]$Seconds = 0)
 
+    $C.PanelNotAnalysed.Visibility = 'Collapsed'
+    $C.PanelAnalysed.Visibility    = 'Visible'
     $cams = $Summary.Cameras
-    $C.Card1Title.Text = $script:T.HS_CardCameras
-    $C.Card1Value.Text = "$($cams.Online) / $($cams.Enabled)"
-    $C.Card1Sub.Text   = $script:T.HS_CardCamerasSub -f $cams.Disabled
 
-    $C.Card2Title.Text = $script:T.HS_CardOffline
-    $C.Card2Value.Text = "$($cams.Offline)"
-    $C.Card2Value.Foreground = if ($cams.Offline -gt 0) { $script:SeverityBrushes.Critical } else { New-SolidBrush '#A6E3A1' }
-    $C.Card2Sub.Text   = $script:T.HS_CardOfflineSub -f $cams.Unknown
+    # Anneau : part des cameras actives en ligne (circonference moyenne = pi x 136 px, en epaisseurs de trait)
+    $enabled = [int]$cams.Enabled
+    $pct = if ($enabled -gt 0) { [Math]::Round(100.0 * $cams.Online / $enabled) } else { 0 }
+    $unit = [Math]::PI * 136 / 14
+    $dash = [System.Windows.Media.DoubleCollection]::new()
+    $dash.Add($unit * $pct / 100)
+    $dash.Add($unit)
+    $C.RingArc.StrokeDashArray = $dash
+    $C.RingArc.Visibility = if ($pct -gt 0) { 'Visible' } else { 'Collapsed' }
+    $ringColor = if ($pct -ge 95) { '#0F7B0F' } elseif ($pct -ge 80) { '#9A5B00' } else { '#A4262C' }
+    $C.RingArc.Stroke = New-SolidBrush $ringColor
+    $C.RingPct.Text   = if ($enabled -gt 0) { "$pct %" } else { '-' }
+    $issueCount = @($Summary.Issues).Count
+    $C.RingIssues.Text = $script:T.HM_RingIssues -f $issueCount
 
-    $C.Card3Title.Text = $script:T.HS_CardServers
-    $C.Card3Value.Text = "$($Summary.RecordingServers)"
-    $C.Card3Sub.Text   = ''
+    # Cartes indicateurs
+    $C.Kpi1Value.Text = "$($cams.Online)"
+    $C.Kpi1Sub.Text   = "/ $($cams.Enabled)"
+    $C.Kpi2Value.Text = "$($cams.Offline)"
+    $C.Kpi2Sub.Text   = if ($cams.Unknown -gt 0) { $script:T.HS_CardOfflineSub -f $cams.Unknown } else { '' }
+    Set-CardTint $C.Kpi2Card $C.Kpi2Title $C.Kpi2Value ($cams.Offline -gt 0) $(if ($cams.Offline -gt 0) { '#A4262C' } else { '' })
 
-    $licAlerts = $Summary.Licenses.Expired + $Summary.Licenses.ExpiringSoon
-    $C.Card4Title.Text = $script:T.HS_CardLicenses
-    $C.Card4Value.Text = "$licAlerts"
-    $C.Card4Value.Foreground = if ($Summary.Licenses.Expired -gt 0) { $script:SeverityBrushes.Critical }
-                               elseif ($licAlerts -gt 0) { $script:SeverityBrushes.Warning }
-                               else { New-SolidBrush '#A6E3A1' }
-    $C.Card4Sub.Text   = $script:T.HS_CardLicensesSub
-
-    $C.Card5Title.Text = $script:T.HS_CardRetention
-    if ($Summary.Retention -and $null -ne $Summary.Retention.MinDays) {
-        $C.Card5Value.Text = "$($Summary.Retention.MinDays) j"
-        $C.Card5Sub.Text   = $script:T.HS_CardRetentionSub -f $Summary.Retention.AvgDays
+    $days = Get-LicenseMinDays -Data $script:DashboardData
+    $warnDays = [int]$script:Settings.dashboard.licenseWarningDays
+    if ($null -ne $days) {
+        $C.Kpi3Value.Text = $script:T.HM_KpiDays -f $days
+        $C.Kpi3Sub.Text  = ''
+        $licColor = if ($days -lt 0) { '#A4262C' } elseif ($days -le $warnDays) { '#9A5B00' } else { '' }
     }
-    else { $C.Card5Value.Text = '-'; $C.Card5Sub.Text = '' }
+    else { $C.Kpi3Value.Text = '-'; $C.Kpi3Sub.Text = $script:T.HM_KpiLicenseNone; $licColor = '' }
+    Set-CardTint $C.Kpi3Card $C.Kpi3Title $C.Kpi3Value $false $licColor
+
+    $C.Kpi4Value.Text = "$($Summary.RecordingServers)"
+    $C.Kpi4Sub.Text   = ''
+    Set-CardTint $C.Kpi4Card $C.Kpi4Title $C.Kpi4Value $false
+
+    if ($Summary.Retention -and $null -ne $Summary.Retention.MinDays) {
+        $C.Kpi5Card.Visibility = 'Visible'
+        $C.Kpi5Value.Text = $script:T.HM_KpiDays -f $Summary.Retention.MinDays
+        $C.Kpi5Sub.Text   = $script:T.HS_CardRetentionSub -f $Summary.Retention.AvgDays
+    }
+    else { $C.Kpi5Card.Visibility = 'Collapsed' }
+    Set-CardTint $C.Kpi5Card $C.Kpi5Title $C.Kpi5Value $false
 
     # Pastille de statut global
-    $pill = @{ OK = '#A6E3A1'; Warning = '#FAB387'; Critical = '#F38BA8' }[$Summary.Status]
+    $pill = @{ OK = '#0F7B0F'; Warning = '#9A5B00'; Critical = '#A4262C' }[$Summary.Status]
     $C.DbStatusPill.Background = New-SolidBrush $pill
     $C.DbStatusText.Text       = $script:T["HS_Status$($Summary.Status)"]
     $C.DbStatusPill.Visibility = 'Visible'
-    $C.DbLastRefresh.Text      = $script:T.DB_LastRefresh -f $At.ToString('dd/MM/yyyy HH:mm')
+    $C.DbLastRefresh.Text      = $script:T.HM_AnalysedAt -f $At.ToString('HH:mm'), [int][Math]::Round($Seconds)
 
-    # Liste des points d'attention (objets simples lies au modele XAML)
+    # Points d'attention : severite, sujet, detail, conseil et lien eventuel (objets lies au modele XAML)
     $rows = @($Summary.Issues | ForEach-Object {
+        $style  = $script:SeverityStyle[$_.Severity]
+        $advice = Get-HealthAdvice -Issue $_ -Strings $script:T
+        $isCam  = ($_.Category -eq 'Camera')
         [pscustomobject]@{
-            Brush        = $script:SeverityBrushes[$_.Severity]
-            SeverityText = $script:T["HS_Sev$($_.Severity)"]
-            CategoryText = $script:T["HS_Cat$($_.Category)"]
-            Subject      = $_.Subject
-            Detail       = Format-HealthIssue -Issue $_ -Strings $script:T
+            ChipBg           = $style.Bg
+            ChipFg           = $style.Fg
+            SeverityText     = $script:T["HS_Sev$($_.Severity)"]
+            Subject          = $_.Subject
+            Detail           = ' - ' + (Format-HealthIssue -Issue $_ -Strings $script:T)
+            Advice           = if ($advice) { $script:T.HM_Advice -f $advice } else { '' }
+            AdviceVisibility = if ($advice) { 'Visible' } else { 'Collapsed' }
+            LinkKind         = if ($isCam) { 'Cameras' } else { '' }
+            LinkText         = if ($isCam) { $script:T.HM_LinkCameras } else { '' }
+            LinkVisibility   = if ($isCam) { 'Visible' } else { 'Collapsed' }
         }
     })
-    $C.DbIssues.ItemsSource = $rows
-    $C.DbPlaceholder.Text       = $script:T.HS_NoIssues
+    $C.DbIssues.ItemsSource     = $rows
     $C.DbPlaceholder.Visibility = if ($rows.Count -eq 0) { 'Visible' } else { 'Collapsed' }
+
+    # Badge de la navigation : nombre de cameras hors ligne
+    if ($cams.Offline -gt 0) {
+        $C.TxtNavCamerasBadge.Text    = "$($cams.Offline)"
+        $C.NavCamerasBadge.Visibility = 'Visible'
+    }
+    else { $C.NavCamerasBadge.Visibility = 'Collapsed' }
+    Update-HomeHeader
+}
+
+# --- Page Cameras
+function Get-CameraFilterKey {
+    if ($C.ChipOffline.IsChecked) { return 'Offline' }
+    if ($C.ChipDisabled.IsChecked) { return 'Disabled' }
+    return 'All'
+}
+
+function Update-CameraView {
+    $rows = @($script:CameraRows)
+    if ($rows.Count -eq 0) {
+        $C.CamEmpty.Visibility   = 'Visible'
+        $C.CamContent.Visibility = 'Collapsed'
+        $C.TxtCamSub.Text = ''
+        $C.ChipAll.Content      = $script:T.CV_ChipAll -f 0
+        $C.ChipOffline.Content  = $script:T.CV_ChipOffline -f 0
+        $C.ChipDisabled.Content = $script:T.CV_ChipDisabled -f 0
+        $C.CamGrid.ItemsSource = $null
+        return
+    }
+    $counts = Get-CameraViewCounts -Rows $rows
+    $C.ChipAll.Content      = $script:T.CV_ChipAll -f $counts.All
+    $C.ChipOffline.Content  = $script:T.CV_ChipOffline -f $counts.Offline
+    $C.ChipDisabled.Content = $script:T.CV_ChipDisabled -f $counts.Disabled
+    $at = if ($script:DashboardData) { $script:DashboardData.CollectedAt.ToString('HH:mm') } else { '' }
+    $C.TxtCamSub.Text = $script:T.CV_Sub -f $counts.All, $counts.Offline, $at
+
+    $shown = @(Select-CameraViewRows -Rows $rows -Filter (Get-CameraFilterKey) -Text $C.CamFilter.Text)
+    $C.CamEmpty.Visibility   = 'Collapsed'
+    $C.CamContent.Visibility = 'Visible'
+    $C.CamGrid.ItemsSource   = $shown
+    $C.TxtCamNoRows.Visibility = if ($shown.Count -eq 0) { 'Visible' } else { 'Collapsed' }
+    Update-CameraDetail
+}
+
+function Update-CameraDetail {
+    $row = $C.CamGrid.SelectedItem
+    if (-not $row) {
+        $C.DetEmpty.Visibility = 'Visible'
+        $C.DetPanel.Visibility = 'Collapsed'
+        return
+    }
+    $C.DetEmpty.Visibility = 'Collapsed'
+    $C.DetPanel.Visibility = 'Visible'
+    $dash = '-'
+    $C.DetName.Text      = $row.Name
+    $C.DetState.Text     = $row.StateText
+    $C.DetState.Foreground = New-SolidBrush $row.StateColor
+    $C.DetStateDot.Fill  = New-SolidBrush $row.StateColor
+    $C.DetModel.Text     = if ($row.Model)   { $row.Model }   else { $dash }
+    $C.DetServer.Text    = if ($row.Server)  { $row.Server }  else { $dash }
+    $C.DetAddress.Text   = if ($row.Address) { $row.Address } else { $dash }
+    $C.DetRetention.Text = $row.RetentionText
+    $C.DetFirst.Text     = if ($row.FirstRecording) { $row.FirstRecording.ToString('dd/MM/yyyy HH:mm') } else { $dash }
+    $C.DetLast.Text      = if ($row.LastRecording)  { $row.LastRecording.ToString('dd/MM/yyyy HH:mm') } else { $dash }
 }
 
 function Invoke-DashboardRefresh {
-    # Une seule analyse a la fois (le bouton est aussi grise pendant ce temps)
+    # Une seule analyse a la fois (les boutons sont aussi grises pendant ce temps)
     if (Test-ToolkitTaskPending -Queue $script:TaskQueue -Kind 'Dashboard') { return }
     Submit-ToolkitTask -Name $script:T.Act_Dashboard -Kind 'Dashboard' -StayOnTab `
         -Arguments @{ IncludeRetention = [bool]$C.ChkDbRetention.IsChecked } -Script {
@@ -821,75 +1185,22 @@ function Invoke-DashboardRefresh {
                 -Cancel $script:IsCancelled -ReportProgress $script:ReportProgress
         } -OnCompleted {
             # Fil de la fenetre : analyse (rapide, sans serveur) et affichage
-            param($Result)
+            param($Result, $Task)
             $data = @($Result | Where-Object { $_ -and $_.PSObject.Properties['CollectedAt'] }) | Select-Object -Last 1
             if (-not $data) { return }
             if ($data.ServerName) { $script:ServerName = $data.ServerName }
+            $seconds = if ($Task.StartedAt -and $Task.EndedAt) { ($Task.EndedAt - $Task.StartedAt).TotalSeconds } else { 0 }
             $script:DashboardSummary = Get-HealthSummary -Data $data -Thresholds $script:Settings.dashboard
             $script:DashboardData    = $data
-            Show-DashboardSummary -Summary $script:DashboardSummary -At $data.CollectedAt
+            $script:PrevAnalysis     = $null
+            $script:CameraRows       = @(Get-CameraViewRows -Data $data -Strings $script:T)
+            Show-DashboardSummary -Summary $script:DashboardSummary -At $data.CollectedAt -Seconds $seconds
+            Update-CameraView
             Write-UILog ($script:T.DB_LogDone -f @($script:DashboardSummary.Issues).Count)
         }
 }
 
-# ============================================================
-# 7. EVENEMENTS
-# ============================================================
-
-$C.SnapshotMode.Add_SelectionChanged({
-    $C.DateTimePanel.Visibility = if ($C.SnapshotMode.SelectedIndex -eq 1) { 'Visible' } else { 'Collapsed' }
-})
-
-# --- Actions (les fonctions sont definies dans src/Actions)
-$C.BtnSnapshotSelected.Add_Click({
-    $snap = Get-SnapshotDateTime; if (-not $snap.Ok) { return }
-    Submit-ToolkitTask -Name $script:T.Act_SnapshotSel -Arguments @{ SnapshotTime = $snap.Time } -Script {
-        Get-SnapshotSelected -Config $script:Config -Log $logCallback -Cancel $script:IsCancelled `
-            -SnapshotTime $TaskArgs.SnapshotTime
-    }
-})
-
-$C.BtnSnapshotAll.Add_Click({
-    $snap = Get-SnapshotDateTime; if (-not $snap.Ok) { return }
-    Submit-ToolkitTask -Name $script:T.Act_SnapshotAll -Arguments @{ SnapshotTime = $snap.Time } -Script {
-        Get-SnapshotAll -Config $script:Config -Log $logCallback -Cancel $script:IsCancelled `
-            -ReportProgress $script:ReportProgress -SnapshotTime $TaskArgs.SnapshotTime
-    }
-})
-
-$C.BtnPtzSnapshot.Add_Click({
-    $snap = Get-SnapshotDateTime; if (-not $snap.Ok) { return }
-    Submit-ToolkitTask -Name $script:T.Act_SnapshotPtz -Arguments @{ SnapshotTime = $snap.Time } -Script {
-        Get-PtzPresetSnapshot -Config $script:Config -Log $logCallback -Cancel $script:IsCancelled `
-            -ReportProgress $script:ReportProgress -SnapshotTime $TaskArgs.SnapshotTime
-    }
-})
-
-# Actions standard : meme signature (Config, Log, Cancel, ReportProgress).
-# Le nom de la fonction passe par $TaskArgs : le bloc de code est transmis sous forme
-# de texte a l'autre fil, les variables locales de cette fonction n'y existent pas.
-function Invoke-StandardAction {
-    param([string]$NameKey, [string]$Function)
-    Submit-ToolkitTask -Name $script:T[$NameKey] -Arguments @{ Function = $Function } -Script {
-        & $TaskArgs.Function -Config $script:Config -Log $logCallback -Cancel $script:IsCancelled `
-            -ReportProgress $script:ReportProgress
-    }
-}
-$C.BtnExportHardware.Add_Click({ Invoke-StandardAction 'Act_ExportHW'   'Export-HardwareReport' })
-$C.BtnGroupByModel.Add_Click({   Invoke-StandardAction 'Act_GroupModel' 'Set-CameraGroupByModel' })
-$C.BtnAlarms.Add_Click({         Invoke-StandardAction 'Act_Alarms'     'New-BulkAlarm' })
-$C.BtnCameraStatus.Add_Click({   Invoke-StandardAction 'Act_CamStatus'  'Get-CameraStatus' })
-$C.BtnPlaybackReport.Add_Click({ Invoke-StandardAction 'Act_Playback'   'Get-PlaybackReport' })
-$C.BtnRecordingStats.Add_Click({ Invoke-StandardAction 'Act_RecStats'   'Get-RecordingStats' })
-
-$C.BtnLicenseInfo.Add_Click({
-    Submit-ToolkitTask -Name $script:T.Act_License -Script { Get-VmsLicenseSummary -Log $logCallback }
-})
-
-# --- Tableau de bord
-$C.BtnDbRefresh.Add_Click({ Invoke-DashboardRefresh })
-
-$C.BtnDbReport.Add_Click({
+function Invoke-ClientReport {
     if (-not $script:DashboardSummary) {
         Show-ToolkitMessage -Text $script:T.DB_NoData -Icon Information | Out-Null
         return
@@ -905,9 +1216,116 @@ $C.BtnDbReport.Add_Click({
         Open-ToolkitPath -Path $path | Out-Null
     }
     catch { Write-UILog "ERREUR: $_" 'ERROR' }
+}
+
+Show-NotAnalysed
+
+# ============================================================
+# 7. EVENEMENTS
+# ============================================================
+
+# --- Navigation
+foreach ($key in $script:NavItems.Keys) {
+    $C[$script:NavItems[$key]].Add_Checked({
+        param($eventSource, $e)
+        [void]$e
+        Show-Page -Name $eventSource.Tag
+    })
+}
+
+$C.SnapshotMode.Add_SelectionChanged({
+    $C.DateTimePanel.Visibility = if ($C.SnapshotMode.SelectedIndex -eq 1) { 'Visible' } else { 'Collapsed' }
 })
 
-# --- Barre de statut et journal
+# --- Actions (les fonctions sont definies dans src/Actions).
+# Chaque action a une fonction : la carte de la page Exports, la tuile de l'accueil et
+# les boutons de la page Cameras appellent la meme.
+function Invoke-SnapshotSelectedAction {
+    $snap = Get-SnapshotDateTime; if (-not $snap.Ok) { return }
+    Submit-ToolkitTask -Name $script:T.Act_SnapshotSel -Arguments @{ SnapshotTime = $snap.Time } -Script {
+        Get-SnapshotSelected -Config $script:Config -Log $logCallback -Cancel $script:IsCancelled `
+            -SnapshotTime $TaskArgs.SnapshotTime
+    }
+}
+
+function Invoke-SnapshotAllAction {
+    $snap = Get-SnapshotDateTime; if (-not $snap.Ok) { return }
+    Submit-ToolkitTask -Name $script:T.Act_SnapshotAll -Arguments @{ SnapshotTime = $snap.Time } -Script {
+        Get-SnapshotAll -Config $script:Config -Log $logCallback -Cancel $script:IsCancelled `
+            -ReportProgress $script:ReportProgress -SnapshotTime $TaskArgs.SnapshotTime
+    }
+}
+
+function Invoke-PtzSnapshotAction {
+    $snap = Get-SnapshotDateTime; if (-not $snap.Ok) { return }
+    Submit-ToolkitTask -Name $script:T.Act_SnapshotPtz -Arguments @{ SnapshotTime = $snap.Time } -Script {
+        Get-PtzPresetSnapshot -Config $script:Config -Log $logCallback -Cancel $script:IsCancelled `
+            -ReportProgress $script:ReportProgress -SnapshotTime $TaskArgs.SnapshotTime
+    }
+}
+
+# Actions standard : meme signature (Config, Log, Cancel, ReportProgress).
+# Le nom de la fonction passe par $TaskArgs : le bloc de code est transmis sous forme
+# de texte a l'autre fil, les variables locales de cette fonction n'y existent pas.
+function Invoke-StandardAction {
+    param([string]$NameKey, [string]$Function)
+    Submit-ToolkitTask -Name $script:T[$NameKey] -Arguments @{ Function = $Function } -Script {
+        & $TaskArgs.Function -Config $script:Config -Log $logCallback -Cancel $script:IsCancelled `
+            -ReportProgress $script:ReportProgress
+    }
+}
+
+function Invoke-LicenseAction {
+    Submit-ToolkitTask -Name $script:T.Act_License -Script { Get-VmsLicenseSummary -Log $logCallback }
+}
+
+$C.BtnSnapshotSelected.Add_Click({ Invoke-SnapshotSelectedAction })
+$C.BtnSnapshotAll.Add_Click({      Invoke-SnapshotAllAction })
+$C.BtnPtzSnapshot.Add_Click({      Invoke-PtzSnapshotAction })
+$C.BtnExportHardware.Add_Click({   Invoke-StandardAction 'Act_ExportHW'   'Export-HardwareReport' })
+$C.BtnGroupByModel.Add_Click({     Invoke-StandardAction 'Act_GroupModel' 'Set-CameraGroupByModel' })
+$C.BtnAlarms.Add_Click({           Invoke-StandardAction 'Act_Alarms'     'New-BulkAlarm' })
+$C.BtnCameraStatus.Add_Click({     Invoke-StandardAction 'Act_CamStatus'  'Get-CameraStatus' })
+$C.BtnPlaybackReport.Add_Click({   Invoke-StandardAction 'Act_Playback'   'Get-PlaybackReport' })
+$C.BtnRecordingStats.Add_Click({   Invoke-StandardAction 'Act_RecStats'   'Get-RecordingStats' })
+$C.BtnLicenseInfo.Add_Click({      Invoke-LicenseAction })
+
+# --- Tuiles de l'accueil
+$C.TileExportHW.Add_Click({     Invoke-StandardAction 'Act_ExportHW'   'Export-HardwareReport' })
+$C.TileSnapshots.Add_Click({    Show-Page -Name 'Exports' })    # le mode live / date se choisit sur la page Exports
+$C.TileCamStatus.Add_Click({    Invoke-StandardAction 'Act_CamStatus'  'Get-CameraStatus' })
+$C.TileReport.Add_Click({       Invoke-ClientReport })
+$C.TileGroupByModel.Add_Click({ Invoke-StandardAction 'Act_GroupModel' 'Set-CameraGroupByModel' })
+$C.TileAlarms.Add_Click({       Invoke-StandardAction 'Act_Alarms'     'New-BulkAlarm' })
+
+# --- Analyse de sante
+$C.BtnAnalyse.Add_Click({    Invoke-DashboardRefresh })
+$C.BtnDbRefresh.Add_Click({  Invoke-DashboardRefresh })
+$C.BtnCamAnalyse.Add_Click({ Invoke-DashboardRefresh })
+$C.BtnCamRefresh.Add_Click({ Invoke-DashboardRefresh })
+$C.BtnDbReport.Add_Click({   Invoke-ClientReport })
+
+# --- Page Cameras
+$C.BtnCamExport.Add_Click({   Invoke-StandardAction 'Act_ExportHW' 'Export-HardwareReport' })
+$C.BtnCamSnapshot.Add_Click({ Invoke-SnapshotSelectedAction })
+$C.CamFilter.Add_TextChanged({ Update-CameraView })
+foreach ($chip in @($C.ChipAll, $C.ChipOffline, $C.ChipDisabled)) { $chip.Add_Checked({ Update-CameraView }) }
+$C.CamGrid.Add_SelectionChanged({ Update-CameraDetail })
+
+# Lien "Voir la liste" d'un point d'attention : ouvre la page Cameras filtree sur les hors ligne.
+# Un seul gestionnaire pour toute la liste (les boutons sont crees par le modele XAML).
+$C.DbIssues.AddHandler([System.Windows.Controls.Primitives.ButtonBase]::ClickEvent,
+    [System.Windows.RoutedEventHandler]{
+        param($eventSource, $e)
+        [void]$eventSource
+        $btn = $e.OriginalSource
+        if ($btn -is [System.Windows.Controls.Button] -and "$($btn.Tag)" -eq 'Cameras') {
+            $C.ChipOffline.IsChecked = $true
+            Show-Page -Name 'Cameras'
+        }
+    })
+
+# --- Journal
 $C.BtnClearLog.Add_Click({ $C.LogOutput.Document.Blocks.Clear() })
 
 # --- Diagnostic : dossier des journaux et pack a envoyer pour analyse
@@ -950,19 +1368,12 @@ $script:Window.Dispatcher.Add_UnhandledException({
     $e.Handled = $true
 })
 
-$C.BtnCancel.Add_Click({
-    # Annule la tache EN COURS (les taches en attente restent dans la file)
-    $script:CancelRequested = $true
-    if ($script:TaskEngine -and $script:TaskEngine.Phase -eq 'Running') { $script:TaskEngine.Sync.CancelRequested = $true }
-    $C.BtnCancel.IsEnabled  = $false
-    $C.ActionStatus.Text    = $script:T.MW_StatusCancelling
-})
-
-$C.BtnOpenResult.Add_Click({
-    if ($script:LastActionOutput) {
-        try { Open-ToolkitPath -Path $script:LastActionOutput | Out-Null }
-        catch { Write-UILog ($script:T.App_OpenFailed -f $_) 'WARN' }
+# --- Panneau "Taches en cours" : masquer les taches terminees
+$C.BtnTasksHide.Add_Click({
+    foreach ($t in @(Get-ToolkitTaskState -Queue $script:TaskQueue)) {
+        if ($t.Status -notin 'Queued', 'Running') { [void]$script:HiddenTaskIds.Add([int]$t.Id) }
     }
+    Update-TaskPanel
 })
 
 # --- Dossier de sortie (persiste dans les parametres)
@@ -1001,15 +1412,22 @@ $C.BtnSettings.Add_Click({
     }
 })
 
-# Case "inclure la retention" du tableau de bord : memorisee
-$C.ChkDbRetention.Add_Click({
-    $script:Settings.dashboard.includeRetention = [bool]$C.ChkDbRetention.IsChecked
-    try { $script:Settings = Save-ToolkitSettings -AppRoot $script:AppRoot -Settings $script:Settings } catch { Write-Verbose $_ }
-})
+# Case "inclure la retention" (presente a deux endroits de l'accueil) : memorisee
+foreach ($chk in @($C.ChkDbRetention, $C.ChkDbRetention2)) {
+    $chk.Add_Click({
+        param($eventSource, $e)
+        [void]$e
+        $value = [bool]$eventSource.IsChecked
+        $C.ChkDbRetention.IsChecked  = $value
+        $C.ChkDbRetention2.IsChecked = $value
+        $script:Settings.dashboard.includeRetention = $value
+        try { $script:Settings = Save-ToolkitSettings -AppRoot $script:AppRoot -Settings $script:Settings } catch { Write-Verbose $_ }
+    })
+}
 
 # --- Changement de serveur (sans redemarrer l'application)
 $C.BtnChangeServer.Add_Click({
-    $C.ActionStatus.Text = $script:T.CN_Changing
+    $C.StatusText.Text = $script:T.CN_Changing
     Update-UiNow
     try { Disconnect-ManagementServer -ErrorAction SilentlyContinue } catch { Write-Verbose $_ }
     $script:IsConnected = $false
@@ -1017,18 +1435,26 @@ $C.BtnChangeServer.Add_Click({
 
     if (Connect-Toolkit) {
         Write-UILog ($script:T.CN_Connected -f $script:ServerName) 'SUCCESS'
-        # Les resultats du tableau de bord concernaient l'ancien serveur
+        # Les resultats du tableau de bord concernaient l'ancien serveur : on en garde
+        # seulement une ligne de rappel sur l'accueil.
+        if ($script:DashboardSummary -and $script:DashboardData) {
+            $script:PrevAnalysis = @{
+                Server     = $script:DashboardData.ServerName
+                At         = $script:DashboardData.CollectedAt
+                IssueCount = @($script:DashboardSummary.Issues).Count
+            }
+        }
         $script:DashboardSummary = $null
+        $script:DashboardData    = $null
+        $script:CameraRows       = @()
         $C.DbIssues.ItemsSource  = $null
-        $C.DbPlaceholder.Text       = $script:T.DB_NotLoaded
-        $C.DbPlaceholder.Visibility = 'Visible'
-        $C.DbStatusPill.Visibility  = 'Collapsed'
-        $C.DbLastRefresh.Text       = ''
+        $C.DbStatusPill.Visibility = 'Collapsed'
+        $C.DbLastRefresh.Text      = ''
+        Show-NotAnalysed
         Update-ConnectionView
         if ($script:Settings.dashboard.refreshOnStart) { Invoke-DashboardRefresh }
     }
     else { Update-ConnectionView }
-    $C.ActionStatus.Text = $script:T.MW_StatusReady
 })
 
 $script:Window.Add_Closing({
@@ -1047,14 +1473,22 @@ $script:Window.Add_Closing({
     Show-Console
 })
 
-function Invoke-PendingUpdatePrompt {
-    # Propose la mise a jour trouvee par le Launcher ; "Non" la repousse au prochain lancement
+# --- Mise a jour detectee par le Launcher : bandeau d'information sur l'accueil
+function Show-UpdateBanner {
     $upd = $script:PendingUpdate
-    $script:PendingUpdate = $null
+    if (-not $upd) { $C.UpdateBanner.Visibility = 'Collapsed'; return }
+    $C.UpdateTitle.Text = $script:T.HM_UpdateText -f $upd.Version
+    # Le lien n'est propose que pour une adresse https de GitHub (valeur issue du reseau)
+    $uri = $null
+    $notesOk = $upd.NotesUrl -and [System.Uri]::TryCreate("$($upd.NotesUrl)", [System.UriKind]::Absolute, [ref]$uri) -and
+        $uri.Scheme -eq 'https' -and $uri.Host -match '(^|\.)github\.com$'
+    $C.BtnUpdateNotes.Visibility = if ($notesOk) { 'Visible' } else { 'Collapsed' }
+    $C.UpdateBanner.Visibility = 'Visible'
+}
+
+function Install-PendingUpdate {
+    $upd = $script:PendingUpdate
     if (-not $upd) { return }
-    $answer = Show-ToolkitMessage -Text ($script:T.SC_AppUpdateConfirm -f $upd.Version) `
-        -Title $script:T.SC_AppUpdateTitle -Buttons YesNo -Icon Question
-    if ("$answer" -ne 'Yes') { return }
     try {
         Start-ToolkitUpdate -AppRoot $script:AppRoot -Update $upd
         # Updater.ps1 remplace les fichiers apres la fermeture de l'application
@@ -1067,12 +1501,30 @@ function Invoke-PendingUpdatePrompt {
     }
 }
 
+$C.BtnUpdateInstall.Add_Click({
+    $C.BtnUpdateInstall.IsEnabled = $false
+    Install-PendingUpdate
+    $C.BtnUpdateInstall.IsEnabled = $true
+})
+$C.BtnUpdateNotes.Add_Click({
+    $upd = $script:PendingUpdate
+    if ($upd -and $upd.NotesUrl) {
+        try { Start-Process -FilePath "$($upd.NotesUrl)" | Out-Null } catch { Write-UILog ($script:T.App_OpenFailed -f $_) 'WARN' }
+    }
+})
+# "Masquer" repousse la proposition au prochain lancement (comme l'ancien "Non")
+$C.BtnUpdateClose.Add_Click({
+    $script:PendingUpdate = $null
+    Show-UpdateBanner
+})
+
 # ============================================================
 # AFFICHAGE
 # ============================================================
 
 Write-UILog $script:T.App_Started 'SUCCESS'
 Write-UILog ($script:T.App_OutputDir -f $script:Config.outputDirectory)
+Show-UpdateBanner
 
 $script:Window.Add_Loaded({
     $script:Window.Activate()
@@ -1083,12 +1535,6 @@ $script:Window.Add_Loaded({
         $script:Window.Dispatcher.BeginInvoke(
             [System.Windows.Threading.DispatcherPriority]::ApplicationIdle,
             [Action]{ Start-BackgroundEngine }) | Out-Null
-    }
-    # Mise a jour detectee au demarrage : proposee maintenant que l'utilisateur est connecte
-    if ($script:PendingUpdate) {
-        $script:Window.Dispatcher.BeginInvoke(
-            [System.Windows.Threading.DispatcherPriority]::ContextIdle,
-            [Action]{ Invoke-PendingUpdatePrompt }) | Out-Null
     }
     if ($script:Settings.dashboard.refreshOnStart) {
         # Differe : la fenetre s'affiche d'abord, l'analyse demarre ensuite

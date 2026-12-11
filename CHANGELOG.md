@@ -4,6 +4,14 @@
 > Une seule fenetre de demarrage : verifications automatiques puis connexion au serveur.
 
 ### Nouveautes
+- **Nouvelle fenetre principale** (style clair Windows 11, comme le demarrage) : navigation a gauche (Accueil, Cameras, Exports et captures, Modifications, Journal, Parametres), ligne du haut avec le serveur, la pastille de connexion et la puce "Mode essai".
+- **Accueil guide** : sante du parc en deux etats (pas encore analyse / anneau de pourcentage, cartes, points d'attention), un **conseil** par type de point d'attention (cles `HS_Advice_*`), boutons "Relancer l'analyse" et "Rapport client", puis tuiles "Taches courantes" marquees "Lecture seule" ou "Modifie le serveur".
+- **Page Cameras** : tableau triable (etat, modele, serveur, retention), filtre texte (nom, modele, IP), pastilles Toutes / Hors ligne / Desactivees, volet de details et badge du nombre de cameras hors ligne dans la navigation. La collecte du tableau de bord recupere aussi modele, adresse et serveur d'enregistrement.
+- **Panneau "Taches en cours"** (en bas a droite) : progression de chaque tache, Annuler (y compris une tache en attente) et Ouvrir le resultat. Il remplace la barre de statut.
+- **Mise a jour** : le dialogue modal est remplace par un bandeau sur l'accueil ("Voir les nouveautes", "Installer", masquer).
+- Pages **Exports et captures** (mode live / date, dossier de sortie) et **Modifications** (avertissement et rappel du mode essai).
+- Fenetre : taille mini 1000 x 680, taille par defaut 1280 x 800.
+
 - **Fenetre de demarrage unique** (Launcher) : remplace le choix de langue, l'ecran de verification des dependances et le dialogue de connexion Milestone. Les modules sont verifies et installes automatiquement (si Internet), sans clic sur "Lancer".
 - **Connexion integree** : serveur (liste des 10 derniers serveurs, saisie libre, "srv01" devient "http://srv01"), compte Windows courant, autre compte Windows ou utilisateur Milestone, option "se connecter automatiquement la prochaine fois" (compte Windows courant uniquement, annulable pendant 3 secondes). Les erreurs restent affichees sous le bouton, avec nouvelle tentative possible. Le dialogue de connexion Milestone reste accessible par un lien.
 - **Mise a jour non bloquante** : la recherche se fait en arriere-plan ; la mise a jour est proposee dans la fenetre principale, une fois connecte.
@@ -15,6 +23,7 @@
 - Nouveaux : `recentServers`, `lastServer`, `authMode`, `lastUser` (jamais de mot de passe), `autoConnect` (remplace `autoLogin`, migre automatiquement).
 
 ### Interne
+- `CameraView.ps1` (lignes et filtres de la page Cameras, teste), `Get-HealthAdvice` et `Get-LicenseMinDays` dans `HealthSummary.ps1`. Nouveaux styles `LNavItem`, `LChip`, `LTile`, `LGrid*` dans `Theme.xaml`.
 - Suppression de `Show-StartupCheck.ps1` et `Show-LanguagePicker.ps1` ; logique decoupee en `ModuleSetup.ps1`, `UpdateCheck.ps1`, `ServerConnection.ps1` (testees) et `Show-Launcher.ps1` (interface). Styles clairs du Launcher dans `Theme.xaml` (cles `L*`).
 - `App.ps1` : parametres `-Preconnected` et `-PendingUpdate` ; `Connect-Toolkit` conserve pour le bouton "Changer de serveur".
 

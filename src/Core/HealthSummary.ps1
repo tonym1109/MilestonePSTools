@@ -215,6 +215,50 @@ function Format-HealthIssue {
     try { return ($template -f @($Issue.Args)) } catch { return $template }
 }
 
+function Get-HealthAdvice {
+    <#
+    .SYNOPSIS
+        Conseil pour un point d'attention : cle HS_Advice_<cle du message sans "HS_">
+        (ex. HS_CamNotResponding -> HS_Advice_CamNotResponding). Chaine vide si aucun.
+    #>
+    param(
+        [Parameter(Mandatory)] $Issue,
+        [Parameter(Mandatory)] [hashtable]$Strings
+    )
+    $short = "$($Issue.MessageKey)" -replace '^HS_', ''
+    $advice = $Strings["HS_Advice_$short"]
+    if ($advice) { return "$advice" }
+    return ''
+}
+
+function Get-LicenseMinDays {
+    <#
+    .SYNOPSIS
+        Nombre de jours avant la prochaine expiration de licence (negatif si deja
+        expiree). $null si aucune licence n'a de date d'expiration (perpetuelles).
+    #>
+    param(
+        [Parameter(Mandatory)] $Data,
+        [datetime]$Now = (Get-Date)
+    )
+    $min = $null
+    foreach ($lic in @($Data.Licenses | Where-Object { $_ })) {
+        $raw = $lic.ExpirationDate
+        if ($null -eq $raw -or "$raw" -in @('', 'N/A', 'Unrestricted')) { continue }
+        $exp = $null
+        if ($raw -is [datetime]) { $exp = $raw }
+        else {
+            $parsed = [datetime]::MinValue
+            if ([datetime]::TryParse("$raw", [Globalization.CultureInfo]::InvariantCulture,
+                    [Globalization.DateTimeStyles]::None, [ref]$parsed)) { $exp = $parsed }
+        }
+        if (-not $exp) { continue }
+        $days = [int][Math]::Floor(($exp.Date - $Now.Date).TotalDays)
+        if ($null -eq $min -or $days -lt $min) { $min = $days }
+    }
+    return $min
+}
+
 function ConvertTo-HtmlText {
     param([AllowNull()] $Value)
     [System.Net.WebUtility]::HtmlEncode("$Value")

@@ -1,4 +1,4 @@
-<!--
+﻿<!--
     Theme partage de Milestone Toolkit (palette sombre inspiree de Catppuccin Mocha).
     Charge par Import-ToolkitWindow (src/Core/UiHelpers.ps1) et fusionne dans les
     ressources de chaque fenetre. Les fenetres y font reference via {DynamicResource ...}.
@@ -480,5 +480,203 @@
         <Setter Property="FontFamily" Value="Segoe UI Variable, Segoe UI"/>
         <Setter Property="FontSize" Value="14"/>
         <Setter Property="VerticalContentAlignment" Value="Center"/>
+    </Style>
+
+    <!-- ============================================================
+         FENETRE PRINCIPALE (MainWindow.xaml) : meme famille claire que le Launcher.
+         ============================================================ -->
+    <SolidColorBrush x:Key="LContent"      Color="#F9FAFB"/>
+    <SolidColorBrush x:Key="LNavSel"       Color="#E3E6EA"/>
+    <SolidColorBrush x:Key="LNavHover"     Color="#EAECEF"/>
+    <SolidColorBrush x:Key="LChipBg"         Color="#E8EAED"/>
+    <SolidColorBrush x:Key="LRedBg"        Color="#FDE7E9"/>
+    <SolidColorBrush x:Key="LRedBorder"    Color="#F4C7CB"/>
+    <SolidColorBrush x:Key="LRedText"      Color="#A4262C"/>
+    <SolidColorBrush x:Key="LBadgeRed"     Color="#C42B1C"/>
+    <SolidColorBrush x:Key="LAmberText"    Color="#9A5B00"/>
+    <SolidColorBrush x:Key="LOrangeText"   Color="#B4501B"/>
+    <SolidColorBrush x:Key="LOrangeBorder" Color="#F1D3BF"/>
+    <SolidColorBrush x:Key="LOrangeBg"     Color="#FFF1E8"/>
+    <SolidColorBrush x:Key="LInfoBorder"   Color="#C7DDF5"/>
+
+    <!-- Element de navigation (RadioButton) : barre d'accent a gauche quand selectionne -->
+    <Style x:Key="LNavItem" TargetType="RadioButton">
+        <Setter Property="Foreground" Value="{DynamicResource LText}"/>
+        <Setter Property="FontFamily" Value="Segoe UI Variable, Segoe UI"/>
+        <Setter Property="FontSize" Value="14"/>
+        <Setter Property="Cursor" Value="Hand"/>
+        <Setter Property="MinHeight" Value="40"/>
+        <Setter Property="Margin" Value="0,1"/>
+        <Setter Property="Template">
+            <Setter.Value>
+                <ControlTemplate TargetType="RadioButton">
+                    <Border x:Name="bd" Background="Transparent" CornerRadius="6" Padding="12,0">
+                        <Grid>
+                            <Border x:Name="bar" Width="3" Height="18" CornerRadius="2" HorizontalAlignment="Left"
+                                    Margin="-12,0,0,0" Background="{DynamicResource LAccent}" Visibility="Collapsed"/>
+                            <ContentPresenter VerticalAlignment="Center"/>
+                        </Grid>
+                    </Border>
+                    <ControlTemplate.Triggers>
+                        <Trigger Property="IsMouseOver" Value="True">
+                            <Setter TargetName="bd" Property="Background" Value="{DynamicResource LNavHover}"/>
+                        </Trigger>
+                        <Trigger Property="IsChecked" Value="True">
+                            <Setter TargetName="bd" Property="Background" Value="{DynamicResource LNavSel}"/>
+                            <Setter TargetName="bar" Property="Visibility" Value="Visible"/>
+                            <Setter Property="FontWeight" Value="SemiBold"/>
+                        </Trigger>
+                        <Trigger Property="IsEnabled" Value="False">
+                            <Setter Property="Opacity" Value="0.45"/>
+                        </Trigger>
+                    </ControlTemplate.Triggers>
+                </ControlTemplate>
+            </Setter.Value>
+        </Setter>
+    </Style>
+
+    <!-- Meme aspect pour un bouton de navigation sans selection (Parametres) -->
+    <Style x:Key="LNavButton" TargetType="Button">
+        <Setter Property="Foreground" Value="{DynamicResource LText}"/>
+        <Setter Property="FontFamily" Value="Segoe UI Variable, Segoe UI"/>
+        <Setter Property="FontSize" Value="14"/>
+        <Setter Property="Cursor" Value="Hand"/>
+        <Setter Property="MinHeight" Value="40"/>
+        <Setter Property="HorizontalContentAlignment" Value="Left"/>
+        <Setter Property="Template">
+            <Setter.Value>
+                <ControlTemplate TargetType="Button">
+                    <Border x:Name="bd" Background="Transparent" CornerRadius="6" Padding="12,0">
+                        <ContentPresenter VerticalAlignment="Center"/>
+                    </Border>
+                    <ControlTemplate.Triggers>
+                        <Trigger Property="IsMouseOver" Value="True">
+                            <Setter TargetName="bd" Property="Background" Value="{DynamicResource LNavHover}"/>
+                        </Trigger>
+                        <Trigger Property="IsEnabled" Value="False">
+                            <Setter Property="Opacity" Value="0.45"/>
+                        </Trigger>
+                    </ControlTemplate.Triggers>
+                </ControlTemplate>
+            </Setter.Value>
+        </Setter>
+    </Style>
+
+    <!-- Pastille de filtre (RadioButton a bascule) -->
+    <Style x:Key="LChip" TargetType="RadioButton">
+        <Setter Property="Foreground" Value="{DynamicResource LText}"/>
+        <Setter Property="FontFamily" Value="Segoe UI Variable, Segoe UI"/>
+        <Setter Property="FontSize" Value="13"/>
+        <Setter Property="Cursor" Value="Hand"/>
+        <Setter Property="Margin" Value="0,0,6,0"/>
+        <Setter Property="Template">
+            <Setter.Value>
+                <ControlTemplate TargetType="RadioButton">
+                    <Border x:Name="bd" Background="{DynamicResource LChipBg}" CornerRadius="14" Padding="12,4">
+                        <ContentPresenter x:Name="cp" VerticalAlignment="Center"/>
+                    </Border>
+                    <ControlTemplate.Triggers>
+                        <Trigger Property="IsChecked" Value="True">
+                            <Setter TargetName="bd" Property="Background" Value="{DynamicResource LAccent}"/>
+                            <Setter Property="Foreground" Value="#FFFFFF"/>
+                        </Trigger>
+                    </ControlTemplate.Triggers>
+                </ControlTemplate>
+            </Setter.Value>
+        </Setter>
+    </Style>
+
+    <!-- Tuile de tache courante : carte entiere cliquable -->
+    <Style x:Key="LTile" TargetType="Button">
+        <Setter Property="Foreground" Value="{DynamicResource LText}"/>
+        <Setter Property="FontFamily" Value="Segoe UI Variable, Segoe UI"/>
+        <Setter Property="Cursor" Value="Hand"/>
+        <Setter Property="HorizontalContentAlignment" Value="Stretch"/>
+        <Setter Property="Template">
+            <Setter.Value>
+                <ControlTemplate TargetType="Button">
+                    <Border x:Name="bd" Background="{DynamicResource LCard}" BorderBrush="{DynamicResource LBorder}"
+                            BorderThickness="1" CornerRadius="8" Padding="14">
+                        <ContentPresenter/>
+                    </Border>
+                    <ControlTemplate.Triggers>
+                        <Trigger Property="IsMouseOver" Value="True">
+                            <Setter TargetName="bd" Property="BorderBrush" Value="{DynamicResource LAccent}"/>
+                        </Trigger>
+                        <Trigger Property="IsKeyboardFocused" Value="True">
+                            <Setter TargetName="bd" Property="BorderBrush" Value="{DynamicResource LAccent}"/>
+                        </Trigger>
+                        <Trigger Property="IsEnabled" Value="False">
+                            <Setter Property="Opacity" Value="0.5"/>
+                        </Trigger>
+                    </ControlTemplate.Triggers>
+                </ControlTemplate>
+            </Setter.Value>
+        </Setter>
+    </Style>
+
+    <!-- Petit bouton carre sans cadre (fermer, masquer) -->
+    <Style x:Key="LIconButton" TargetType="Button">
+        <Setter Property="Foreground" Value="{DynamicResource LTextSoft}"/>
+        <Setter Property="Cursor" Value="Hand"/>
+        <Setter Property="Width" Value="32"/>
+        <Setter Property="Height" Value="32"/>
+        <Setter Property="Template">
+            <Setter.Value>
+                <ControlTemplate TargetType="Button">
+                    <Border x:Name="bd" Background="Transparent" CornerRadius="4">
+                        <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                    </Border>
+                    <ControlTemplate.Triggers>
+                        <Trigger Property="IsMouseOver" Value="True">
+                            <Setter TargetName="bd" Property="Background" Value="#14000000"/>
+                        </Trigger>
+                    </ControlTemplate.Triggers>
+                </ControlTemplate>
+            </Setter.Value>
+        </Setter>
+    </Style>
+
+    <!-- Tableau des cameras -->
+    <Style x:Key="LColumnHeader" TargetType="DataGridColumnHeader">
+        <Setter Property="Background" Value="{DynamicResource LCard}"/>
+        <Setter Property="Foreground" Value="{DynamicResource LTextMuted}"/>
+        <Setter Property="FontWeight" Value="SemiBold"/>
+        <Setter Property="FontSize" Value="13"/>
+        <Setter Property="Padding" Value="12,8"/>
+        <Setter Property="BorderBrush" Value="{DynamicResource LBorder}"/>
+        <Setter Property="BorderThickness" Value="0,0,0,1"/>
+        <Setter Property="HorizontalContentAlignment" Value="Left"/>
+    </Style>
+    <Style x:Key="LGridCell" TargetType="DataGridCell">
+        <Setter Property="Padding" Value="12,0"/>
+        <Setter Property="BorderThickness" Value="0"/>
+        <Setter Property="Background" Value="Transparent"/>
+        <Setter Property="Foreground" Value="{DynamicResource LText}"/>
+        <Setter Property="VerticalContentAlignment" Value="Center"/>
+        <Setter Property="Template">
+            <Setter.Value>
+                <ControlTemplate TargetType="DataGridCell">
+                    <Border Background="{TemplateBinding Background}" Padding="{TemplateBinding Padding}">
+                        <ContentPresenter VerticalAlignment="Center"/>
+                    </Border>
+                </ControlTemplate>
+            </Setter.Value>
+        </Setter>
+        <Style.Triggers>
+            <Trigger Property="IsSelected" Value="True">
+                <Setter Property="Background" Value="{DynamicResource LInfoBg}"/>
+                <Setter Property="Foreground" Value="{DynamicResource LText}"/>
+            </Trigger>
+        </Style.Triggers>
+    </Style>
+    <Style x:Key="LGridRow" TargetType="DataGridRow">
+        <Setter Property="Height" Value="38"/>
+        <Setter Property="Background" Value="Transparent"/>
+        <Style.Triggers>
+            <Trigger Property="IsMouseOver" Value="True">
+                <Setter Property="Background" Value="{DynamicResource LBg}"/>
+            </Trigger>
+        </Style.Triggers>
     </Style>
 </ResourceDictionary>

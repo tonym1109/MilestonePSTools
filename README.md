@@ -30,7 +30,7 @@ ni d'export exploitable de sa configuration. Milestone Toolkit comble ce manque 
 - 📸 **Snapshots** en masse (live ou à une date donnée, presets PTZ)
 - 🚨 **Création d'alarmes et de groupes en masse**, avec **mode simulation**
 - ⚙️ **Entièrement paramétrable** depuis l'interface, réglages conservés lors des mises à jour
-- 🌍 Interface **bilingue** (français / anglais), thème sombre
+- 🌍 Interface **bilingue** (français / anglais), thème clair Windows 11
 
 ---
 
@@ -44,7 +44,13 @@ Une **seule fenêtre** de démarrage : elle vérifie (et installe au besoin) les
 mise à jour en arrière-plan, puis affiche le formulaire de connexion (serveur, compte Windows
 courant / autre compte Windows / utilisateur Milestone, reconnexion automatique). La langue se
 change en bas de la fenêtre (par défaut : celle de Windows). Les options hors ligne sont sous
-« Options de démarrage ». Une mise à jour éventuelle est proposée une fois connecté.
+« Options de démarrage ». Une mise à jour éventuelle est proposée une fois connecté, dans un bandeau
+de l'accueil (« Voir les nouveautés » / « Installer »).
+
+La fenêtre principale a une **navigation à gauche** : **Accueil** (santé du parc et tâches courantes),
+**Caméras** (tableau filtrable et détail), **Exports et captures**, **Modifications** (alarmes et
+groupes, qui modifient le serveur) et **Journal**. Les actions tournent en arrière-plan : le panneau
+**Tâches en cours** (en bas à droite) montre la progression, avec **Annuler** et **Ouvrir**.
 
 > 💡 **Première utilisation sur un système en production ?** Activez le **mode simulation**
 > (⚙ Paramètres → Sécurité) : les actions qui modifient le serveur afficheront ce qu'elles
@@ -65,7 +71,7 @@ Affiché dès la connexion (désactivable). Il interroge le serveur et présente
 | **Rétention minimale** | *(option)* plus courte durée d'enregistrement disponible |
 
 Les **points d'attention** sont classés par gravité (Critique / Attention / Info).
-Le bouton **Rapport HTML** produit un rapport autonome, lisible dans un navigateur et
+Chaque point d'attention s'accompagne d'un **conseil**. Le bouton **Rapport client** produit un rapport autonome, lisible dans un navigateur et
 imprimable en PDF : idéal à joindre à un compte rendu d'intervention.
 
 ---
@@ -73,7 +79,7 @@ imprimable en PDF : idéal à joindre à un compte rendu d'intervention.
 ## 🧰 Actions
 
 Chaque bouton affiche une **bulle d'aide** au survol. Les actions qui **modifient** le
-serveur portent un badge **MODIFIE** et demandent **toujours une confirmation**.
+serveur portent la mention **Modifie le serveur** et demandent **toujours une confirmation**.
 
 | Catégorie | Action | Modifie le serveur |
 |---|---|:-:|
@@ -84,7 +90,7 @@ serveur portent un badge **MODIFIE** et demandent **toujours une confirmation**.
 | 📡 Monitoring | État des caméras · Dates d'enregistrement (CSV) | — |
 | 🔍 Diagnostic | Statistiques d'enregistrement 7 j (CSV) · Licences | — |
 
-À la fin d'une action, le bouton **Ouvrir le résultat** ouvre directement le fichier produit.
+À la fin d'une action, le bouton **Ouvrir** du panneau **Tâches en cours** ouvre directement le fichier produit.
 
 ### Préréglages d'export
 
