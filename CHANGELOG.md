@@ -1,7 +1,7 @@
 ﻿# Release Notes
 
-## Non publie
-> Une seule fenetre de demarrage : verifications automatiques puis connexion au serveur.
+## v5.1.0
+> Nouvelle interface (style Windows 11), une seule fenetre de demarrage avec connexion integree, actions en arriere-plan (la fenetre ne se fige plus), analyse de sante a la demande.
 
 ### Nouveautes
 - **Nouvelle fenetre principale** (style clair Windows 11, comme le demarrage) : navigation a gauche (Accueil, Cameras, Exports et captures, Modifications, Journal, Parametres), ligne du haut avec le serveur, la pastille de connexion et la puce "Mode essai".
