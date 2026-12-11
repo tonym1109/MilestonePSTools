@@ -1,5 +1,39 @@
 # Release Notes
 
+## v5.0.0
+> Refonte : tableau de bord sante, parametres dans l'interface, prereglages d'export, mode simulation.
+
+### Nouveautes
+- **Tableau de bord sante** (nouvel onglet, analyse a la connexion) : cameras en ligne / hors ligne, serveurs d'enregistrement, licences expirees ou proches de l'expiration, licences en periode de grace, retention minimale (option). Les points d'attention sont classes par gravite.
+- **Rapport de sante HTML** : autonome, imprimable en PDF, avec le nom de la societe.
+- **Fenetre Parametres** : langue, nom de la societe, dossier de sortie, horodatage, qualite JPEG, CSV, mode simulation, seuils d'alerte, mises a jour. Plus besoin d'editer un fichier JSON.
+- **Prereglages d'export Excel** : 4 integres (Standard, Inventaire materiel, Flux video, Audit complet) + prereglages personnels. Le dernier utilise est retenu. Le mot de passe n'est jamais memorise dans un prereglage.
+- **Changer de serveur** sans redemarrer l'application ; proposition de reessayer si la connexion echoue.
+- **Bouton "Ouvrir le resultat"** a la fin de chaque action (option : ouverture automatique).
+- **Aide contextuelle** (infobulle) sur chaque action, badge **MODIFIE** sur les actions qui ecrivent sur le serveur.
+
+### Securite
+- **Mode simulation** : "Grouper par modele" et "Creer des alarmes" journalisent ce qu'elles feraient, sans rien ecrire (y compris l'alarme de test du pre-vol).
+- **Confirmation obligatoire** decrivant l'impact avant toute modification du serveur.
+- Le depot de mise a jour est desormais `tonym1109/MilestonePSTools` (fige dans le code).
+
+### Corrections
+- **Mode hors ligne force pour tout le monde** : le dossier `Dependencies/` etait livre dans le depot ; sa simple presence activait le mode hors ligne et MilestonePSTools n'etait jamais installe automatiquement. Le mode hors ligne s'active maintenant uniquement si *tous* les modules sont en cache.
+- **Une mise a jour ecrasait les reglages du client** (`config.json` faisait partie de l'archive). Les reglages sont desormais dans `UserData/`, jamais livre ni ecrase. L'ancien `config.json` est migre automatiquement.
+- **Exports ecrases** : chaque export remplacait le precedent. Les noms de fichiers sont maintenant horodates (desactivable).
+- **Encodage** : les scripts contenant des caracteres non ASCII sont enregistres en UTF-8 avec BOM, indispensable a PowerShell 5.1.
+- Refus de reessayer la connexion : l'application se ferme proprement au lieu de rester bloquee sur une console masquee.
+
+### Architecture
+- `src/Core/` : services sans dependance a l'interface (`Settings`, `ExportPresets`, `HealthSummary`), testables independamment.
+- `src/UI/Theme.xaml` : couleurs et styles partages ; `src/Core/UiHelpers.ps1` : chargement des fenetres, garde-fou `Confirm-ServerChange`.
+- `src/App.ps1` reorganise en sections (parametres, connexion, journal, tableau de bord, evenements).
+
+### Qualite
+- **118 tests automatiques** (Pester) : logique des parametres, prereglages, analyse de sante, parite des traductions FR/EN, coherence entre code et fenetres XAML, syntaxe et encodage de chaque script.
+- **Integration continue** GitHub Actions sous Windows PowerShell 5.1 : analyse statique + tests + chargement reel des fenetres WPF.
+
+---
 ## v4.9.11
 > Nouveau : creation d'alarmes en masse. + Export Hardware : detection fiable du flux enregistre vs live.
 
