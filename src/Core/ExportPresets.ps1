@@ -70,7 +70,10 @@ function Get-UserExportPresets {
     }
     catch { return @() }
 
-    $result = foreach ($p in @($raw)) {
+    # Aplatit d'un niveau : PowerShell 5.1 renvoie parfois le tableau JSON comme un seul objet,
+    # et les fichiers ecrits par la v5.0.0 pouvaient contenir un tableau imbrique [[...]].
+    $items = @($raw | ForEach-Object { $_ } | ForEach-Object { $_ })
+    $result = foreach ($p in $items) {
         $name = "$($p.name)".Trim()
         if (-not $name) { continue }
         $cols = Get-CleanPresetColumns -Columns @($p.columns)
@@ -96,8 +99,9 @@ function Write-UserExportPresets {
     $data = @($Presets | ForEach-Object {
         [ordered]@{ name = $_.Name; columns = @($_.Columns); rowsPerPage = [int]$_.RowsPerPage }
     })
-    # -InputObject + virgule : garantit un tableau JSON meme avec 0 ou 1 element
-    $json = ConvertTo-Json -InputObject (, $data) -Depth 5
+    # -InputObject (sans pipeline) : un tableau reste un tableau JSON, meme avec 0 ou 1 element.
+    # Ne PAS ajouter de virgule devant : sous PowerShell 5.1 cela produit [[...]] (tableau imbrique).
+    $json = ConvertTo-Json -InputObject $data -Depth 5
     [System.IO.File]::WriteAllText($path, $json, [System.Text.UTF8Encoding]::new($false))
 }
 

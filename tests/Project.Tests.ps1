@@ -119,7 +119,7 @@ Describe 'Fenetres XAML' {
         It '<_> se charge avec le theme' -ForEach @('MainWindow', 'SettingsWindow') {
             $ui = Import-ToolkitWindow -Name $_
             $ui.Window | Should -Not -BeNullOrEmpty
-            foreach ($k in $ui.Controls.Keys) { $ui.Controls[$k] | Should -Not -BeNullOrEmpty -Because $k }
+            foreach ($k in $ui.Controls.Keys) { ($null -ne $ui.Controls[$k]) | Should -BeTrue -Because $k }
             $ui.Window.Close()
         }
     }

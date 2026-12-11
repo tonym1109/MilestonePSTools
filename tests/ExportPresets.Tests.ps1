@@ -60,6 +60,17 @@ Describe 'Prereglages utilisateur' {
     It 'refuse un prereglage sans colonne valide' {
         { Save-UserExportPreset -AppRoot $script:root -Name 'Vide' -Columns 'MotDePasse' } | Should -Throw
     }
+    It 'ecrit un tableau JSON plat (pas de [[...]] sous PowerShell 5.1)' {
+        Save-UserExportPreset -AppRoot $script:root -Name 'Solo' -Columns 'Nom' | Out-Null
+        $txt = (Get-Content (Get-ExportPresetFile -AppRoot $script:root) -Raw).Trim()
+        $txt | Should -Match '^\[\s*\{'
+    }
+    It 'relit un fichier imbrique [[...]] ecrit par la v5.0.0' {
+        $f = Get-ExportPresetFile -AppRoot $script:root
+        New-Item -ItemType Directory -Path (Split-Path $f) -Force | Out-Null
+        '[[{"name":"A","columns":["Nom"],"rowsPerPage":0},{"name":"B","columns":["Nom"],"rowsPerPage":0}]]' | Set-Content $f
+        (Get-UserExportPresets -AppRoot $script:root).Name | Should -Be @('A', 'B')
+    }
     It 'ignore un fichier corrompu' {
         $f = Get-ExportPresetFile -AppRoot $script:root
         New-Item -ItemType Directory -Path (Split-Path $f) -Force | Out-Null
