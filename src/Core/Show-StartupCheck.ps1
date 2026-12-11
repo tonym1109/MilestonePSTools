@@ -302,7 +302,7 @@ function Show-StartupCheck {
     $script:_SC_BtnLaunch.Content                   = $script:T.SC_BtnLaunch
     $script:_SC_BtnSaveDeps.Content                 = $script:T.SC_BtnSaveDeps
     $script:_SC_Status.Text                         = $script:T.SC_StatusInit
-    $script:_SC_Win.FindName('FooterText').Text     = "Milestone Toolkit v$($script:AppVersion)"
+    $script:_SC_Win.FindName('FooterText').Text     = "Milestone Toolkit v$($script:AppVersion) - Tony MATTINA"
 
     foreach ($mod in $script:_SC_Modules) {
         $name = $mod.Name

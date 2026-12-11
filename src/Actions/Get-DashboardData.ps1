@@ -42,12 +42,15 @@ function Get-DashboardData {
         $script:_DB_Step++
         & $ReportProgress $script:_DB_Step $steps
         & $Log ($script:T.DB_LogStep -f $Label)
+        $sw = [System.Diagnostics.Stopwatch]::StartNew()
         try { & $Body }
         catch {
             $msg = $_.Exception.Message
             $errors.Add([pscustomobject]@{ Section = $Label; Message = $msg })
+            Write-ToolkitErrorLog $_ -Context "Tableau de bord / $Label" -Level 'WARN'
             & $Log ($script:T.DB_LogSectionErr -f $Label, $msg)
         }
+        Write-ActivityLog ("Tableau de bord / {0} : {1:N1} s" -f $Label, $sw.Elapsed.TotalSeconds) -Level 'DEBUG'
     }
     $script:_DB_Step = 0
 

@@ -1,4 +1,4 @@
-# Release Notes
+﻿# Release Notes
 
 ## v5.0.0
 > Refonte : tableau de bord sante, parametres dans l'interface, prereglages d'export, mode simulation.
@@ -11,6 +11,11 @@
 - **Changer de serveur** sans redemarrer l'application ; proposition de reessayer si la connexion echoue.
 - **Bouton "Ouvrir le resultat"** a la fin de chaque action (option : ouverture automatique).
 - **Aide contextuelle** (infobulle) sur chaque action, badge **MODIFIE** sur les actions qui ecrivent sur le serveur.
+- **Journaux de diagnostic** : date complete, identifiant de session, en-tete de session (versions de l'application, de PowerShell, de Windows et des modules, parametres), duree de chaque action, detail technique de chaque erreur (type, fichier et ligne, pile d'appels). Les erreurs du demarrage sont aussi enregistrees.
+- **Journal detaille** (Parametres > Diagnostic) : etapes internes, durees du tableau de bord et transcription PowerShell complete (Logs/Transcript_*.txt).
+- **Pack diagnostic** (onglet Journal) : archive .zip anonymisee (poste, utilisateur, domaine, serveur et adresses IP remplaces par des reperes) avec les journaux des 7 derniers jours, a envoyer pour analyse.
+- Une erreur non prevue dans l'interface est journalisee au lieu de fermer l'application.
+- Licence **MIT**, auteur : Tony MATTINA.
 
 ### Securite
 - **Mode simulation** : "Grouper par modele" et "Creer des alarmes" journalisent ce qu'elles feraient, sans rien ecrire (y compris l'alarme de test du pre-vol).

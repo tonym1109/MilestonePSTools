@@ -31,7 +31,7 @@ $script:Lang    = $Lang
 . (Join-Path $script:SrcPath "Lang/$Lang.ps1")
 
 foreach ($core in @(
-    'ConsoleWindow', 'RequiredModules', 'Initialize-Modules', 'Write-ActivityLog', 'Invoke-PtzPreset',
+    'ConsoleWindow', 'RequiredModules', 'Initialize-Modules', 'Write-ActivityLog', 'Diagnostics', 'Invoke-PtzPreset',
     'Settings', 'ExportPresets', 'HealthSummary', 'UiHelpers', 'Show-SettingsWindow'
 )) { . (Join-Path $script:SrcPath "Core/$core.ps1") }
 
@@ -48,6 +48,40 @@ foreach ($action in @(
 # Parametres persistants (UserData/settings.json), modifiables dans la fenetre Parametres
 $script:Settings = Read-ToolkitSettings -AppRoot $script:AppRoot
 
+# Journaux : dossier Logs/ (utilise par Write-ActivityLog et le pack diagnostic)
+$script:ToolkitLogDirectory = Join-Path $script:AppRoot 'Logs'
+
+function Set-DebugLogging {
+    <#
+    .SYNOPSIS
+        Active ou desactive le journal detaille. Quand il est actif :
+          - les lignes DEBUG (durees, etapes internes) sont ecrites dans le journal ;
+          - une transcription PowerShell complete (Logs/Transcript_*.txt) enregistre
+            aussi les messages "Verbose" des modules Milestone.
+    #>
+    param([bool]$Enabled)
+    $script:LogDebugEnabled = $Enabled
+    if ($Enabled -and -not $script:TranscriptActive) {
+        $path = Join-Path $script:ToolkitLogDirectory ("Transcript_{0}_{1}.txt" -f (Get-Date -Format 'yyyy-MM-dd'), $script:LogSessionId)
+        try {
+            if (-not (Test-Path -LiteralPath $script:ToolkitLogDirectory)) {
+                New-Item -Path $script:ToolkitLogDirectory -ItemType Directory -Force | Out-Null
+            }
+            Start-Transcript -Path $path -Append -ErrorAction Stop | Out-Null
+            $script:TranscriptActive = $true
+            $script:VerbosePreference = 'Continue'
+            Write-ActivityLog "Journal detaille active (transcription : $(Split-Path -Leaf $path))" -Level 'INFO'
+        }
+        catch { Write-ToolkitErrorLog $_ -Context 'Demarrage de la transcription' -Level 'WARN' }
+    }
+    elseif (-not $Enabled -and $script:TranscriptActive) {
+        try { Stop-Transcript -ErrorAction Stop | Out-Null } catch { Write-Verbose $_ }
+        $script:TranscriptActive = $false
+        $script:VerbosePreference = 'SilentlyContinue'
+        Write-ActivityLog 'Journal detaille desactive' -Level 'INFO'
+    }
+}
+
 # Configuration d'execution transmise aux actions (derivee des parametres)
 function Update-RuntimeConfig {
     $s = $script:Settings
@@ -60,7 +94,7 @@ function Update-RuntimeConfig {
         timestampFiles   = [bool]$s.timestampFiles
         simulationMode   = [bool]$s.simulationMode
         lastExportPreset = $s.lastExportPreset
-        logDirectory     = Join-Path $script:AppRoot 'Logs'
+        logDirectory     = $script:ToolkitLogDirectory
         # Appele par l'export Hardware pour memoriser le prereglage utilise
         onPresetUsed     = {
             param([string]$PresetId)
@@ -74,6 +108,8 @@ function Update-RuntimeConfig {
 Update-RuntimeConfig
 
 Remove-OldLogs -LogDirectory $script:Config.logDirectory -RetentionDays 30
+Write-LogSessionHeader -Info (Get-ToolkitEnvironmentInfo -Lang $script:Lang) -Settings $script:Settings
+Set-DebugLogging -Enabled ([bool]$script:Settings.debugLogging)
 
 # ============================================================
 # 3. MODULES ET CONNEXION
@@ -83,8 +119,9 @@ $script:DependenciesPath = Join-Path $script:AppRoot 'Dependencies'
 $cache = Get-OfflineCacheState -DependenciesPath $script:DependenciesPath
 # Mode hors ligne uniquement si TOUS les modules sont dans le cache local
 $installMode = if ($cache.IsComplete) { 'Offline' } else { 'Online' }
+Write-ActivityLog "Modules : mode $installMode (cache local complet : $($cache.IsComplete))" -Level 'DEBUG'
 Initialize-RequiredModules -InstallMode $installMode -DependenciesPath $script:DependenciesPath `
-    -Log { param($Message) Write-Verbose $Message }
+    -Log { param($Message) Write-ActivityLog "Modules : $Message" -Level 'DEBUG' }
 
 Add-Type -AssemblyName PresentationFramework, PresentationCore, WindowsBase, System.Windows.Forms
 
@@ -104,11 +141,19 @@ function Connect-Toolkit {
         Connect-ManagementServer @params -ErrorAction Stop
         $script:IsConnected = $true
         $script:ServerName  = ''
-        try { $script:ServerName = "$((Get-VmsManagementServer -ErrorAction Stop).Name)" } catch { Write-Verbose $_ }
+        $version = ''
+        try {
+            $ms = Get-VmsManagementServer -ErrorAction Stop
+            $script:ServerName = "$($ms.Name)"
+            $version = "$($ms.Version)"
+        }
+        catch { Write-ToolkitErrorLog $_ -Context 'Lecture du serveur de gestion' -Level 'WARN' }
+        Write-ActivityLog "Connecte au serveur Milestone '$($script:ServerName)' (version $version)" -Level 'INFO'
         return $true
     }
     catch {
         $script:IsConnected = $false
+        Write-ToolkitErrorLog $_ -Context 'Connexion au serveur Milestone'
         $answer = Show-ToolkitMessage -Text (($script:T.App_ConnectFailed -f $_.Exception.Message) + "`n`n" + $script:T.App_ConnectRetry) `
             -Title $script:T.App_ConnectFailedTitle -Buttons YesNo -Icon Error
         if ("$answer" -eq 'Yes') { return Connect-Toolkit }
@@ -146,6 +191,11 @@ $C.BtnOutputDir.Content    = $script:T.MW_BtnOutputDir
 $C.BtnOpenOutput.Content   = $script:T.MW_BtnOpenOutput
 $C.BtnChangeServer.Content = $script:T.MW_BtnChangeServer
 $C.BtnClearLog.Content     = $script:T.MW_BtnClearLog
+$C.BtnLogFolder.Content    = $script:T.MW_BtnLogFolder
+$C.BtnLogFolder.ToolTip    = $script:T.TT_LogFolder
+$C.BtnDiagnostic.Content   = $script:T.MW_BtnDiagnostic
+$C.BtnDiagnostic.ToolTip   = $script:T.TT_Diagnostic
+$C.TxtJournalHint.Text     = $script:T.MW_JournalHint
 $C.BtnCancel.Content       = $script:T.MW_BtnCancel
 $C.BtnOpenResult.Content   = $script:T.MW_BtnOpenResult
 $C.BtnSettings.Content.Children[1].Text = $script:T.MW_BtnSettings
@@ -260,6 +310,14 @@ function Write-UILog {
 
     $fileLevel = if ($Level -in 'ACTION', 'INFO') { 'INFO' } else { $Level }
     Write-ActivityLog -Message $Message -Level $fileLevel -LogDirectory $script:Config.logDirectory
+
+    # Les actions signalent leurs erreurs par un simple message ("ERREUR : ...").
+    # Pour le diagnostic, on ajoute dans le fichier le detail technique de la
+    # derniere erreur PowerShell (type, ligne, pile d'appels), si pas deja ecrit.
+    if ($Level -eq 'ERROR' -and $global:Error.Count -gt 0 -and
+        -not [object]::ReferenceEquals($global:Error[0], $script:LastLoggedError)) {
+        Write-ToolkitErrorLog $global:Error[0] -Context 'Derniere erreur PowerShell enregistree'
+    }
 }
 
 # Callback transmis aux actions : la couleur depend du prefixe du message
@@ -321,6 +379,8 @@ function Invoke-Action {
     if (-not $StayOnTab) { $C.MainTabs.SelectedItem = $C.TabJournal }
     Set-UIBusy -ActionName $Name
     Write-UILog "--- $Name ---" 'ACTION'
+    Write-ActivityLog ("Action '{0}' : simulation={1}, sortie={2}" -f $Name, [bool]$script:Settings.simulationMode, $script:Config.outputDirectory) -Level 'DEBUG'
+    $chrono = [System.Diagnostics.Stopwatch]::StartNew()
     if ($script:Settings.simulationMode) { Write-UILog $script:T.MW_SimulationBanner 'WARN' }
     Update-UiNow
 
@@ -333,11 +393,12 @@ function Invoke-Action {
         Write-UILog $_.Exception.Message 'WARN'
     }
     catch {
+        Write-ToolkitErrorLog $_ -Context "Action '$Name'"
         Write-UILog "ERREUR: $_" 'ERROR'
-        Write-ActivityLog -Message "$($_.Exception.Message)`n$($_.ScriptStackTrace)" -Level 'ERROR' `
-            -LogDirectory $script:Config.logDirectory
     }
     finally {
+        $chrono.Stop()
+        Write-ActivityLog ("Action '{0}' terminee en {1:N1} s" -f $Name, $chrono.Elapsed.TotalSeconds) -Level 'INFO'
         Set-UIReady
     }
 
@@ -532,6 +593,43 @@ $C.BtnDbReport.Add_Click({
 # --- Barre de statut et journal
 $C.BtnClearLog.Add_Click({ $C.LogOutput.Document.Blocks.Clear() })
 
+# --- Diagnostic : dossier des journaux et pack a envoyer pour analyse
+$C.BtnLogFolder.Add_Click({
+    $dir = $script:ToolkitLogDirectory
+    if (-not (Test-Path -LiteralPath $dir)) { New-Item -Path $dir -ItemType Directory -Force | Out-Null }
+    try { Open-ToolkitPath -Path $dir | Out-Null } catch { Write-UILog ($script:T.App_OpenFailed -f $_) 'WARN' }
+})
+
+$C.BtnDiagnostic.Add_Click({
+    # Description facultative du probleme, jointe au pack
+    $notes = Read-ToolkitInput -Prompt $script:T.DG_NotesPrompt -Title $script:T.DG_Title
+    Invoke-Action -Name $script:T.DG_Title -Action {
+        $servers = @($script:ServerName) + @($script:DashboardData.ServerName) | Where-Object { $_ }
+        $envInfo = Get-ToolkitEnvironmentInfo -Lang $script:Lang
+        $envInfo['Serveur connecte'] = [bool]$script:IsConnected
+        if ($script:DashboardSummary) {
+            $cams = $script:DashboardSummary.Cameras
+            $envInfo['Cameras (actives / hors ligne)'] = "$($cams.Enabled) / $($cams.Offline)"
+            $envInfo['Serveurs d''enregistrement'] = $script:DashboardSummary.RecordingServers
+        }
+        $pkg = New-DiagnosticPackage -LogDirectory $script:ToolkitLogDirectory `
+            -OutputDirectory $script:Config.outputDirectory -Settings $script:Settings `
+            -EnvironmentInfo $envInfo -ServerNames $servers -Notes $notes
+        & $logCallback ($script:T.DG_Done -f $pkg.LogFiles)
+        & $logCallback $script:T.DG_Anonymized
+        Register-ActionOutput -Path $pkg.Path
+    }
+})
+
+# --- Filet de securite : une erreur non prevue dans un bouton ne ferme pas l'application
+$script:Window.Dispatcher.Add_UnhandledException({
+    param($eventSource, $e)
+    [void]$eventSource
+    Write-ToolkitErrorLog $e.Exception -Context 'Erreur non geree (interface)'
+    try { Write-UILog ("ERREUR: $($e.Exception.Message)") 'ERROR' } catch { Write-Verbose $_ }
+    $e.Handled = $true
+})
+
 $C.BtnCancel.Add_Click({
     $script:CancelRequested = $true
     $C.BtnCancel.IsEnabled  = $false
@@ -573,6 +671,8 @@ $C.BtnSettings.Add_Click({
         $script:Settings = $result
         Update-RuntimeConfig
         Update-SettingsView
+        Set-DebugLogging -Enabled ([bool]$script:Settings.debugLogging)
+        Write-ActivityLog ("Parametres enregistres : " + (ConvertTo-Json -InputObject $script:Settings -Depth 5 -Compress)) -Level 'DEBUG'
         Write-UILog $script:T.ST_Saved 'SUCCESS'
     }
 })
@@ -610,6 +710,7 @@ $C.BtnChangeServer.Add_Click({
 $script:Window.Add_Closing({
     Write-ActivityLog -Message $script:T.App_Closing -Level 'INFO' -LogDirectory $script:Config.logDirectory
     try { Disconnect-ManagementServer } catch { Write-Verbose $_ }
+    Set-DebugLogging -Enabled $false
     Show-Console
 })
 

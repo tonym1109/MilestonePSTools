@@ -1,4 +1,4 @@
-<!--
+﻿<!--
     Fenetre de parametres. Logique : src/Core/Show-SettingsWindow.ps1.
     Les textes sont remplaces au chargement par les traductions.
 -->
@@ -84,6 +84,18 @@
                         <TextBlock x:Name="LblSimulationHint" Text="" FontSize="11" Foreground="{DynamicResource TextDim}"
                                    Margin="20,0,0,8" TextWrapping="Wrap"/>
                         <CheckBox x:Name="ChkAutoLogin" Content="Connexion automatique" Style="{DynamicResource DarkCheckBox}"/>
+                    </StackPanel>
+                </Border>
+
+                <!-- DIAGNOSTIC -->
+                <TextBlock x:Name="LblSecDiagnostic" Text="DIAGNOSTIC" Style="{DynamicResource SectionLabel}"/>
+                <Border Style="{DynamicResource Card}">
+                    <StackPanel>
+                        <CheckBox x:Name="ChkDebugLog" Content="Journal detaille" Style="{DynamicResource DarkCheckBox}"/>
+                        <TextBlock x:Name="LblDebugLogHint" Text="" FontSize="11" Foreground="{DynamicResource TextDim}"
+                                   Margin="20,0,0,8" TextWrapping="Wrap"/>
+                        <Button x:Name="BtnOpenLogs" Content="Ouvrir le dossier des journaux" HorizontalAlignment="Left"
+                                Style="{DynamicResource SmallButton}"/>
                     </StackPanel>
                 </Border>
 

@@ -12,6 +12,9 @@ création d'alarmes et de groupes, le tout **sans toucher à la configuration pa
 ![PowerShell](https://img.shields.io/badge/PowerShell-5.1-5391FE?logo=powershell)
 ![Langues](https://img.shields.io/badge/Langues-FR%20%7C%20EN-brightgreen)
 [![Tests](https://github.com/tonym1109/MilestonePSTools/actions/workflows/ci.yml/badge.svg)](https://github.com/tonym1109/MilestonePSTools/actions/workflows/ci.yml)
+[![Licence MIT](https://img.shields.io/badge/Licence-MIT-blue)](LICENSE)
+
+Créé et maintenu par **Tony MATTINA**
 
 </div>
 
@@ -98,11 +101,32 @@ Tout se règle depuis le bouton **⚙ Paramètres** (plus besoin d'éditer de fi
 | Général | Langue · **Nom de la société** (titre et rapports) |
 | Fichiers de sortie | Dossier · horodatage des fichiers · ouverture automatique · qualité JPEG · séparateur et encodage CSV |
 | Sécurité | **Mode simulation** · connexion automatique au dernier serveur |
+| Diagnostic | **Journal détaillé** · ouverture du dossier des journaux |
 | Tableau de bord | Analyse à la connexion · rétention · seuils d'alerte licence et rétention |
 | Mises à jour | Vérification au démarrage |
 
 Les réglages sont enregistrés dans `UserData/settings.json`. Ce dossier n'est **jamais**
 remplacé par une mise à jour. Un ancien `config.json` (v4) est migré automatiquement.
+
+---
+
+## 🐞 Signaler un problème (journaux et pack diagnostic)
+
+Chaque lancement est enregistré dans `Logs/MilestoneToolkit_AAAA-MM-JJ.log` (conservé 30 jours) :
+versions (application, PowerShell, Windows, modules), paramètres, actions lancées et leur durée,
+et pour chaque erreur un **détail technique** (type d'erreur, fichier et ligne, pile d'appels).
+
+Pour signaler un problème :
+
+1. *(si le problème est difficile à reproduire)* **⚙ Paramètres → Journal détaillé**, puis refaire
+   la manipulation : les étapes internes et les messages des modules Milestone sont aussi enregistrés
+   (`Logs/Transcript_*.txt`). Penser à le désactiver ensuite.
+2. Onglet **Journal d'activité → Créer un pack diagnostic** : décrire le problème en une phrase.
+3. Envoyer le fichier `Diagnostic_AAAA-MM-JJ_HHmm.zip` créé dans le dossier de sortie.
+
+Le pack est **anonymisé** : nom du poste, de l'utilisateur, du domaine, du serveur Milestone et
+adresses IP sont remplacés par des repères (`[POSTE]`, `[SERVEUR]`, `[IP1]`…). La même adresse
+garde le même repère, ce qui permet de suivre un équipement sans le connaître.
 
 ---
 
@@ -152,6 +176,8 @@ Milestone Toolkit/
 │   │   ├── ExportPresets.ps1        #   préréglages d'export
 │   │   ├── HealthSummary.ps1        #   analyse de santé + rapport HTML
 │   │   ├── UiHelpers.ps1            #   chargement des fenêtres, garde-fou des modifications
+│   │   ├── Write-ActivityLog.ps1    #   journal (format, détail des erreurs)
+│   │   ├── Diagnostics.ps1          #   environnement, anonymisation, pack diagnostic
 │   │   └── ...                      #   modules, journal, mise à jour, PTZ
 │   ├── Actions/                     # Une fonctionnalité = un fichier
 │   ├── UI/                          # Fenêtres XAML + Theme.xaml (couleurs et styles)
@@ -179,3 +205,9 @@ utilisé dans le code existe bien dans sa fenêtre.
 <div align="center">
 <sub>Milestone XProtect · tableau de bord santé · export Excel · MilestonePSTools GUI · audit vidéosurveillance</sub>
 </div>
+
+---
+
+## 📄 Licence
+
+Distribué sous licence [MIT](LICENSE) © Tony MATTINA.

@@ -43,6 +43,7 @@ function Get-DefaultSettings {
         csvEncoding     = 'UTF8'
         autoLogin       = $false
         simulationMode  = $false          # Actions qui modifient le serveur : simulees seulement
+        debugLogging    = $false          # Journal detaille (diagnostic) : plus verbeux, a activer sur demande
         autoUpdate      = [ordered]@{ enabled = $true }
         dashboard       = [ordered]@{
             refreshOnStart       = $true
@@ -157,6 +158,7 @@ function Test-ToolkitSettings {
     $s.csvEncoding     = if ("$($s.csvEncoding)" -in $script:AllowedCsvEncodings) { "$($s.csvEncoding)" } else { $d.csvEncoding }
     $s.autoLogin       = ConvertTo-SafeBool $s.autoLogin      $d.autoLogin
     $s.simulationMode  = ConvertTo-SafeBool $s.simulationMode $d.simulationMode
+    $s.debugLogging    = ConvertTo-SafeBool $s.debugLogging   $d.debugLogging
 
     $s.autoUpdate.enabled = ConvertTo-SafeBool $s.autoUpdate.enabled $d.autoUpdate.enabled
 

@@ -36,6 +36,10 @@ function Show-SettingsWindow {
     $c.TxtSimulation.Text     = $script:T.ST_Simulation
     $c.LblSimulationHint.Text = $script:T.ST_SimulationHint
     $c.ChkAutoLogin.Content   = $script:T.ST_AutoLogin
+    $c.LblSecDiagnostic.Text  = $script:T.ST_SecDiagnostic
+    $c.ChkDebugLog.Content    = $script:T.ST_DebugLog
+    $c.LblDebugLogHint.Text   = $script:T.ST_DebugLogHint
+    $c.BtnOpenLogs.Content    = $script:T.ST_OpenLogs
     $c.LblSecDashboard.Text   = $script:T.ST_SecDashboard
     $c.ChkDbRefresh.Content   = $script:T.ST_DbRefresh
     $c.ChkDbRetention.Content = $script:T.ST_DbRetention
@@ -79,6 +83,7 @@ function Show-SettingsWindow {
         & $selectByTag $c.CboEncoding  $s.csvEncoding
         $c.ChkSimulation.IsChecked = $s.simulationMode
         $c.ChkAutoLogin.IsChecked  = $s.autoLogin
+        $c.ChkDebugLog.IsChecked   = $s.debugLogging
         $c.ChkDbRefresh.IsChecked  = $s.dashboard.refreshOnStart
         $c.ChkDbRetention.IsChecked = $s.dashboard.includeRetention
         $c.TxtDbLicDays.Text       = "$($s.dashboard.licenseWarningDays)"
@@ -100,6 +105,13 @@ function Show-SettingsWindow {
         $current = Resolve-OutputDirectory -AppRoot $AppRoot -Path $c.TxtOutputDir.Text
         if (Test-Path -LiteralPath $current) { $dlg.SelectedPath = $current }
         if ($dlg.ShowDialog() -eq [System.Windows.Forms.DialogResult]::OK) { $c.TxtOutputDir.Text = $dlg.SelectedPath }
+    })
+
+    $c.BtnOpenLogs.Add_Click({
+        $logDir = Join-Path $AppRoot 'Logs'
+        if (-not (Test-Path -LiteralPath $logDir)) { New-Item -Path $logDir -ItemType Directory -Force | Out-Null }
+        try { Open-ToolkitPath -Path $logDir | Out-Null }
+        catch { Show-ToolkitMessage -Text ($script:T.App_OpenFailed -f $_) -Title $script:T.ST_Title -Icon Warning | Out-Null }
     })
 
     $c.BtnDefaults.Add_Click({
@@ -135,6 +147,7 @@ function Show-SettingsWindow {
         $new.csvEncoding     = "$($c.CboEncoding.SelectedItem.Tag)"
         $new.simulationMode  = [bool]$c.ChkSimulation.IsChecked
         $new.autoLogin       = [bool]$c.ChkAutoLogin.IsChecked
+        $new.debugLogging    = [bool]$c.ChkDebugLog.IsChecked
         $new.dashboard.refreshOnStart       = [bool]$c.ChkDbRefresh.IsChecked
         $new.dashboard.includeRetention     = [bool]$c.ChkDbRetention.IsChecked
         $new.dashboard.licenseWarningDays   = $lic

@@ -25,6 +25,11 @@ $AppRoot = if ($PSScriptRoot) {
 }
 
 
+# Journal des le demarrage : une erreur avant l'ouverture de la fenetre principale
+# est ainsi conservee dans Logs/ (et donc dans le pack diagnostic).
+. (Join-Path $PSScriptRoot 'Core/Write-ActivityLog.ps1')
+$script:ToolkitLogDirectory = Join-Path $AppRoot 'Logs'
+
 # Masquage console via helper partage (Hide-Console / Show-Console)
 . (Join-Path $PSScriptRoot 'Core/ConsoleWindow.ps1')
 Hide-Console
@@ -73,7 +78,8 @@ try {
     $shouldContinue = Show-StartupCheck -AppRoot $AppRoot -Settings $script:Settings
 }
 catch {
-    Show-FatalError "Startup error: $_"
+    Write-ToolkitErrorLog $_ -Context 'Demarrage (verifications, langue)'
+    Show-FatalError "Startup error: $_`n`nLogs: $script:ToolkitLogDirectory"
     exit 1
 }
 
@@ -83,6 +89,7 @@ try {
     & (Join-Path $AppRoot 'src/App.ps1') -RootPath $AppRoot -Lang $script:Lang
 }
 catch {
-    Show-FatalError "Fatal error: $_`n`n$($_.ScriptStackTrace)"
+    Write-ToolkitErrorLog $_ -Context 'Erreur fatale (application)'
+    Show-FatalError "Fatal error: $_`n`n$($_.ScriptStackTrace)`n`nLogs: $script:ToolkitLogDirectory"
     exit 1
 }

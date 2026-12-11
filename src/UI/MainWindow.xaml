@@ -1,4 +1,4 @@
-<!--
+﻿<!--
     Fenetre principale de Milestone Toolkit.
     Les textes sont remplaces au chargement par les traductions (src/Lang/*.ps1) :
     les valeurs ci-dessous ne servent qu'a la previsualisation.
@@ -343,7 +343,12 @@
                         <DockPanel DockPanel.Dock="Top" Margin="0,0,0,8">
                             <Button x:Name="BtnClearLog" DockPanel.Dock="Right" Content="Effacer"
                                     Style="{DynamicResource SmallButton}"/>
-                            <TextBlock/>
+                            <Button x:Name="BtnLogFolder" DockPanel.Dock="Right" Content="Dossier des journaux"
+                                    Margin="0,0,8,0" Style="{DynamicResource SmallButton}"/>
+                            <Button x:Name="BtnDiagnostic" DockPanel.Dock="Right" Content="Creer un pack diagnostic"
+                                    Margin="0,0,8,0" Style="{DynamicResource SmallButton}"/>
+                            <TextBlock x:Name="TxtJournalHint" VerticalAlignment="Center" TextWrapping="Wrap"
+                                       FontSize="11" Foreground="{DynamicResource TextDim}" Margin="0,0,12,0"/>
                         </DockPanel>
                         <Border CornerRadius="8" Background="{DynamicResource BgDeep}">
                             <RichTextBox x:Name="LogOutput" IsReadOnly="True" Background="Transparent"
