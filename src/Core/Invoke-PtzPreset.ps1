@@ -1,4 +1,4 @@
-<#
+﻿<#
 .SYNOPSIS
     Deplace une camera PTZ vers un preset et verifie optionnellement la position.
 .DESCRIPTION

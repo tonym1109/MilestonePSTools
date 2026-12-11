@@ -1,4 +1,4 @@
-<#
+﻿<#
 .SYNOPSIS
     Prereglages (presets) de l'export Hardware : selections de colonnes nommees.
 .DESCRIPTION

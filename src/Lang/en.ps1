@@ -1,4 +1,4 @@
-$em  = [char]0x2014   # em dash, safe for PowerShell 5.1
+﻿$em  = [char]0x2014   # em dash, safe for PowerShell 5.1
 $ver = if ($script:AppVersion) { $script:AppVersion } else { '4.6' }
 
 $script:T = @{
@@ -416,6 +416,7 @@ $script:T = @{
     CN_Disconnected = 'Disconnected from the server.'
     App_OpenFailed  = 'Unable to open: {0}'
     App_ResultReady = 'Result: {0}'
+    App_ConnectRetry = 'Do you want to try again?'
 
     # ================================================================
     # V5 - HEALTH DASHBOARD

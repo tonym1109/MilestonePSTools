@@ -1,4 +1,4 @@
-<#
+﻿<#
 .SYNOPSIS
     Verifie et importe les modules requis pour l'application.
 .DESCRIPTION

@@ -1,4 +1,4 @@
-function Get-VmsLicenseSummary {
+﻿function Get-VmsLicenseSummary {
     [CmdletBinding()]
     param(
         [Parameter(Mandatory)] [scriptblock]$Log

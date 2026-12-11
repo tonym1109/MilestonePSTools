@@ -1,3 +1,12 @@
+﻿<#
+.SYNOPSIS
+    Cree dans Milestone des groupes de cameras classes par modele.
+.DESCRIPTION
+    ACTION QUI MODIFIE LE SERVEUR : protegee par Confirm-ServerChange.
+      - Mode simulation : journalise ce qui serait cree, sans rien ecrire.
+      - Sinon : demande une confirmation decrivant l'impact avant d'ecrire.
+#>
+
 function Set-CameraGroupByModel {
     [CmdletBinding()]
     param(
@@ -10,18 +19,23 @@ function Set-CameraGroupByModel {
     $parentFolderName = $script:T.GM_ParentFolder
 
     & $Log $script:T.GM_LogRetrieving
-    $cameras = Get-VmsCameraReport
+    $cameras = @(Get-VmsCameraReport)
     & $Log ($script:T.GM_LogFound -f $cameras.Count)
 
+    $camerasByModel = @($cameras | Group-Object -Property Model)
+    $total          = $camerasByModel.Count
+    & $Log ($script:T.GM_LogModels -f $total)
+
+    # Garde-fou : confirmation (ou simulation) AVANT toute ecriture
+    $write = Confirm-ServerChange -Config $Config `
+        -Message ($script:T.SF_GroupConfirm -f $parentFolderName, $total, $cameras.Count)
+
+    # Lecture seule : le dossier parent existe-t-il deja ?
     $parentFolder = Get-VmsDeviceGroup -Name $parentFolderName -ErrorAction SilentlyContinue
-    if (-not $parentFolder) {
+    if (-not $parentFolder -and $write) {
         $parentFolder = New-VmsDeviceGroup -Name $parentFolderName
         & $Log ($script:T.GM_LogParentCreated -f $parentFolderName)
     }
-
-    $camerasByModel = $cameras | Group-Object -Property Model
-    $total          = $camerasByModel.Count
-    & $Log ($script:T.GM_LogModels -f $total)
 
     $done = 0
     foreach ($group in $camerasByModel) {
@@ -33,20 +47,29 @@ function Set-CameraGroupByModel {
         $model = if ([string]::IsNullOrWhiteSpace($group.Name)) { $script:T.GM_Unknown } else { $group.Name }
 
         try {
-            $deviceGroup = Get-VmsDeviceGroup -ParentGroup $parentFolder -Name $model -ErrorAction SilentlyContinue
-            if (-not $deviceGroup) {
-                $deviceGroup = New-VmsDeviceGroup -ParentGroup $parentFolder -Name $model -ErrorAction Stop
+            $deviceGroup = $null
+            if ($parentFolder) {
+                $deviceGroup = Get-VmsDeviceGroup -ParentGroup $parentFolder -Name $model -ErrorAction SilentlyContinue
             }
 
             $existingIds = [System.Collections.Generic.HashSet[string]]::new(
                 [System.StringComparer]::OrdinalIgnoreCase)
-            Get-VmsDeviceGroupMember -Group $deviceGroup -ErrorAction SilentlyContinue |
-                ForEach-Object { $existingIds.Add($_.Id) | Out-Null }
+            if ($deviceGroup) {
+                Get-VmsDeviceGroupMember -Group $deviceGroup -ErrorAction SilentlyContinue |
+                    ForEach-Object { $existingIds.Add($_.Id) | Out-Null }
+            }
+            $toAdd = @($group.Group | Where-Object { -not $existingIds.Contains($_.Id) })
 
-            foreach ($camera in $group.Group) {
-                if (-not $existingIds.Contains($camera.Id)) {
-                    Add-VmsDeviceGroupMember -Group $deviceGroup -DeviceId $camera.Id -ErrorAction Stop
-                }
+            if (-not $write) {
+                & $Log ($script:T.SF_Simulated -f ($script:T.SF_SimGroup -f $model, $toAdd.Count))
+                continue
+            }
+
+            if (-not $deviceGroup) {
+                $deviceGroup = New-VmsDeviceGroup -ParentGroup $parentFolder -Name $model -ErrorAction Stop
+            }
+            foreach ($camera in $toAdd) {
+                Add-VmsDeviceGroupMember -Group $deviceGroup -DeviceId $camera.Id -ErrorAction Stop
             }
 
             & $Log ($script:T.GM_LogModel -f $model, $group.Count)
@@ -56,5 +79,6 @@ function Set-CameraGroupByModel {
         }
     }
 
-    if (-not (& $Cancel)) { & $Log $script:T.GM_LogDone }
+    if (& $Cancel) { return }
+    if ($write) { & $Log $script:T.GM_LogDone } else { & $Log $script:T.SF_SimDone }
 }

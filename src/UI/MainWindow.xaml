@@ -1,230 +1,15 @@
+<!--
+    Fenetre principale de Milestone Toolkit.
+    Les textes sont remplaces au chargement par les traductions (src/Lang/*.ps1) :
+    les valeurs ci-dessous ne servent qu'a la previsualisation.
+    Styles : {DynamicResource ...} => voir src/UI/Theme.xaml.
+-->
 <Window xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         Title="Milestone Toolkit"
-        Width="1100" Height="700"
-        MinWidth="900" MinHeight="500"
+        Width="1180" Height="760" MinWidth="960" MinHeight="560"
         WindowStartupLocation="CenterScreen"
-        Background="#1E1E2E">
-
-    <Window.Resources>
-
-        <Style x:Key="ActionButton" TargetType="Button">
-            <Setter Property="Background" Value="#313244"/>
-            <Setter Property="Foreground" Value="#CDD6F4"/>
-            <Setter Property="FontFamily" Value="Segoe UI"/>
-            <Setter Property="FontSize" Value="13"/>
-            <Setter Property="Padding" Value="16,12"/>
-            <Setter Property="Margin" Value="8,3"/>
-            <Setter Property="Cursor" Value="Hand"/>
-            <Setter Property="BorderThickness" Value="0"/>
-            <Setter Property="HorizontalContentAlignment" Value="Left"/>
-            <Setter Property="Template">
-                <Setter.Value>
-                    <ControlTemplate TargetType="Button">
-                        <Border x:Name="border"
-                                Background="{TemplateBinding Background}"
-                                CornerRadius="6"
-                                Padding="{TemplateBinding Padding}">
-                            <ContentPresenter
-                                HorizontalAlignment="{TemplateBinding HorizontalContentAlignment}"
-                                VerticalAlignment="Center"/>
-                        </Border>
-                        <ControlTemplate.Triggers>
-                            <Trigger Property="IsMouseOver" Value="True">
-                                <Setter TargetName="border" Property="Background" Value="#45475A"/>
-                            </Trigger>
-                            <Trigger Property="IsPressed" Value="True">
-                                <Setter TargetName="border" Property="Background" Value="#585B70"/>
-                            </Trigger>
-                            <Trigger Property="IsEnabled" Value="False">
-                                <Setter Property="Opacity" Value="0.4"/>
-                            </Trigger>
-                        </ControlTemplate.Triggers>
-                    </ControlTemplate>
-                </Setter.Value>
-            </Setter>
-        </Style>
-
-        <Style x:Key="ClearButton" TargetType="Button">
-            <Setter Property="Background" Value="Transparent"/>
-            <Setter Property="Foreground" Value="#6C7086"/>
-            <Setter Property="FontFamily" Value="Segoe UI"/>
-            <Setter Property="FontSize" Value="11"/>
-            <Setter Property="Padding" Value="10,4"/>
-            <Setter Property="Cursor" Value="Hand"/>
-            <Setter Property="BorderThickness" Value="1"/>
-            <Setter Property="BorderBrush" Value="#45475A"/>
-            <Setter Property="Template">
-                <Setter.Value>
-                    <ControlTemplate TargetType="Button">
-                        <Border x:Name="border"
-                                Background="{TemplateBinding Background}"
-                                BorderBrush="{TemplateBinding BorderBrush}"
-                                BorderThickness="{TemplateBinding BorderThickness}"
-                                CornerRadius="4"
-                                Padding="{TemplateBinding Padding}">
-                            <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
-                        </Border>
-                        <ControlTemplate.Triggers>
-                            <Trigger Property="IsMouseOver" Value="True">
-                                <Setter TargetName="border" Property="Background" Value="#313244"/>
-                                <Setter Property="Foreground" Value="#CDD6F4"/>
-                            </Trigger>
-                        </ControlTemplate.Triggers>
-                    </ControlTemplate>
-                </Setter.Value>
-            </Setter>
-        </Style>
-
-        <Style x:Key="CancelButton" TargetType="Button">
-            <Setter Property="Background" Value="#F38BA8"/>
-            <Setter Property="Foreground" Value="#1E1E2E"/>
-            <Setter Property="FontFamily" Value="Segoe UI"/>
-            <Setter Property="FontSize" Value="11"/>
-            <Setter Property="FontWeight" Value="SemiBold"/>
-            <Setter Property="Padding" Value="12,4"/>
-            <Setter Property="Cursor" Value="Hand"/>
-            <Setter Property="BorderThickness" Value="0"/>
-            <Setter Property="Template">
-                <Setter.Value>
-                    <ControlTemplate TargetType="Button">
-                        <Border x:Name="border"
-                                Background="{TemplateBinding Background}"
-                                CornerRadius="4"
-                                Padding="{TemplateBinding Padding}">
-                            <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
-                        </Border>
-                        <ControlTemplate.Triggers>
-                            <Trigger Property="IsMouseOver" Value="True">
-                                <Setter TargetName="border" Property="Background" Value="#EBA0B5"/>
-                            </Trigger>
-                            <Trigger Property="IsPressed" Value="True">
-                                <Setter TargetName="border" Property="Background" Value="#D97090"/>
-                            </Trigger>
-                        </ControlTemplate.Triggers>
-                    </ControlTemplate>
-                </Setter.Value>
-            </Setter>
-        </Style>
-
-        <Style x:Key="DarkComboBox" TargetType="ComboBox">
-            <Setter Property="Foreground"   Value="#CDD6F4"/>
-            <Setter Property="Background"   Value="#313244"/>
-            <Setter Property="BorderBrush"  Value="#45475A"/>
-            <Setter Property="BorderThickness" Value="1"/>
-            <Setter Property="Padding"      Value="8,6"/>
-            <Setter Property="FontFamily"   Value="Segoe UI"/>
-            <Setter Property="FontSize"     Value="12"/>
-            <Setter Property="Template">
-                <Setter.Value>
-                    <ControlTemplate TargetType="ComboBox">
-                        <Grid>
-                            <ToggleButton x:Name="toggleButton"
-                                          Grid.ColumnSpan="2"
-                                          IsChecked="{Binding IsDropDownOpen, Mode=TwoWay,
-                                                      RelativeSource={RelativeSource TemplatedParent}}">
-                                <ToggleButton.Template>
-                                    <ControlTemplate TargetType="ToggleButton">
-                                        <Border x:Name="bd"
-                                                Background="{Binding Background, RelativeSource={RelativeSource AncestorType=ComboBox}}"
-                                                BorderBrush="{Binding BorderBrush, RelativeSource={RelativeSource AncestorType=ComboBox}}"
-                                                BorderThickness="1"
-                                                CornerRadius="6">
-                                            <TextBlock Text="▾" Foreground="#6C7086" FontSize="10"
-                                                       HorizontalAlignment="Right"
-                                                       VerticalAlignment="Center"
-                                                       Margin="0,0,10,0"/>
-                                        </Border>
-                                        <ControlTemplate.Triggers>
-                                            <Trigger Property="IsMouseOver" Value="True">
-                                                <Setter TargetName="bd" Property="Background"  Value="#45475A"/>
-                                                <Setter TargetName="bd" Property="BorderBrush" Value="#6C7086"/>
-                                            </Trigger>
-                                            <Trigger Property="IsChecked" Value="True">
-                                                <Setter TargetName="bd" Property="Background" Value="#45475A"/>
-                                            </Trigger>
-                                        </ControlTemplate.Triggers>
-                                    </ControlTemplate>
-                                </ToggleButton.Template>
-                            </ToggleButton>
-                            <ContentPresenter Content="{TemplateBinding SelectionBoxItem}"
-                                              ContentTemplate="{TemplateBinding SelectionBoxItemTemplate}"
-                                              Margin="{TemplateBinding Padding}"
-                                              VerticalAlignment="Center"
-                                              IsHitTestVisible="False"/>
-                            <Popup x:Name="PART_Popup"
-                                   IsOpen="{Binding IsDropDownOpen, RelativeSource={RelativeSource TemplatedParent}}"
-                                   Placement="Bottom"
-                                   AllowsTransparency="True">
-                                <Border Background="#2A2A3E"
-                                        BorderBrush="#45475A"
-                                        BorderThickness="1"
-                                        CornerRadius="6"
-                                        Margin="0,2,0,0">
-                                    <ItemsPresenter/>
-                                </Border>
-                            </Popup>
-                        </Grid>
-                    </ControlTemplate>
-                </Setter.Value>
-            </Setter>
-            <Style.Resources>
-                <Style TargetType="ComboBoxItem">
-                    <Setter Property="Foreground" Value="#CDD6F4"/>
-                    <Setter Property="Background" Value="Transparent"/>
-                    <Setter Property="Padding"    Value="10,8"/>
-                    <Setter Property="Template">
-                        <Setter.Value>
-                            <ControlTemplate TargetType="ComboBoxItem">
-                                <Border x:Name="bd"
-                                        Background="{TemplateBinding Background}"
-                                        Padding="{TemplateBinding Padding}">
-                                    <ContentPresenter/>
-                                </Border>
-                                <ControlTemplate.Triggers>
-                                    <Trigger Property="IsMouseOver" Value="True">
-                                        <Setter TargetName="bd" Property="Background" Value="#45475A"/>
-                                    </Trigger>
-                                    <Trigger Property="IsSelected" Value="True">
-                                        <Setter TargetName="bd" Property="Background" Value="#585B70"/>
-                                    </Trigger>
-                                </ControlTemplate.Triggers>
-                            </ControlTemplate>
-                        </Setter.Value>
-                    </Setter>
-                </Style>
-            </Style.Resources>
-        </Style>
-
-        <Style x:Key="SmallButton" TargetType="Button">
-            <Setter Property="Background" Value="#313244"/>
-            <Setter Property="Foreground" Value="#A6ADC8"/>
-            <Setter Property="FontFamily" Value="Segoe UI"/>
-            <Setter Property="FontSize" Value="11"/>
-            <Setter Property="Padding" Value="8,4"/>
-            <Setter Property="Cursor" Value="Hand"/>
-            <Setter Property="BorderThickness" Value="0"/>
-            <Setter Property="Template">
-                <Setter.Value>
-                    <ControlTemplate TargetType="Button">
-                        <Border x:Name="border"
-                                Background="{TemplateBinding Background}"
-                                CornerRadius="4"
-                                Padding="{TemplateBinding Padding}">
-                            <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
-                        </Border>
-                        <ControlTemplate.Triggers>
-                            <Trigger Property="IsMouseOver" Value="True">
-                                <Setter TargetName="border" Property="Background" Value="#45475A"/>
-                                <Setter Property="Foreground" Value="#CDD6F4"/>
-                            </Trigger>
-                        </ControlTemplate.Triggers>
-                    </ControlTemplate>
-                </Setter.Value>
-            </Setter>
-        </Style>
-
-    </Window.Resources>
+        Background="#1E1E2E" FontFamily="Segoe UI">
 
     <Grid>
         <Grid.ColumnDefinitions>
@@ -232,228 +17,188 @@
             <ColumnDefinition Width="*"/>
         </Grid.ColumnDefinitions>
 
-        <!-- ============ SIDEBAR ============ -->
-        <Border Grid.Column="0" Background="#181825">
+        <!-- ======================= BARRE LATERALE ======================= -->
+        <Border Grid.Column="0" Background="{DynamicResource BgSidebar}">
             <DockPanel>
 
-                <!-- En-tete -->
-                <Border DockPanel.Dock="Top" Padding="20,20,20,12">
+                <!-- En-tete : nom, societe, connexion -->
+                <Border DockPanel.Dock="Top" Padding="20,18,20,12">
                     <StackPanel>
-                        <TextBlock Text="Milestone Toolkit"
-                                   FontFamily="Segoe UI" FontSize="20" FontWeight="Bold"
-                                   Foreground="#CDD6F4"/>
-                        <StackPanel Orientation="Horizontal" Margin="0,8,0,0">
-                            <Ellipse x:Name="StatusIndicator"
-                                     Width="8" Height="8"
-                                     Fill="#F38BA8"
-                                     Margin="0,0,8,0"
-                                     VerticalAlignment="Center"/>
-                            <TextBlock x:Name="StatusText"
-                                       Text="Non connecte"
-                                       FontFamily="Segoe UI" FontSize="12"
-                                       Foreground="#A6ADC8" VerticalAlignment="Center"/>
-                        </StackPanel>
+                        <TextBlock Text="Milestone Toolkit" FontSize="20" FontWeight="Bold"
+                                   Foreground="{DynamicResource Text}"/>
+                        <TextBlock x:Name="CompanyText" Text="" FontSize="12"
+                                   Foreground="{DynamicResource Mauve}" Margin="0,2,0,0"
+                                   Visibility="Collapsed"/>
+                        <Grid Margin="0,10,0,0">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="Auto"/>
+                                <ColumnDefinition Width="*"/>
+                                <ColumnDefinition Width="Auto"/>
+                            </Grid.ColumnDefinitions>
+                            <Ellipse x:Name="StatusIndicator" Width="8" Height="8" Fill="#F38BA8"
+                                     Margin="0,0,8,0" VerticalAlignment="Center"/>
+                            <TextBlock x:Name="StatusText" Grid.Column="1" Text="Non connecte"
+                                       FontSize="12" Foreground="{DynamicResource TextMuted}"
+                                       VerticalAlignment="Center" TextTrimming="CharacterEllipsis"/>
+                            <Button x:Name="BtnChangeServer" Grid.Column="2" Content="Changer de serveur"
+                                    Style="{DynamicResource SmallButton}" Margin="6,0,0,0"/>
+                        </Grid>
                     </StackPanel>
                 </Border>
 
-                <!-- Separateur -->
-                <Border DockPanel.Dock="Top" Height="1" Background="#313244" Margin="16,0"/>
+                <Border DockPanel.Dock="Top" Height="1" Background="{DynamicResource BgControl}" Margin="16,0"/>
 
-                <!-- Pied de page avec dossier de sortie -->
-                <Border DockPanel.Dock="Bottom" Padding="16,12">
+                <!-- Pied : dossier de sortie, parametres, version -->
+                <Border DockPanel.Dock="Bottom" Padding="16,10,16,12">
                     <StackPanel>
                         <TextBlock x:Name="LblOutputDirHeader" Text="DOSSIER DE SORTIE"
-                                   FontFamily="Segoe UI" FontSize="10" FontWeight="SemiBold"
-                                   Foreground="#585B70" Margin="0,0,0,6"/>
+                                   FontSize="10" FontWeight="SemiBold" Foreground="#585B70" Margin="0,0,0,6"/>
                         <Grid>
                             <Grid.ColumnDefinitions>
                                 <ColumnDefinition Width="*"/>
                                 <ColumnDefinition Width="Auto"/>
+                                <ColumnDefinition Width="Auto"/>
                             </Grid.ColumnDefinitions>
-                            <TextBlock x:Name="OutputDirText"
-                                       Grid.Column="0"
-                                       Text="./Output"
-                                       FontFamily="Segoe UI" FontSize="10"
-                                       Foreground="#6C7086"
-                                       TextTrimming="CharacterEllipsis"
+                            <TextBlock x:Name="OutputDirText" Text="./Output" FontSize="10"
+                                       Foreground="{DynamicResource TextDim}" TextTrimming="CharacterEllipsis"
                                        VerticalAlignment="Center"/>
-                            <Button x:Name="BtnOutputDir"
-                                    Grid.Column="1"
-                                    Content="Changer"
-                                    Style="{StaticResource SmallButton}"
-                                    Margin="8,0,0,0"/>
+                            <Button x:Name="BtnOpenOutput" Grid.Column="1" Content="Ouvrir"
+                                    Style="{DynamicResource SmallButton}" Margin="6,0,0,0"/>
+                            <Button x:Name="BtnOutputDir" Grid.Column="2" Content="Changer"
+                                    Style="{DynamicResource SmallButton}" Margin="4,0,0,0"/>
                         </Grid>
-                        <TextBlock x:Name="LblVersion" Text="v4.4  Fork by Vincent"
-                                   FontFamily="Segoe UI" FontSize="10"
-                                   Foreground="#45475A"
-                                   HorizontalAlignment="Center"
-                                   Margin="0,10,0,0"/>
+                        <Button x:Name="BtnSettings" Style="{DynamicResource ActionButton}"
+                                Margin="0,10,0,0" HorizontalContentAlignment="Center">
+                            <StackPanel Orientation="Horizontal">
+                                <TextBlock Text="&#x2699;" FontSize="14" Margin="0,0,8,0" VerticalAlignment="Center"/>
+                                <TextBlock Text="Parametres" VerticalAlignment="Center"/>
+                            </StackPanel>
+                        </Button>
+                        <TextBlock x:Name="LblVersion" Text="v5" FontSize="10" Foreground="{DynamicResource BgHover}"
+                                   HorizontalAlignment="Center" Margin="0,8,0,0"/>
                     </StackPanel>
                 </Border>
 
-                <!-- Boutons d'action -->
-                <ScrollViewer VerticalScrollBarVisibility="Auto" Margin="0,8,0,0">
+                <!-- Actions -->
+                <ScrollViewer VerticalScrollBarVisibility="Auto" Margin="0,4,0,0">
                     <StackPanel>
 
-                        <!-- Categorie : Mode capture -->
-                        <TextBlock x:Name="LblModeCapture" Text="MODE CAPTURE"
-                                   FontFamily="Segoe UI" FontSize="11" FontWeight="SemiBold"
-                                   Foreground="#CBA6F7" Margin="20,12,0,4"/>
-
-                        <ComboBox x:Name="SnapshotMode"
-                                  Margin="8,2,8,0"
-                                  Style="{StaticResource DarkComboBox}">
+                        <TextBlock x:Name="LblModeCapture" Text="MODE CAPTURE" FontSize="11" FontWeight="SemiBold"
+                                   Foreground="{DynamicResource Mauve}" Margin="20,12,0,4"/>
+                        <ComboBox x:Name="SnapshotMode" Margin="8,2,8,0" Style="{DynamicResource DarkComboBox}">
                             <ComboBoxItem Content="Live (derniere image)" IsSelected="True"/>
                             <ComboBoxItem Content="Image historique"/>
                         </ComboBox>
-
-                        <!-- Panneau date / heure (affiche uniquement en mode historique) -->
-                        <Border x:Name="DateTimePanel"
-                                Margin="8,6,8,4"
-                                Background="#1E1E2E"
-                                CornerRadius="6"
-                                Padding="12,10"
-                                Visibility="Collapsed">
+                        <Border x:Name="DateTimePanel" Margin="8,6,8,4" Background="{DynamicResource BgWindow}"
+                                CornerRadius="6" Padding="12,10" Visibility="Collapsed">
                             <StackPanel>
-                                <TextBlock x:Name="LblDate" Text="Date"
-                                           FontFamily="Segoe UI" FontSize="10"
+                                <TextBlock x:Name="LblDate" Text="Date" FontSize="10"
                                            Foreground="#585B70" Margin="0,0,0,4"/>
-                                <DatePicker x:Name="SnapshotDate"
-                                            FontFamily="Segoe UI" FontSize="12"
-                                            Background="#313244"
-                                            Foreground="#1E1E2E"
-                                            BorderBrush="#45475A"/>
-                                <TextBlock x:Name="LblHeure" Text="Heure (HH : mm)"
-                                           FontFamily="Segoe UI" FontSize="10"
+                                <DatePicker x:Name="SnapshotDate" FontSize="12"/>
+                                <TextBlock x:Name="LblHeure" Text="Heure (HH : mm)" FontSize="10"
                                            Foreground="#585B70" Margin="0,10,0,4"/>
                                 <StackPanel Orientation="Horizontal">
-                                    <TextBox x:Name="SnapshotHour"
-                                             Text="14" Width="46"
-                                             Background="#313244" Foreground="#CDD6F4"
-                                             BorderBrush="#45475A" BorderThickness="1"
-                                             FontFamily="Segoe UI" FontSize="14"
-                                             TextAlignment="Center" Padding="4,5"/>
-                                    <TextBlock Text=" : "
-                                               VerticalAlignment="Center"
-                                               Foreground="#6C7086" FontSize="18"
-                                               Margin="2,0"/>
-                                    <TextBox x:Name="SnapshotMinute"
-                                             Text="59" Width="46"
-                                             Background="#313244" Foreground="#CDD6F4"
-                                             BorderBrush="#45475A" BorderThickness="1"
-                                             FontFamily="Segoe UI" FontSize="14"
-                                             TextAlignment="Center" Padding="4,5"/>
+                                    <TextBox x:Name="SnapshotHour" Text="14" Width="46" FontSize="14"
+                                             TextAlignment="Center" Style="{DynamicResource DarkTextBox}"/>
+                                    <TextBlock Text=" : " VerticalAlignment="Center"
+                                               Foreground="{DynamicResource TextDim}" FontSize="18" Margin="2,0"/>
+                                    <TextBox x:Name="SnapshotMinute" Text="59" Width="46" FontSize="14"
+                                             TextAlignment="Center" Style="{DynamicResource DarkTextBox}"/>
                                 </StackPanel>
                             </StackPanel>
                         </Border>
 
-                        <!-- Categorie : Snapshots -->
-                        <TextBlock x:Name="LblSnapshots" Text="SNAPSHOTS"
-                                   FontFamily="Segoe UI" FontSize="11" FontWeight="SemiBold"
-                                   Foreground="#89B4FA" Margin="20,12,0,4"/>
-
-                        <Button x:Name="BtnSnapshotSelected"
-                                Style="{StaticResource ActionButton}">
-                            <StackPanel Orientation="Horizontal">
-                                <TextBlock Text="&#x25B8;" Foreground="#89B4FA" Margin="0,0,10,0" VerticalAlignment="Center"/>
-                                <TextBlock Text="Snapshot - Selection"/>
-                            </StackPanel>
+                        <!-- SNAPSHOTS -->
+                        <TextBlock x:Name="LblSnapshots" Text="SNAPSHOTS" FontSize="11" FontWeight="SemiBold"
+                                   Foreground="{DynamicResource Blue}" Margin="20,14,0,4"/>
+                        <Button x:Name="BtnSnapshotSelected" Style="{DynamicResource ActionButton}">
+                            <DockPanel>
+                                <TextBlock Text="&#x25B8;" Foreground="{DynamicResource Blue}" Margin="0,0,10,0"/>
+                                <TextBlock x:Name="TxtSnapshotSelected" Text="Snapshot - Selection"/>
+                            </DockPanel>
+                        </Button>
+                        <Button x:Name="BtnSnapshotAll" Style="{DynamicResource ActionButton}">
+                            <DockPanel>
+                                <TextBlock Text="&#x25B8;" Foreground="{DynamicResource Blue}" Margin="0,0,10,0"/>
+                                <TextBlock x:Name="TxtSnapshotAll" Text="Snapshot - Toutes les cameras"/>
+                            </DockPanel>
+                        </Button>
+                        <Button x:Name="BtnPtzSnapshot" Style="{DynamicResource ActionButton}">
+                            <DockPanel>
+                                <TextBlock Text="&#x25B8;" Foreground="{DynamicResource Blue}" Margin="0,0,10,0"/>
+                                <TextBlock x:Name="TxtPtzSnapshot" Text="Snapshot - Presets PTZ"/>
+                            </DockPanel>
                         </Button>
 
-                        <Button x:Name="BtnSnapshotAll"
-                                Style="{StaticResource ActionButton}">
-                            <StackPanel Orientation="Horizontal">
-                                <TextBlock Text="&#x25B8;" Foreground="#89B4FA" Margin="0,0,10,0" VerticalAlignment="Center"/>
-                                <TextBlock Text="Snapshot - Toutes les cameras"/>
-                            </StackPanel>
+                        <!-- GESTION -->
+                        <TextBlock x:Name="LblGestion" Text="GESTION" FontSize="11" FontWeight="SemiBold"
+                                   Foreground="{DynamicResource Green}" Margin="20,18,0,4"/>
+                        <Button x:Name="BtnExportHardware" Style="{DynamicResource ActionButton}">
+                            <DockPanel>
+                                <TextBlock Text="&#x25B8;" Foreground="{DynamicResource Green}" Margin="0,0,10,0"/>
+                                <TextBlock x:Name="TxtExportHardware" Text="Export Hardware (Excel)"/>
+                            </DockPanel>
+                        </Button>
+                        <Button x:Name="BtnGroupByModel" Style="{DynamicResource ActionButton}">
+                            <DockPanel>
+                                <TextBlock Text="&#x25B8;" Foreground="{DynamicResource Green}" Margin="0,0,10,0"/>
+                                <Border x:Name="BadgeGroup" DockPanel.Dock="Right" Background="#3B2F2F"
+                                        CornerRadius="3" Padding="5,1" VerticalAlignment="Center">
+                                    <TextBlock x:Name="TxtBadgeGroup" Text="MODIFIE" FontSize="9"
+                                               FontWeight="Bold" Foreground="{DynamicResource Orange}"/>
+                                </Border>
+                                <TextBlock x:Name="TxtGroupByModel" Text="Grouper par Modele"/>
+                            </DockPanel>
+                        </Button>
+                        <Button x:Name="BtnAlarms" Style="{DynamicResource ActionButton}">
+                            <DockPanel>
+                                <TextBlock Text="&#x25B8;" Foreground="{DynamicResource Green}" Margin="0,0,10,0"/>
+                                <Border DockPanel.Dock="Right" Background="#3B2F2F"
+                                        CornerRadius="3" Padding="5,1" VerticalAlignment="Center">
+                                    <TextBlock x:Name="TxtBadgeAlarms" Text="MODIFIE" FontSize="9"
+                                               FontWeight="Bold" Foreground="{DynamicResource Orange}"/>
+                                </Border>
+                                <TextBlock x:Name="TxtAlarms" Text="Creer des alarmes"/>
+                            </DockPanel>
                         </Button>
 
-                        <Button x:Name="BtnPtzSnapshot"
-                                Style="{StaticResource ActionButton}">
-                            <StackPanel Orientation="Horizontal">
-                                <TextBlock Text="&#x25B8;" Foreground="#89B4FA" Margin="0,0,10,0" VerticalAlignment="Center"/>
-                                <TextBlock Text="Snapshot - Presets PTZ"/>
-                            </StackPanel>
+                        <!-- MONITORING -->
+                        <TextBlock x:Name="LblMonitoring" Text="MONITORING" FontSize="11" FontWeight="SemiBold"
+                                   Foreground="{DynamicResource Sky}" Margin="20,18,0,4"/>
+                        <Button x:Name="BtnCameraStatus" Style="{DynamicResource ActionButton}">
+                            <DockPanel>
+                                <TextBlock Text="&#x25B8;" Foreground="{DynamicResource Sky}" Margin="0,0,10,0"/>
+                                <TextBlock x:Name="TxtCameraStatus" Text="Etat des cameras"/>
+                            </DockPanel>
+                        </Button>
+                        <Button x:Name="BtnPlaybackReport" Style="{DynamicResource ActionButton}">
+                            <DockPanel>
+                                <TextBlock Text="&#x25B8;" Foreground="{DynamicResource Sky}" Margin="0,0,10,0"/>
+                                <TextBlock x:Name="TxtPlaybackReport" Text="Dates d'enregistrement"/>
+                            </DockPanel>
                         </Button>
 
-                        <!-- Categorie : Gestion -->
-                        <TextBlock x:Name="LblGestion" Text="GESTION"
-                                   FontFamily="Segoe UI" FontSize="11" FontWeight="SemiBold"
-                                   Foreground="#A6E3A1" Margin="20,20,0,4"/>
-
-                        <Button x:Name="BtnExportHardware"
-                                Style="{StaticResource ActionButton}">
-                            <StackPanel Orientation="Horizontal">
-                                <TextBlock Text="&#x25B8;" Foreground="#A6E3A1" Margin="0,0,10,0" VerticalAlignment="Center"/>
-                                <TextBlock Text="Export Hardware (Excel)"/>
-                            </StackPanel>
+                        <!-- DIAGNOSTIC -->
+                        <TextBlock x:Name="LblDiagnostic" Text="DIAGNOSTIC" FontSize="11" FontWeight="SemiBold"
+                                   Foreground="{DynamicResource Orange}" Margin="20,18,0,4"/>
+                        <Button x:Name="BtnRecordingStats" Style="{DynamicResource ActionButton}">
+                            <DockPanel>
+                                <TextBlock Text="&#x25B8;" Foreground="{DynamicResource Orange}" Margin="0,0,10,0"/>
+                                <TextBlock x:Name="TxtRecordingStats" Text="Stats Enregistrement (7j)"/>
+                            </DockPanel>
                         </Button>
-
-                        <Button x:Name="BtnGroupByModel"
-                                Style="{StaticResource ActionButton}">
-                            <StackPanel Orientation="Horizontal">
-                                <TextBlock Text="&#x25B8;" Foreground="#A6E3A1" Margin="0,0,10,0" VerticalAlignment="Center"/>
-                                <TextBlock Text="Grouper par Modele"/>
-                            </StackPanel>
+                        <Button x:Name="BtnLicenseInfo" Style="{DynamicResource ActionButton}" Margin="8,3,8,12">
+                            <DockPanel>
+                                <TextBlock Text="&#x25B8;" Foreground="{DynamicResource Orange}" Margin="0,0,10,0"/>
+                                <TextBlock x:Name="TxtLicenseInfo" Text="Informations Licence"/>
+                            </DockPanel>
                         </Button>
-
-                        <Button x:Name="BtnAlarms"
-                                Style="{StaticResource ActionButton}">
-                            <StackPanel Orientation="Horizontal">
-                                <TextBlock Text="&#x25B8;" Foreground="#A6E3A1" Margin="0,0,10,0" VerticalAlignment="Center"/>
-                                <TextBlock Text="Creer des alarmes"/>
-                            </StackPanel>
-                        </Button>
-
-                        <!-- Categorie : Monitoring -->
-                        <TextBlock x:Name="LblMonitoring" Text="MONITORING"
-                                   FontFamily="Segoe UI" FontSize="11" FontWeight="SemiBold"
-                                   Foreground="#89DCEB" Margin="20,20,0,4"/>
-
-                        <Button x:Name="BtnCameraStatus"
-                                Style="{StaticResource ActionButton}">
-                            <StackPanel Orientation="Horizontal">
-                                <TextBlock Text="&#x25B8;" Foreground="#89DCEB" Margin="0,0,10,0" VerticalAlignment="Center"/>
-                                <TextBlock Text="Etat des cameras"/>
-                            </StackPanel>
-                        </Button>
-
-                        <Button x:Name="BtnPlaybackReport"
-                                Style="{StaticResource ActionButton}">
-                            <StackPanel Orientation="Horizontal">
-                                <TextBlock Text="&#x25B8;" Foreground="#89DCEB" Margin="0,0,10,0" VerticalAlignment="Center"/>
-                                <TextBlock Text="Dates d'enregistrement"/>
-                            </StackPanel>
-                        </Button>
-
-                        <!-- Categorie : Diagnostic -->
-                        <TextBlock x:Name="LblDiagnostic" Text="DIAGNOSTIC"
-                                   FontFamily="Segoe UI" FontSize="11" FontWeight="SemiBold"
-                                   Foreground="#FAB387" Margin="20,20,0,4"/>
-
-                        <Button x:Name="BtnRecordingStats"
-                                Style="{StaticResource ActionButton}">
-                            <StackPanel Orientation="Horizontal">
-                                <TextBlock Text="&#x25B8;" Foreground="#FAB387" Margin="0,0,10,0" VerticalAlignment="Center"/>
-                                <TextBlock Text="Stats Enregistrement (7j)"/>
-                            </StackPanel>
-                        </Button>
-
-                        <Button x:Name="BtnLicenseInfo"
-                                Style="{StaticResource ActionButton}">
-                            <StackPanel Orientation="Horizontal">
-                                <TextBlock Text="&#x25B8;" Foreground="#FAB387" Margin="0,0,10,0" VerticalAlignment="Center"/>
-                                <TextBlock Text="Informations Licence"/>
-                            </StackPanel>
-                        </Button>
-
                     </StackPanel>
                 </ScrollViewer>
-
             </DockPanel>
         </Border>
 
-        <!-- ============ CONTENU PRINCIPAL ============ -->
+        <!-- ======================= CONTENU PRINCIPAL ======================= -->
         <Grid Grid.Column="1">
             <Grid.RowDefinitions>
                 <RowDefinition Height="Auto"/>
@@ -461,63 +206,177 @@
                 <RowDefinition Height="Auto"/>
             </Grid.RowDefinitions>
 
-            <!-- En-tete du contenu -->
-            <Border Grid.Row="0" Padding="20,16">
-                <DockPanel>
-                    <Button x:Name="BtnClearLog"
-                            DockPanel.Dock="Right"
-                            Content="Effacer"
-                            Style="{StaticResource ClearButton}"/>
-                    <Button x:Name="BtnCancel"
-                            DockPanel.Dock="Right"
-                            Content="Annuler"
-                            Style="{StaticResource CancelButton}"
-                            Visibility="Collapsed"
-                            Margin="0,0,8,0"/>
-                    <TextBlock x:Name="LblJournal" Text="Journal d'activite"
-                               FontFamily="Segoe UI" FontSize="16" FontWeight="SemiBold"
-                               Foreground="#CDD6F4" VerticalAlignment="Center"/>
-                </DockPanel>
+            <!-- Bandeau mode simulation -->
+            <Border x:Name="SimulationBanner" Grid.Row="0" Background="#3A3320" Padding="20,8"
+                    Visibility="Collapsed">
+                <TextBlock x:Name="SimulationText" Text="MODE SIMULATION" FontSize="12" FontWeight="SemiBold"
+                           Foreground="{DynamicResource Yellow}" TextWrapping="Wrap"/>
             </Border>
 
-            <!-- Zone de log (RichTextBox pour couleurs) -->
-            <Border Grid.Row="1" Margin="20,0,20,12" CornerRadius="8" Background="#11111B">
-                <RichTextBox x:Name="LogOutput"
-                             IsReadOnly="True"
-                             Background="Transparent"
-                             Foreground="#CDD6F4"
-                             CaretBrush="Transparent"
-                             FontFamily="Cascadia Code,Consolas,Courier New"
-                             FontSize="12"
-                             BorderThickness="0"
-                             VerticalScrollBarVisibility="Auto"/>
-            </Border>
+            <TabControl x:Name="MainTabs" Grid.Row="1" Margin="16,10,16,0"
+                        Style="{DynamicResource FlatTabControl}">
+
+                <!-- ===== TABLEAU DE BORD ===== -->
+                <TabItem x:Name="TabDashboard" Header="Tableau de bord" Style="{DynamicResource FlatTab}">
+                    <Grid Margin="4,12,4,8">
+                        <Grid.RowDefinitions>
+                            <RowDefinition Height="Auto"/>
+                            <RowDefinition Height="Auto"/>
+                            <RowDefinition Height="Auto"/>
+                            <RowDefinition Height="*"/>
+                        </Grid.RowDefinitions>
+
+                        <!-- En-tete -->
+                        <DockPanel Grid.Row="0">
+                            <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
+                                <CheckBox x:Name="ChkDbRetention" Content="Inclure la retention"
+                                          Style="{DynamicResource DarkCheckBox}" VerticalAlignment="Center"
+                                          Margin="0,0,12,0"/>
+                                <Button x:Name="BtnDbReport" Content="Rapport HTML"
+                                        Style="{DynamicResource SecondaryButton}" Margin="0,0,8,0"/>
+                                <Button x:Name="BtnDbRefresh" Content="Actualiser"
+                                        Style="{DynamicResource PrimaryButton}"/>
+                            </StackPanel>
+                            <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                                <TextBlock x:Name="DbTitle" Text="Sante du parc video" FontSize="18" FontWeight="SemiBold"
+                                           Foreground="{DynamicResource Text}" VerticalAlignment="Center"/>
+                                <Border x:Name="DbStatusPill" CornerRadius="10" Padding="10,3" Margin="12,0,0,0"
+                                        Background="{DynamicResource BgControl}" VerticalAlignment="Center"
+                                        Visibility="Collapsed">
+                                    <TextBlock x:Name="DbStatusText" Text="" FontSize="11" FontWeight="Bold"
+                                               Foreground="{DynamicResource BgWindow}"/>
+                                </Border>
+                            </StackPanel>
+                        </DockPanel>
+                        <TextBlock x:Name="DbLastRefresh" Grid.Row="1" Text="" FontSize="11"
+                                   Foreground="{DynamicResource TextDim}" Margin="0,4,0,0"/>
+
+                        <!-- Cartes indicateurs -->
+                        <UniformGrid Grid.Row="2" Rows="1" Margin="0,12,0,12">
+                            <Border Style="{DynamicResource Card}" Margin="0,0,8,0">
+                                <StackPanel>
+                                    <TextBlock x:Name="Card1Title" Text="Cameras en ligne" FontSize="11" Foreground="{DynamicResource TextDim}"/>
+                                    <TextBlock x:Name="Card1Value" Text="-" FontSize="26" FontWeight="Bold" Foreground="{DynamicResource Green}"/>
+                                    <TextBlock x:Name="Card1Sub" Text="" FontSize="11" Foreground="{DynamicResource TextDim}"/>
+                                </StackPanel>
+                            </Border>
+                            <Border Style="{DynamicResource Card}" Margin="0,0,8,0">
+                                <StackPanel>
+                                    <TextBlock x:Name="Card2Title" Text="Hors ligne" FontSize="11" Foreground="{DynamicResource TextDim}"/>
+                                    <TextBlock x:Name="Card2Value" Text="-" FontSize="26" FontWeight="Bold" Foreground="{DynamicResource Text}"/>
+                                    <TextBlock x:Name="Card2Sub" Text="" FontSize="11" Foreground="{DynamicResource TextDim}"/>
+                                </StackPanel>
+                            </Border>
+                            <Border Style="{DynamicResource Card}" Margin="0,0,8,0">
+                                <StackPanel>
+                                    <TextBlock x:Name="Card3Title" Text="Serveurs" FontSize="11" Foreground="{DynamicResource TextDim}"/>
+                                    <TextBlock x:Name="Card3Value" Text="-" FontSize="26" FontWeight="Bold" Foreground="{DynamicResource Blue}"/>
+                                    <TextBlock x:Name="Card3Sub" Text="" FontSize="11" Foreground="{DynamicResource TextDim}"/>
+                                </StackPanel>
+                            </Border>
+                            <Border Style="{DynamicResource Card}" Margin="0,0,8,0">
+                                <StackPanel>
+                                    <TextBlock x:Name="Card4Title" Text="Alertes licence" FontSize="11" Foreground="{DynamicResource TextDim}"/>
+                                    <TextBlock x:Name="Card4Value" Text="-" FontSize="26" FontWeight="Bold" Foreground="{DynamicResource Text}"/>
+                                    <TextBlock x:Name="Card4Sub" Text="" FontSize="11" Foreground="{DynamicResource TextDim}"/>
+                                </StackPanel>
+                            </Border>
+                            <Border Style="{DynamicResource Card}">
+                                <StackPanel>
+                                    <TextBlock x:Name="Card5Title" Text="Retention minimale" FontSize="11" Foreground="{DynamicResource TextDim}"/>
+                                    <TextBlock x:Name="Card5Value" Text="-" FontSize="26" FontWeight="Bold" Foreground="{DynamicResource Mauve}"/>
+                                    <TextBlock x:Name="Card5Sub" Text="" FontSize="11" Foreground="{DynamicResource TextDim}"/>
+                                </StackPanel>
+                            </Border>
+                        </UniformGrid>
+
+                        <!-- Points d'attention -->
+                        <Border Grid.Row="3" Style="{DynamicResource Card}" Padding="0">
+                            <DockPanel>
+                                <TextBlock x:Name="DbIssuesTitle" DockPanel.Dock="Top" Text="Points d'attention"
+                                           FontSize="13" FontWeight="SemiBold" Foreground="{DynamicResource Text}"
+                                           Margin="16,12,16,8"/>
+                                <Grid>
+                                    <TextBlock x:Name="DbPlaceholder" Text="Cliquez sur Actualiser."
+                                               Foreground="{DynamicResource TextDim}" FontSize="13"
+                                               HorizontalAlignment="Center" VerticalAlignment="Center"
+                                               TextWrapping="Wrap" Margin="20"/>
+                                    <ScrollViewer VerticalScrollBarVisibility="Auto">
+                                        <ItemsControl x:Name="DbIssues">
+                                            <ItemsControl.ItemTemplate>
+                                                <DataTemplate>
+                                                    <Border BorderBrush="{DynamicResource BgControl}" BorderThickness="0,1,0,0"
+                                                            Padding="16,7">
+                                                        <Grid>
+                                                            <Grid.ColumnDefinitions>
+                                                                <ColumnDefinition Width="18"/>
+                                                                <ColumnDefinition Width="90"/>
+                                                                <ColumnDefinition Width="100"/>
+                                                                <ColumnDefinition Width="220"/>
+                                                                <ColumnDefinition Width="*"/>
+                                                            </Grid.ColumnDefinitions>
+                                                            <Ellipse Width="9" Height="9" Fill="{Binding Brush}" VerticalAlignment="Center"/>
+                                                            <TextBlock Grid.Column="1" Text="{Binding SeverityText}" Foreground="{Binding Brush}"
+                                                                       FontSize="12" FontWeight="SemiBold" VerticalAlignment="Center"/>
+                                                            <TextBlock Grid.Column="2" Text="{Binding CategoryText}" Foreground="#A6ADC8"
+                                                                       FontSize="12" VerticalAlignment="Center"/>
+                                                            <TextBlock Grid.Column="3" Text="{Binding Subject}" Foreground="#CDD6F4"
+                                                                       FontSize="12" VerticalAlignment="Center"
+                                                                       TextTrimming="CharacterEllipsis" ToolTip="{Binding Subject}"/>
+                                                            <TextBlock Grid.Column="4" Text="{Binding Detail}" Foreground="#CDD6F4"
+                                                                       FontSize="12" VerticalAlignment="Center" TextWrapping="Wrap"/>
+                                                        </Grid>
+                                                    </Border>
+                                                </DataTemplate>
+                                            </ItemsControl.ItemTemplate>
+                                        </ItemsControl>
+                                    </ScrollViewer>
+                                </Grid>
+                            </DockPanel>
+                        </Border>
+                    </Grid>
+                </TabItem>
+
+                <!-- ===== JOURNAL ===== -->
+                <TabItem x:Name="TabJournal" Header="Journal d'activite" Style="{DynamicResource FlatTab}">
+                    <DockPanel Margin="4,12,4,8">
+                        <DockPanel DockPanel.Dock="Top" Margin="0,0,0,8">
+                            <Button x:Name="BtnClearLog" DockPanel.Dock="Right" Content="Effacer"
+                                    Style="{DynamicResource SmallButton}"/>
+                            <TextBlock/>
+                        </DockPanel>
+                        <Border CornerRadius="8" Background="{DynamicResource BgDeep}">
+                            <RichTextBox x:Name="LogOutput" IsReadOnly="True" Background="Transparent"
+                                         Foreground="{DynamicResource Text}" CaretBrush="Transparent"
+                                         FontFamily="Cascadia Code,Consolas,Courier New" FontSize="12"
+                                         BorderThickness="0" VerticalScrollBarVisibility="Auto"/>
+                        </Border>
+                    </DockPanel>
+                </TabItem>
+            </TabControl>
 
             <!-- Barre de statut -->
-            <Border Grid.Row="2" Background="#181825" Padding="16,10">
+            <Border Grid.Row="2" Background="{DynamicResource BgSidebar}" Padding="16,8">
                 <Grid>
                     <Grid.ColumnDefinitions>
                         <ColumnDefinition Width="*"/>
                         <ColumnDefinition Width="Auto"/>
+                        <ColumnDefinition Width="Auto"/>
+                        <ColumnDefinition Width="Auto"/>
                     </Grid.ColumnDefinitions>
-
-                    <TextBlock x:Name="ActionStatus"
-                               Text="Pret"
-                               FontFamily="Segoe UI" FontSize="12"
-                               Foreground="#A6ADC8" VerticalAlignment="Center"/>
-
-                    <ProgressBar x:Name="ProgressBar"
-                                 Grid.Column="1"
-                                 Width="200" Height="4"
-                                 Minimum="0" Maximum="100" Value="0"
-                                 IsIndeterminate="False"
-                                 Background="#313244"
-                                 Foreground="#89B4FA"
-                                 BorderThickness="0"
-                                 Visibility="Collapsed"/>
+                    <TextBlock x:Name="ActionStatus" Text="Pret" FontSize="12"
+                               Foreground="{DynamicResource TextMuted}" VerticalAlignment="Center"
+                               TextTrimming="CharacterEllipsis"/>
+                    <Button x:Name="BtnOpenResult" Grid.Column="1" Content="Ouvrir le resultat"
+                            Style="{DynamicResource SmallButton}" Visibility="Collapsed" Margin="8,0,0,0"/>
+                    <ProgressBar x:Name="ProgressBar" Grid.Column="2" Width="200" Height="4"
+                                 Minimum="0" Maximum="100" Value="0" Margin="12,0,0,0"
+                                 Background="{DynamicResource BgControl}" Foreground="{DynamicResource Blue}"
+                                 BorderThickness="0" Visibility="Collapsed"/>
+                    <Button x:Name="BtnCancel" Grid.Column="3" Content="Annuler"
+                            Style="{DynamicResource DangerButton}" Visibility="Collapsed" Margin="12,0,0,0"/>
                 </Grid>
             </Border>
         </Grid>
-
     </Grid>
 </Window>

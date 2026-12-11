@@ -1,4 +1,4 @@
-<#
+﻿<#
 .SYNOPSIS
     Applique une mise a jour de Milestone Toolkit apres que le processus principal a quitte.
     Appele par le bouton de mise a jour dans Show-StartupCheck — ne pas executer directement.
@@ -29,7 +29,9 @@ for ($i = 0; $i -lt 20; $i++) {
 
 # Dossiers a NE PAS sauvegarder (donnees utilisateur / volumineux). On ne les ecrase
 # pas non plus : la copie de la mise a jour n'y touche que si l'archive les contient.
-$excludeDirs = @('Dependencies', 'Output', 'Logs', '.git')
+# UserData/ (parametres, prereglages) n'est jamais livre dans une archive de mise a
+# jour : les reglages du client sont donc conserves.
+$excludeDirs = @('Dependencies', 'Output', 'Logs', 'UserData', '.git')
 
 # Sauvegarde du code actuel avant ecrasement (permet un rollback si la copie echoue).
 $backupDir = Join-Path $env:TEMP ("MilestoneToolkitBackup_{0:yyyyMMdd_HHmmss}" -f (Get-Date))

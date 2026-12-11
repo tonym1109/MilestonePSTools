@@ -1,4 +1,4 @@
-<#
+﻿<#
 .SYNOPSIS
     Analyse de sante du parc video : transforme les donnees brutes collectees sur le
     serveur (voir src/Actions/Get-DashboardData.ps1) en indicateurs et en

@@ -1,7 +1,7 @@
-<#
+﻿<#
 .SYNOPSIS
-    Bootstrap interne de Milestone Toolkit. Appele par Launch.bat.
-    Ne pas executer directement — utiliser Launch.bat a la racine du projet.
+    Bootstrap interne de Milestone Toolkit. Appele par 'Demarrer Milestone Toolkit.bat'.
+    Ne pas executer directement : utiliser le fichier .bat a la racine du projet.
 #>
 
 #Requires -Version 5.1
@@ -55,33 +55,22 @@ try {
     . (Join-Path $AppRoot 'src/Core/Show-LanguagePicker.ps1')
     . (Join-Path $AppRoot 'src/Core/Show-StartupCheck.ps1')
 
-    # Lire la langue sauvegardee dans config.json (evite de montrer le selecteur a chaque demarrage)
-    $_configPath = Join-Path $AppRoot 'config.json'
-    $script:Lang = $null
-    if (Test-Path $_configPath) {
-        try {
-            $_cfg = Get-Content $_configPath -Raw -Encoding UTF8 | ConvertFrom-Json
-            if ($_cfg.language -in @('fr', 'en')) { $script:Lang = $_cfg.language }
-        } catch {}
-    }
+    # Parametres utilisateur (UserData/settings.json, migres depuis l'ancien config.json)
+    . (Join-Path $AppRoot 'src/Core/Settings.ps1')
+    $script:Settings = Read-ToolkitSettings -AppRoot $AppRoot
+    $script:Lang     = $script:Settings.language
 
+    # Premier lancement : choix de la langue, memorise pour les demarrages suivants
     if (-not $script:Lang) {
         $script:Lang = Show-LanguagePicker
-        # Sauvegarder la preference pour les prochains demarrages
-        try {
-            if (Test-Path $_configPath) {
-                $_cfg = Get-Content $_configPath -Raw -Encoding UTF8 | ConvertFrom-Json
-            } else {
-                $_cfg = [PSCustomObject]@{ outputDirectory='./Output'; snapshotQuality=95; csvDelimiter=';'; csvEncoding='UTF8' }
-            }
-            Add-Member -InputObject $_cfg -NotePropertyName 'language' -NotePropertyValue $script:Lang -Force
-            ConvertTo-Json $_cfg -Depth 10 | Set-Content $_configPath -Encoding UTF8
-        } catch {}
+        $script:Settings.language = $script:Lang
+        try { $script:Settings = Save-ToolkitSettings -AppRoot $AppRoot -Settings $script:Settings }
+        catch { Write-Verbose "Langue non memorisee : $_" }
     }
 
     . (Join-Path $AppRoot "src/Lang/$script:Lang.ps1")
 
-    $shouldContinue = Show-StartupCheck -AppRoot $AppRoot
+    $shouldContinue = Show-StartupCheck -AppRoot $AppRoot -Settings $script:Settings
 }
 catch {
     Show-FatalError "Startup error: $_"

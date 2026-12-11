@@ -1,4 +1,4 @@
-<#
+﻿<#
 .SYNOPSIS
     Telecharge les modules requis dans le dossier Dependencies/ pour usage offline.
 .DESCRIPTION

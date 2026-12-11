@@ -1,4 +1,4 @@
-<#
+﻿<#
 .SYNOPSIS
     Creation d'alarmes Milestone en masse, ou par duplication d'une alarme existante.
 .DESCRIPTION
@@ -452,6 +452,31 @@ function New-BulkAlarm {
         New-VmsAlarmDefinition @p | Out-Null
     }
 
+    # --- Liste des alarmes a creer (nom + cameras sources), calculee AVANT toute ecriture
+    $plan = [System.Collections.Generic.List[object]]::new()
+    if ($cfg.PerCamera) {
+        $cams = if ($cfg.Scope -eq 'AllCameras') { @(Get-VmsCamera) } else { @($cfg.Cameras) }
+        foreach ($cam in $cams) {
+            $name = if ($cfg.Name -match '\{camera\}') { $cfg.Name -replace '\{camera\}', $cam.Name }
+                    else { "$($cfg.Name) - $($cam.Name)" }
+            $plan.Add(@{ Name = $name; Sources = @($cam.Path); Related = @($cam) })
+        }
+    }
+    elseif ($cfg.Scope -eq 'AllCameras') {
+        $plan.Add(@{ Name = $cfg.Name; Sources = @('AllCameras'); Related = $null })
+    }
+    else {
+        $plan.Add(@{ Name = $cfg.Name; Sources = @($cfg.Cameras | ForEach-Object { $_.Path }); Related = @($cfg.Cameras) })
+    }
+
+    # --- Garde-fou : confirmation (ou simulation) AVANT toute ecriture
+    $write = Confirm-ServerChange -Config $Config -Message ($script:T.SF_AlarmConfirm -f $plan.Count)
+    if (-not $write) {
+        foreach ($p in $plan) { & $Log ($script:T.SF_Simulated -f ($script:T.SF_SimAlarm -f $p.Name)) }
+        & $Log $script:T.SF_SimDone
+        return
+    }
+
     # --- Pre-vol : certains types d'evenement ne sont pas des declencheurs d'alarme
     # valides (le serveur repond "Triggering event type is out of range"). On ne peut
     # pas connaitre la liste valide a l'avance (EventTypeValues indisponible sur ce SDK),
@@ -474,37 +499,23 @@ function New-BulkAlarm {
         } catch {}
     }
 
-    if ($cfg.PerCamera) {
-        $cams = if ($cfg.Scope -eq 'AllCameras') { @(Get-VmsCamera) } else { @($cfg.Cameras) }
-        $total = $cams.Count
-        & $Log ($script:T.AL_LogPerCam -f $total)
+    # --- Creation, a partir du plan calcule plus haut
+    $total = $plan.Count
+    if ($cfg.PerCamera) { & $Log ($script:T.AL_LogPerCam -f $total) }
 
-        $done = 0; $ok = 0; $err = 0
-        foreach ($cam in $cams) {
-            if (& $Cancel) { & $Log ($script:T.AL_LogCancelled -f $done, $total) ; break }
-            $done++
-            & $ReportProgress $done $total
-            $name = if ($cfg.Name -match '\{camera\}') {
-                $cfg.Name -replace '\{camera\}', $cam.Name
-            } else {
-                "$($cfg.Name) - $($cam.Name)"
-            }
-            try   { New-OneAlarm -AlarmName $name -SourcePaths @($cam.Path) -RelatedCams @($cam) ; $ok++ ; & $Log ($script:T.AL_LogOk -f $name) }
-            catch { $err++ ; & $Log ($script:T.AL_LogErr -f $name, $_.Exception.Message) }
-        }
-        & $Log ($script:T.AL_LogDonePer -f $ok, $err)
-    }
-    else {
-        if ($cfg.Scope -eq 'AllCameras') {
-            $sourcePaths = @('AllCameras') ; $rel = $null
-        } else {
-            $sourcePaths = @($cfg.Cameras | ForEach-Object { $_.Path }) ; $rel = @($cfg.Cameras)
-        }
+    $done = 0; $ok = 0; $err = 0
+    foreach ($p in $plan) {
+        if (& $Cancel) { & $Log ($script:T.AL_LogCancelled -f $done, $total) ; break }
+        $done++
+        & $ReportProgress $done $total
         try {
-            New-OneAlarm -AlarmName $cfg.Name -SourcePaths $sourcePaths -RelatedCams $rel
-            & $Log ($script:T.AL_LogOk -f $cfg.Name)
-            & $Log $script:T.AL_LogDoneGlobal
+            New-OneAlarm -AlarmName $p.Name -SourcePaths $p.Sources -RelatedCams $p.Related
+            $ok++
+            & $Log ($script:T.AL_LogOk -f $p.Name)
         }
-        catch { & $Log ($script:T.AL_LogErr -f $cfg.Name, $_.Exception.Message) }
+        catch { $err++ ; & $Log ($script:T.AL_LogErr -f $p.Name, $_.Exception.Message) }
     }
+
+    if ($cfg.PerCamera) { & $Log ($script:T.AL_LogDonePer -f $ok, $err) }
+    elseif ($ok -gt 0)  { & $Log $script:T.AL_LogDoneGlobal }
 }

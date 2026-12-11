@@ -1,4 +1,4 @@
-# Tests du service de parametres (src/Core/Settings.ps1).
+﻿# Tests du service de parametres (src/Core/Settings.ps1).
 # Lancer :  Invoke-Pester ./tests
 
 BeforeAll {

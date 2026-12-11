@@ -1,4 +1,4 @@
-<#
+﻿<#
 .SYNOPSIS
     Fenetre GUI de verification des dependances au demarrage.
 #>
@@ -7,7 +7,9 @@ function Show-StartupCheck {
     [CmdletBinding()]
     param(
         [Parameter(Mandatory)]
-        [string]$AppRoot
+        [string]$AppRoot,
+
+        [System.Collections.IDictionary]$Settings
     )
 
     Add-Type -AssemblyName PresentationFramework
@@ -17,16 +19,19 @@ function Show-StartupCheck {
     $script:_SC_Result      = $false
     $script:_SC_AppRoot     = $AppRoot
     $script:_SC_DepsPath    = Join-Path $AppRoot 'Dependencies'
-    $script:_SC_IsOffline   = Test-Path $script:_SC_DepsPath
+    # Cache hors ligne : le dossier Dependencies/ n'est plus livre dans le depot ; il
+    # n'existe que si l'utilisateur a clique sur "Preparer offline".
+    $script:_SC_IsOffline   = (Get-OfflineCacheState -DependenciesPath $script:_SC_DepsPath).Exists
+    $script:_SC_Settings    = $Settings
     $script:_SC_DepRows     = @{}
     $script:_SC_Modules     = Get-RequiredModules | ForEach-Object {
         @{ Name = $_.Name; Required = $_.Required; Description = $script:T[$_.DescriptionKey] }
     }
 
-    # SECURITE : depot de mise a jour CODE EN DUR. Toute valeur differente dans
-    # config.json est rejetee (un fichier local modifie ne doit jamais rediriger
-    # les mises a jour vers un depot tiers => execution de code arbitraire).
-    $script:_SC_TrustedRepo = 'Nothinx-44/XProtect-Export-Tool-to-Excel-MilestonePSTools-GUI-'
+    # SECURITE : depot de mise a jour CODE EN DUR et non configurable. Un fichier
+    # local modifie ne doit jamais pouvoir rediriger les mises a jour vers un depot
+    # tiers (ce serait de l'execution de code arbitraire).
+    $script:_SC_TrustedRepo = 'tonym1109/MilestonePSTools'
 
     $xaml = @'
 <Window xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
@@ -257,7 +262,7 @@ function Show-StartupCheck {
                     <ColumnDefinition Width="*"/>
                     <ColumnDefinition Width="Auto"/>
                 </Grid.ColumnDefinitions>
-                <TextBlock Grid.Column="0" Text="Made by Vincent Le Bonhomme"
+                <TextBlock x:Name="FooterText" Grid.Column="0" Text="Milestone Toolkit"
                            FontSize="10" Foreground="#45475A"
                            VerticalAlignment="Center"/>
                 <StackPanel Grid.Column="1" Orientation="Horizontal" HorizontalAlignment="Right">
@@ -297,6 +302,7 @@ function Show-StartupCheck {
     $script:_SC_BtnLaunch.Content                   = $script:T.SC_BtnLaunch
     $script:_SC_BtnSaveDeps.Content                 = $script:T.SC_BtnSaveDeps
     $script:_SC_Status.Text                         = $script:T.SC_StatusInit
+    $script:_SC_Win.FindName('FooterText').Text     = "Milestone Toolkit v$($script:AppVersion)"
 
     foreach ($mod in $script:_SC_Modules) {
         $name = $mod.Name
@@ -445,25 +451,10 @@ function Show-StartupCheck {
     $script:_SC_AppUpdateBtn.Style = $script:_SC_Win.FindResource('BadgeBtn')
 
     $script:_SC_CheckAppUpdate = {
-        $cfgPath = Join-Path $script:_SC_AppRoot 'config.json'
-        $cfg = $null
-        if (Test-Path $cfgPath) {
-            try { $cfg = Get-Content $cfgPath -Raw -Encoding UTF8 | ConvertFrom-Json } catch {}
-        }
-        # Mise a jour desactivee explicitement dans config.json
-        if ($cfg -and $cfg.autoUpdate -and $cfg.autoUpdate.enabled -eq $false) {
+        # Mise a jour desactivee dans les parametres
+        if ($script:_SC_Settings -and $script:_SC_Settings.autoUpdate -and
+            $script:_SC_Settings.autoUpdate.enabled -eq $false) {
             $script:_SC_AppStatus.Text = $script:T.SC_AppVerUpToDate
-            & $script:_SC_Refresh
-            return
-        }
-
-        # SECURITE : on ignore la valeur repo de config.json si elle differe du depot
-        # de confiance. Un config.json altere ne doit pas rediriger les mises a jour.
-        $configuredRepo = if ($cfg -and $cfg.autoUpdate) { $cfg.autoUpdate.repo } else { $null }
-        if ($configuredRepo -and $configuredRepo -ne $script:_SC_TrustedRepo) {
-            $script:_SC_AppStatus.Text    = $script:T.SC_AppVerRepoMismatch
-            $script:_SC_AppIndicator.Fill = [System.Windows.Media.SolidColorBrush]::new(
-                [System.Windows.Media.Color]::FromRgb(243,139,168))
             & $script:_SC_Refresh
             return
         }

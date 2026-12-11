@@ -1,4 +1,4 @@
-# Tests de l'analyse de sante (src/Core/HealthSummary.ps1) avec des donnees fictives.
+﻿# Tests de l'analyse de sante (src/Core/HealthSummary.ps1) avec des donnees fictives.
 
 BeforeAll {
     . (Join-Path $PSScriptRoot '..\src\Core\HealthSummary.ps1')

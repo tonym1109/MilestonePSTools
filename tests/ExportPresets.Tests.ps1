@@ -1,4 +1,4 @@
-# Tests des prereglages d'export (src/Core/ExportPresets.ps1)
+﻿# Tests des prereglages d'export (src/Core/ExportPresets.ps1)
 # et de la detection du cache hors ligne (src/Core/RequiredModules.ps1).
 
 BeforeAll {

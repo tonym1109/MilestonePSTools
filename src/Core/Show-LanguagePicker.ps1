@@ -1,4 +1,4 @@
-function Show-LanguagePicker {
+﻿function Show-LanguagePicker {
     Add-Type -AssemblyName PresentationFramework -ErrorAction SilentlyContinue
 
     $xaml = @'
@@ -85,7 +85,7 @@ function Show-LanguagePicker {
             </Button>
         </StackPanel>
 
-        <TextBlock Text="Made by Vincent Le Bonhomme"
+        <TextBlock Text="Milestone Toolkit"
                    FontSize="10" Foreground="#45475A"
                    HorizontalAlignment="Center" Margin="0,20,0,0"/>
 

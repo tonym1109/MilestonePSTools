@@ -1,5 +1,8 @@
-# Modules telecharges pour usage offline (genere par Save-Dependencies.ps1)
+# Modules telecharges pour usage offline (genere par "Preparer offline" ou Save-Dependencies.ps1)
 Dependencies/
+
+# Parametres et prereglages de l'utilisateur (jamais livres : survivent aux mises a jour)
+UserData/
 
 # Fichiers de sortie generes par l'application
 Output/
@@ -9,3 +12,6 @@ Logs/*.log
 
 # Temoin de deblocage (Unblock-File) genere au premier lancement
 .unblocked
+
+# Resultats de tests
+tests/*.xml

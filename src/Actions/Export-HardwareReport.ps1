@@ -1,10 +1,14 @@
-<#
+﻿<#
 .SYNOPSIS
     Exporte un rapport Excel de tous les equipements Milestone.
     Colonnes selectionnables via une fenetre de choix. Mots de passe exclus par defaut.
 #>
 
 function Show-ExportColumnSelector {
+    param(
+        [string]$AppRoot = $script:AppRoot,
+        [string]$SelectedPresetId = ''
+    )
     $xaml = @"
 <Window xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
@@ -14,6 +18,24 @@ function Show-ExportColumnSelector {
         ResizeMode="NoResize"
         Background="#1E1E2E" FontFamily="Segoe UI">
     <StackPanel Margin="20,16,20,20">
+
+        <Border Background="#181825" BorderBrush="#313244" BorderThickness="1" CornerRadius="6"
+                Padding="14,10" Margin="0,0,0,12">
+            <StackPanel>
+                <DockPanel>
+                    <TextBlock Text="$($script:T.EP_Label)" Foreground="#CBA6F7" FontSize="12" FontWeight="Bold"
+                               VerticalAlignment="Center" Margin="0,0,10,0"/>
+                    <Button x:Name="BtnPresetDelete" DockPanel.Dock="Right" Content="$($script:T.EP_BtnDelete)"
+                            Background="#313244" Foreground="#CDD6F4" BorderBrush="#45475A" BorderThickness="1"
+                            FontSize="11" Padding="10,4" Cursor="Hand" Margin="6,0,0,0"/>
+                    <Button x:Name="BtnPresetSave" DockPanel.Dock="Right" Content="$($script:T.EP_BtnSave)"
+                            Background="#313244" Foreground="#CDD6F4" BorderBrush="#45475A" BorderThickness="1"
+                            FontSize="11" Padding="10,4" Cursor="Hand" Margin="6,0,0,0"/>
+                    <ComboBox x:Name="CboPreset" FontSize="12" Height="26"/>
+                </DockPanel>
+                <TextBlock Text="$($script:T.EP_PasswordNote)" Foreground="#6C7086" FontSize="10" Margin="0,6,0,0"/>
+            </StackPanel>
+        </Border>
 
         <DockPanel Margin="0,0,0,10">
             <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
@@ -242,12 +264,104 @@ function Show-ExportColumnSelector {
         }
     })
 
+    # ------------------------------------------------------------------
+    # PREREGLAGES (voir src/Core/ExportPresets.ps1)
+    # ------------------------------------------------------------------
+    $cboPreset    = $window.FindName('CboPreset')
+    $btnPresetDel = $window.FindName('BtnPresetDelete')
+    $cboRpp       = $window.FindName('CboRowsPerPage')
+    $script:_EP_Applying = $false
+
+    # Selectionne dans la liste "lignes par page" la valeur demandee (0 = illimite)
+    $selectRowsPerPage = {
+        param([int]$Rpp)
+        foreach ($it in $cboRpp.Items) {
+            $v = if ($it.Content -eq $script:T.EH_RppUnlimited) { 0 } else { [int]$it.Content }
+            if ($v -eq $Rpp) { $cboRpp.SelectedItem = $it; return }
+        }
+    }
+
+    # (Re)construit la liste : "(personnalise)", prereglages integres, prereglages utilisateur
+    $fillPresets = {
+        param([string]$SelectId)
+        $script:_EP_Applying = $true
+        $cboPreset.Items.Clear()
+        $custom = [System.Windows.Controls.ComboBoxItem]::new()
+        $custom.Content = $script:T.EP_Custom; $custom.Tag = $null
+        [void]$cboPreset.Items.Add($custom)
+        $all = @(Get-BuiltInExportPresets) + @(Get-UserExportPresets -AppRoot $AppRoot)
+        foreach ($p in $all) {
+            $item = [System.Windows.Controls.ComboBoxItem]::new()
+            $item.Content = if ($p.BuiltIn) { $script:T[$p.NameKey] } else { $p.Name + $script:T.EP_UserSuffix }
+            $item.Tag     = $p
+            [void]$cboPreset.Items.Add($item)
+        }
+        $cboPreset.SelectedIndex = 0
+        foreach ($it in $cboPreset.Items) {
+            if ($it.Tag -and $it.Tag.Id -eq $SelectId) { $cboPreset.SelectedItem = $it; break }
+        }
+        $script:_EP_Applying = $false
+    }
+
+    # Applique le prereglage choisi aux cases a cocher
+    $cboPreset.Add_SelectionChanged({
+        $p = $cboPreset.SelectedItem.Tag
+        $btnPresetDel.IsEnabled = [bool]($p -and -not $p.BuiltIn)
+        if (-not $p -or $script:_EP_Applying) { return }
+        $script:_EP_Applying = $true
+        foreach ($name in $checkboxes.Keys) { $checkboxes[$name].IsChecked = ($p.Columns -contains $name) }
+        & $selectRowsPerPage $p.RowsPerPage
+        $script:_EP_Applying = $false
+    })
+
+    # Toute modification manuelle d'une case => "(personnalise)"
+    foreach ($chk in $checkboxes.Values) {
+        $chk.Add_Click({ if (-not $script:_EP_Applying) { $cboPreset.SelectedIndex = 0 } })
+    }
+
+    $window.FindName('BtnPresetSave').Add_Click({
+        $current = $cboPreset.SelectedItem.Tag
+        $default = if ($current -and -not $current.BuiltIn) { $current.Name } else { '' }
+        $name = Read-ToolkitInput -Prompt $script:T.EP_PromptName -Title $script:T.EP_PromptTitle -Default $default
+        if (-not $name) { return }
+        $cols = @($checkboxes.Keys | Where-Object { $checkboxes[$_].IsChecked -eq $true })
+        $rppRaw = $cboRpp.SelectedItem.Content
+        $rpp    = if ($rppRaw -eq $script:T.EH_RppUnlimited) { 0 } else { [int]$rppRaw }
+        try {
+            $id = Save-UserExportPreset -AppRoot $AppRoot -Name $name -Columns $cols -RowsPerPage $rpp
+            & $fillPresets $id
+        }
+        catch {
+            Show-ToolkitMessage -Text ($script:T.EP_SaveError -f $_.Exception.Message) -Icon Warning | Out-Null
+        }
+    })
+
+    $btnPresetDel.Add_Click({
+        $p = $cboPreset.SelectedItem.Tag
+        if (-not $p -or $p.BuiltIn) { return }
+        $answer = Show-ToolkitMessage -Text ($script:T.EP_DeleteConfirm -f $p.Name) -Buttons YesNo -Icon Question
+        if ("$answer" -eq 'Yes') {
+            Remove-UserExportPreset -AppRoot $AppRoot -Name $p.Name
+            & $fillPresets ''
+        }
+    })
+
+    # Etat initial : dernier prereglage utilise (sinon "Standard", qui correspond
+    # aux cases cochees par defaut dans le XAML).
+    if (-not $SelectedPresetId) { $SelectedPresetId = 'builtin:standard' }
+    & $fillPresets ''
+    foreach ($it in $cboPreset.Items) {
+        if ($it.Tag -and $it.Tag.Id -eq $SelectedPresetId) { $cboPreset.SelectedItem = $it; break }
+    }
+
     $window.FindName('BtnSelectAll').Add_Click({
         foreach ($chk in $checkboxes.Values) { $chk.IsChecked = $true }
+        $cboPreset.SelectedIndex = 0
     })
 
     $window.FindName('BtnDeselectAll').Add_Click({
         foreach ($chk in $checkboxes.Values) { $chk.IsChecked = $false }
+        $cboPreset.SelectedIndex = 0
     })
 
     $window.FindName('BtnExport').Add_Click({
@@ -272,7 +386,11 @@ function Show-ExportColumnSelector {
         }
         $rppRaw = $window.FindName('CboRowsPerPage').SelectedItem.Content
         $rpp    = if ($rppRaw -eq $script:T.EH_RppUnlimited) { 0 } else { [int]$rppRaw }
-        $window.Tag = @{ Columns = [string[]]$sel; RowsPerPage = $rpp; RefImagesFolder = [string]$chkRef.Tag }
+        $presetTag = $cboPreset.SelectedItem.Tag
+        $window.Tag = @{
+            Columns = [string[]]$sel; RowsPerPage = $rpp; RefImagesFolder = [string]$chkRef.Tag
+            PresetId = if ($presetTag) { $presetTag.Id } else { '' }
+        }
         $window.DialogResult = $true
     })
 
@@ -331,11 +449,13 @@ function Export-HardwareReport {
         }
     }
 
-    $exportConfig = Show-ExportColumnSelector
+    $exportConfig = Show-ExportColumnSelector -AppRoot $Config.appRoot -SelectedPresetId $Config.lastExportPreset
     if ($null -eq $exportConfig) {
         & $Log $script:T.EH_Cancelled
         return
     }
+    # Memorise le prereglage choisi pour le prochain export
+    if ($Config.onPresetUsed) { & $Config.onPresetUsed $exportConfig.PresetId }
     $selectedColumns = $exportConfig.Columns
     $rowsPerPage     = [int]$exportConfig.RowsPerPage
 
@@ -565,10 +685,8 @@ function Export-HardwareReport {
         & $Log ($script:T.EH_LogRefImagesDone -f $refImgPaths.Count, $refTotal)
     }
 
-    if (-not (Test-Path $Config.outputDirectory)) {
-        New-Item -Path $Config.outputDirectory -ItemType Directory -Force | Out-Null
-    }
-    $xlsxPath = [System.IO.Path]::GetFullPath((Join-Path $Config.outputDirectory $script:T.XL_FileName))
+    $xlsxPath = New-OutputFilePath -Directory $Config.outputDirectory `
+        -FileName $script:T.XL_FileName -Timestamp:([bool]$Config.timestampFiles)
 
     # Couleurs des groupes de colonnes — partagees entre le chemin COM et ImportExcel
     # Format COM : BGR (0xBBGGRR) — extrait en RGB pour System.Drawing / EPPlus
@@ -595,7 +713,7 @@ function Export-HardwareReport {
 
         # Mode Offline (dossier Dependencies/ present) : ne jamais telecharger
         # depuis Internet en pleine action — le module doit venir du cache local.
-        if ($script:DependenciesPath -and (Test-Path $script:DependenciesPath)) {
+        if ((Get-OfflineCacheState -DependenciesPath $script:DependenciesPath).IsComplete) {
             return $false
         }
 
@@ -789,7 +907,7 @@ try {
             $proc = Start-Process -FilePath 'powershell.exe' `
                 -ArgumentList '-ExecutionPolicy','Bypass','-NonInteractive','-File',$spPs1,$spJson `
                 -Wait -PassThru -WindowStyle Hidden
-            if ($proc.ExitCode -eq 0) { & $Log ($script:T.EH_LogSaved -f $xlsxPath) }
+            if ($proc.ExitCode -eq 0) { & $Log ($script:T.EH_LogSaved -f $xlsxPath); Register-ActionOutput -Path $xlsxPath }
             else { & $Log ("AVERTISSEMENT: Sous-processus Excel code $($proc.ExitCode).") }
         } catch {
             & $Log ("AVERTISSEMENT: Sous-processus Excel : $_")
@@ -933,7 +1051,7 @@ try {
         & $finishComSheet $sheet ($row - 1)
 
         $workbook.SaveAs($xlsxPath, 51)
-        & $Log ($script:T.EH_LogSaved -f $xlsxPath)
+        & $Log ($script:T.EH_LogSaved -f $xlsxPath); Register-ActionOutput -Path $xlsxPath
     }
     finally {
         try { $workbook.Close($false) } catch {}

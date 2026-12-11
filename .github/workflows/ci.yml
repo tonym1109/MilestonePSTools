@@ -1,0 +1,46 @@
+name: Tests
+
+# Verifie chaque modification sur un vrai Windows, avec Windows PowerShell 5.1
+# (la version utilisee par les clients) :
+#   - analyse statique (PSScriptAnalyzer) : bloque sur les erreurs
+#   - tests Pester : logique, traductions, coherence XAML, chargement reel des fenetres WPF
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Installer Pester 5 et PSScriptAnalyzer
+        shell: powershell
+        run: |
+          Set-PSRepository PSGallery -InstallationPolicy Trusted
+          Install-Module Pester -MinimumVersion 5.5.0 -Force -SkipPublisherCheck -Scope CurrentUser
+          Install-Module PSScriptAnalyzer -Force -Scope CurrentUser
+
+      - name: Analyse statique
+        shell: powershell
+        run: |
+          $r = Invoke-ScriptAnalyzer -Path ./src -Recurse -Severity Error
+          $r | Format-Table ScriptName, Line, RuleName, Message -AutoSize -Wrap
+          if ($r) { throw "$($r.Count) erreur(s) d'analyse statique" }
+
+      - name: Tests Pester (Windows PowerShell 5.1)
+        shell: powershell
+        run: |
+          Import-Module Pester -MinimumVersion 5.5.0
+          $cfg = New-PesterConfiguration
+          $cfg.Run.Path = './tests'
+          $cfg.Run.Exit = $true
+          $cfg.Output.Verbosity = 'Detailed'
+          $cfg.TestResult.Enabled = $true
+          $cfg.TestResult.OutputPath = 'tests/results.xml'
+          Invoke-Pester -Configuration $cfg

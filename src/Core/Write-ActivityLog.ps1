@@ -1,4 +1,4 @@
-<#
+﻿<#
 .SYNOPSIS
     Systeme de logging centralise pour l'application.
 .DESCRIPTION

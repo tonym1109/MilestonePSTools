@@ -1,4 +1,4 @@
-function Get-RecordingStats {
+﻿function Get-RecordingStats {
     [CmdletBinding()]
     param(
         [Parameter(Mandatory)] [hashtable]$Config,
@@ -114,14 +114,13 @@ function Get-RecordingStats {
     }
 
     if ($rows.Count -gt 0 -and -not (& $Cancel)) {
-        if (-not (Test-Path $Config.outputDirectory)) {
-            New-Item -Path $Config.outputDirectory -ItemType Directory -Force | Out-Null
-        }
-        $csvPath = Join-Path $Config.outputDirectory $script:T.RS_CsvFileName
+        $csvPath = New-OutputFilePath -Directory $Config.outputDirectory `
+            -FileName $script:T.RS_CsvFileName -Timestamp:([bool]$Config.timestampFiles)
         try {
             $rows | Export-Csv -Path $csvPath -NoTypeInformation `
                 -Encoding $Config.csvEncoding -Delimiter $Config.csvDelimiter
             & $Log ($script:T.RS_LogExported -f $csvPath)
+            Register-ActionOutput -Path $csvPath
         }
         catch { & $Log ("ERREUR: Export CSV : $_") }
     }

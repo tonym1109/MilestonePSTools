@@ -1,4 +1,4 @@
-function Get-SnapshotSelected {
+﻿function Get-SnapshotSelected {
     [CmdletBinding()]
     param(
         [Parameter(Mandatory)] [hashtable]$Config,
@@ -21,6 +21,7 @@ function Get-SnapshotSelected {
     if (-not (Test-Path $snapshotDir)) {
         New-Item -Path $snapshotDir -ItemType Directory -Force | Out-Null
     }
+    Register-ActionOutput -Path $snapshotDir
 
     if ($SnapshotTime) { & $Log ($script:T.SS_LogHistorique -f $SnapshotTime.ToString('dd/MM/yyyy HH:mm')) }
     & $Log ($script:T.SS_LogCapturing -f $camera.Name)

@@ -1,4 +1,4 @@
-function Get-SnapshotAll {
+﻿function Get-SnapshotAll {
     [CmdletBinding()]
     param(
         [Parameter(Mandatory)] [hashtable]$Config,
@@ -12,6 +12,7 @@ function Get-SnapshotAll {
     if (-not (Test-Path $snapshotDir)) {
         New-Item -Path $snapshotDir -ItemType Directory -Force | Out-Null
     }
+    Register-ActionOutput -Path $snapshotDir
 
     & $Log $script:T.SA_LogCams
     $cameras = @(Get-VmsCamera)

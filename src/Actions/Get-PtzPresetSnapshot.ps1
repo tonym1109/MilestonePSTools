@@ -1,4 +1,4 @@
-function Get-PtzPresetSnapshot {
+﻿function Get-PtzPresetSnapshot {
     [CmdletBinding()]
     param(
         [Parameter(Mandatory)] [hashtable]$Config,
@@ -12,6 +12,7 @@ function Get-PtzPresetSnapshot {
     if (-not (Test-Path $outputDir)) {
         New-Item -Path $outputDir -ItemType Directory -Force | Out-Null
     }
+    Register-ActionOutput -Path $outputDir
 
     & $Log $script:T.PTZ_LogSelecting
 

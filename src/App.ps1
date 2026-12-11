@@ -1,485 +1,615 @@
-<#
+﻿<#
 .SYNOPSIS
-    Point d'entree principal de l'application Milestone Toolkit.
+    Point d'entree principal de l'application Milestone Toolkit (fenetre principale).
+.DESCRIPTION
+    Appele par Bootstrap.ps1 une fois la langue choisie et les dependances verifiees.
+
+    Organisation du fichier :
+      1. Chargement des scripts (Core = services, Actions = fonctionnalites)
+      2. Parametres utilisateur  -> $script:Settings (persistants) / $script:Config (execution)
+      3. Modules et connexion au serveur Milestone
+      4. Fenetre : textes traduits, aide contextuelle
+      5. Journal, execution des actions (Invoke-Action)
+      6. Tableau de bord sante
+      7. Evenements des boutons
 #>
 
 param(
-    [Parameter()]
-    [string]$RootPath,
-    [Parameter()]
-    [string]$Lang = 'fr'
+    [Parameter()] [string]$RootPath,
+    [Parameter()] [string]$Lang = 'fr'
 )
 
-$script:AppRoot    = $RootPath
-$script:SrcPath    = Join-Path $AppRoot 'src'
+$script:AppRoot = $RootPath
+$script:SrcPath = Join-Path $AppRoot 'src'
+$script:Lang    = $Lang
 
-# Version : source unique dans src/Version.ps1 (charge AVANT la langue qui l'utilise)
+# ============================================================
+# 1. CHARGEMENT DES SCRIPTS
+# ============================================================
+
 . (Join-Path $script:SrcPath 'Version.ps1')
-
-# Chargement de la langue
 . (Join-Path $script:SrcPath "Lang/$Lang.ps1")
 
-$configPath = Join-Path $AppRoot 'config.json'
-if (Test-Path $configPath) {
-    $configRaw = Get-Content $configPath -Raw -Encoding UTF8 | ConvertFrom-Json
-}
-else {
-    $configRaw = [PSCustomObject]@{
-        outputDirectory = './Output'
-        snapshotQuality = 95
-        csvDelimiter    = ';'
-        csvEncoding     = 'UTF8'
+foreach ($core in @(
+    'ConsoleWindow', 'RequiredModules', 'Initialize-Modules', 'Write-ActivityLog', 'Invoke-PtzPreset',
+    'Settings', 'ExportPresets', 'HealthSummary', 'UiHelpers', 'Show-SettingsWindow'
+)) { . (Join-Path $script:SrcPath "Core/$core.ps1") }
+
+foreach ($action in @(
+    'Get-SnapshotSelected', 'Get-SnapshotAll', 'Get-PtzPresetSnapshot', 'Export-HardwareReport',
+    'Set-CameraGroupByModel', 'New-BulkAlarm', 'Get-RecordingStats', 'Get-LicenseInfo',
+    'Get-CameraStatus', 'Get-PlaybackReport', 'Get-DashboardData'
+)) { . (Join-Path $script:SrcPath "Actions/$action.ps1") }
+
+# ============================================================
+# 2. PARAMETRES
+# ============================================================
+
+# Parametres persistants (UserData/settings.json), modifiables dans la fenetre Parametres
+$script:Settings = Read-ToolkitSettings -AppRoot $script:AppRoot
+
+# Configuration d'execution transmise aux actions (derivee des parametres)
+function Update-RuntimeConfig {
+    $s = $script:Settings
+    $script:Config = @{
+        appRoot          = $script:AppRoot
+        outputDirectory  = Resolve-OutputDirectory -AppRoot $script:AppRoot -Path $s.outputDirectory
+        snapshotQuality  = [int]$s.snapshotQuality
+        csvDelimiter     = $s.csvDelimiter
+        csvEncoding      = $s.csvEncoding
+        timestampFiles   = [bool]$s.timestampFiles
+        simulationMode   = [bool]$s.simulationMode
+        lastExportPreset = $s.lastExportPreset
+        logDirectory     = Join-Path $script:AppRoot 'Logs'
+        # Appele par l'export Hardware pour memoriser le prereglage utilise
+        onPresetUsed     = {
+            param([string]$PresetId)
+            $script:Settings.lastExportPreset = $PresetId
+            try { $script:Settings = Save-ToolkitSettings -AppRoot $script:AppRoot -Settings $script:Settings }
+            catch { Write-Verbose "Prereglage non memorise : $_" }
+            $script:Config.lastExportPreset = $PresetId
+        }
     }
 }
+Update-RuntimeConfig
 
-$outputDir = $configRaw.outputDirectory
-if (-not [System.IO.Path]::IsPathRooted($outputDir)) {
-    $outputDir = Join-Path $AppRoot $outputDir
-}
-
-$script:DependenciesPath = Join-Path $AppRoot 'Dependencies'
-
-$script:Config = @{
-    outputDirectory = $outputDir
-    snapshotQuality = [int]$configRaw.snapshotQuality
-    csvDelimiter    = $configRaw.csvDelimiter
-    csvEncoding     = $configRaw.csvEncoding
-    logDirectory    = Join-Path $AppRoot 'Logs'
-}
-
-# ============================================================
-# CHARGEMENT DES SCRIPTS
-# ============================================================
-
-. (Join-Path $SrcPath 'Core/ConsoleWindow.ps1')
-. (Join-Path $SrcPath 'Core/RequiredModules.ps1')
-. (Join-Path $SrcPath 'Core/Initialize-Modules.ps1')
-. (Join-Path $SrcPath 'Core/Write-ActivityLog.ps1')
-. (Join-Path $SrcPath 'Core/Invoke-PtzPreset.ps1')
-
-. (Join-Path $SrcPath 'Actions/Get-SnapshotSelected.ps1')
-. (Join-Path $SrcPath 'Actions/Get-SnapshotAll.ps1')
-. (Join-Path $SrcPath 'Actions/Export-HardwareReport.ps1')
-. (Join-Path $SrcPath 'Actions/Set-CameraGroupByModel.ps1')
-. (Join-Path $SrcPath 'Actions/New-BulkAlarm.ps1')
-. (Join-Path $SrcPath 'Actions/Get-PtzPresetSnapshot.ps1')
-. (Join-Path $SrcPath 'Actions/Get-RecordingStats.ps1')
-. (Join-Path $SrcPath 'Actions/Get-LicenseInfo.ps1')
-. (Join-Path $SrcPath 'Actions/Get-CameraStatus.ps1')
-. (Join-Path $SrcPath 'Actions/Get-PlaybackReport.ps1')
-
-# Purge des anciens logs (> 30 jours) — une fois au demarrage
 Remove-OldLogs -LogDirectory $script:Config.logDirectory -RetentionDays 30
 
 # ============================================================
-# INITIALISATION MODULES ET CONNEXION
+# 3. MODULES ET CONNEXION
 # ============================================================
 
-if (Test-Path $DependenciesPath) {
-    $installMode = 'Offline'
-    Write-Host 'Offline mode detected.' -ForegroundColor Yellow
-}
-else {
-    $installMode = 'Online'
-}
+$script:DependenciesPath = Join-Path $script:AppRoot 'Dependencies'
+$cache = Get-OfflineCacheState -DependenciesPath $script:DependenciesPath
+# Mode hors ligne uniquement si TOUS les modules sont dans le cache local
+$installMode = if ($cache.IsComplete) { 'Offline' } else { 'Online' }
+Initialize-RequiredModules -InstallMode $installMode -DependenciesPath $script:DependenciesPath `
+    -Log { param($Message) Write-Verbose $Message }
 
-$initLog = { param($Message) Write-Host $Message }
-Initialize-RequiredModules -InstallMode $installMode -DependenciesPath $DependenciesPath -Log $initLog
+Add-Type -AssemblyName PresentationFramework, PresentationCore, WindowsBase, System.Windows.Forms
 
-Write-Host 'Connecting to Milestone server...' -ForegroundColor Cyan
-try {
-    $connectParams = @{ ShowDialog = $true; AcceptEula = $true; Force = $true }
-    # Auto-login du dialogue Milestone DESACTIVE par defaut : si un ancien serveur
-    # (inaccessible) a ete memorise avec "Auto login", le dialogue se connecte tout
-    # seul et l'application plante au demarrage sans laisser changer de serveur.
-    # Reactivable en ajoutant "autoLogin": true dans config.json.
-    if ($configRaw.autoLogin -ne $true) {
-        $connectParams.DisableAutoLogin = $true
+$script:ServerName  = ''
+$script:IsConnected = $false
+
+function Connect-Toolkit {
+    <#
+    .SYNOPSIS
+        Ouvre le dialogue de connexion Milestone. Retourne $true si connecte.
+    #>
+    $params = @{ ShowDialog = $true; AcceptEula = $true; Force = $true }
+    # Auto-login desactive par defaut : un ancien serveur memorise et injoignable
+    # bloquerait le demarrage sans laisser choisir un autre serveur.
+    if (-not $script:Settings.autoLogin) { $params.DisableAutoLogin = $true }
+    try {
+        Connect-ManagementServer @params -ErrorAction Stop
+        $script:IsConnected = $true
+        $script:ServerName  = ''
+        try { $script:ServerName = "$((Get-VmsManagementServer -ErrorAction Stop).Name)" } catch { Write-Verbose $_ }
+        return $true
     }
-    Connect-ManagementServer @connectParams
-    Write-Host 'Connected.' -ForegroundColor Green
-}
-catch {
-    # La console est masquee : sans MessageBox, l'echec de connexion serait invisible.
-    Add-Type -AssemblyName PresentationFramework -ErrorAction SilentlyContinue
-    [System.Windows.MessageBox]::Show(
-        ($script:T.App_ConnectFailed -f $_.Exception.Message),
-        $script:T.App_ConnectFailedTitle, 'OK', 'Error') | Out-Null
-    exit 1
+    catch {
+        $script:IsConnected = $false
+        $answer = Show-ToolkitMessage -Text (($script:T.App_ConnectFailed -f $_.Exception.Message) + "`n`n" + $script:T.App_ConnectRetry) `
+            -Title $script:T.App_ConnectFailedTitle -Buttons YesNo -Icon Error
+        if ("$answer" -eq 'Yes') { return Connect-Toolkit }
+        return $false
+    }
 }
 
-# ============================================================
-# MASQUER LA CONSOLE
-# ============================================================
+# Premiere connexion : sans serveur, l'application n'a pas d'utilite.
+# exit 0 (et non 1) : l'utilisateur a choisi de ne pas reessayer, ce n'est pas une
+# erreur. Un code d'erreur ferait attendre le .bat sur une console masquee (invisible).
+if (-not (Connect-Toolkit)) { exit 0 }
 
 Hide-Console
 
 # ============================================================
-# CHARGEMENT WPF
+# 4. FENETRE
 # ============================================================
 
-Add-Type -AssemblyName PresentationFramework
-Add-Type -AssemblyName PresentationCore
-Add-Type -AssemblyName WindowsBase
-Add-Type -AssemblyName System.Windows.Forms
+$ui = Import-ToolkitWindow -Name 'MainWindow'
+$script:Window = $ui.Window
+$script:C      = $ui.Controls       # tous les controles nommes : $C.BtnSettings, $C.LogOutput...
+$C = $script:C
 
-$xamlPath    = Join-Path $SrcPath 'UI/MainWindow.xaml'
-$xamlContent = Get-Content $xamlPath -Raw -Encoding UTF8
-$xamlReader  = [System.Xml.XmlReader]::Create([System.IO.StringReader]::new($xamlContent))
-$script:Window = [System.Windows.Markup.XamlReader]::Load($xamlReader)
+# --- Textes traduits
+$C.LblOutputDirHeader.Text = $script:T.MW_LblOutputDir
+$C.LblModeCapture.Text     = $script:T.MW_LblModeCapture
+$C.LblDate.Text            = $script:T.MW_LblDate
+$C.LblHeure.Text           = $script:T.MW_LblHeure
+$C.LblSnapshots.Text       = $script:T.MW_LblSnapshots
+$C.LblGestion.Text         = $script:T.MW_LblGestion
+$C.LblMonitoring.Text      = $script:T.MW_LblMonitoring
+$C.LblDiagnostic.Text      = $script:T.MW_LblDiagnostic
+$C.LblVersion.Text         = $script:T.MW_Version
+$C.BtnOutputDir.Content    = $script:T.MW_BtnOutputDir
+$C.BtnOpenOutput.Content   = $script:T.MW_BtnOpenOutput
+$C.BtnChangeServer.Content = $script:T.MW_BtnChangeServer
+$C.BtnClearLog.Content     = $script:T.MW_BtnClearLog
+$C.BtnCancel.Content       = $script:T.MW_BtnCancel
+$C.BtnOpenResult.Content   = $script:T.MW_BtnOpenResult
+$C.BtnSettings.Content.Children[1].Text = $script:T.MW_BtnSettings
+$C.TabDashboard.Header     = $script:T.MW_TabDashboard
+$C.TabJournal.Header       = $script:T.MW_TabJournal
+$C.SimulationText.Text     = $script:T.MW_SimulationBanner
+$C.TxtBadgeGroup.Text      = $script:T.MW_BadgeWrite
+$C.TxtBadgeAlarms.Text     = $script:T.MW_BadgeWrite
+$C.SnapshotMode.Items[0].Content = $script:T.MW_CbiLive
+$C.SnapshotMode.Items[1].Content = $script:T.MW_CbiHistorique
+$C.ActionStatus.Text       = $script:T.MW_StatusReady
 
-# ============================================================
-# REFERENCES UI
-# ============================================================
+$C.DbTitle.Text            = $script:T.DB_Title
+$C.BtnDbRefresh.Content    = $script:T.DB_BtnRefresh
+$C.BtnDbReport.Content     = $script:T.DB_BtnReport
+$C.ChkDbRetention.Content  = $script:T.DB_ChkRetention
+$C.DbIssuesTitle.Text      = $script:T.HS_IssuesTitle
+$C.DbPlaceholder.Text      = $script:T.DB_NotLoaded
 
-$script:LogOutput        = $Window.FindName('LogOutput')
-$script:ActionStatus     = $Window.FindName('ActionStatus')
-$script:ProgressBar      = $Window.FindName('ProgressBar')
-$script:StatusIndicator  = $Window.FindName('StatusIndicator')
-$script:StatusText       = $Window.FindName('StatusText')
-$script:OutputDirText    = $Window.FindName('OutputDirText')
-
-$script:BtnSnapshotSelected = $Window.FindName('BtnSnapshotSelected')
-$script:BtnSnapshotAll      = $Window.FindName('BtnSnapshotAll')
-$script:BtnPtzSnapshot      = $Window.FindName('BtnPtzSnapshot')
-$script:BtnExportHardware   = $Window.FindName('BtnExportHardware')
-$script:BtnGroupByModel     = $Window.FindName('BtnGroupByModel')
-$script:BtnAlarms           = $Window.FindName('BtnAlarms')
-$script:BtnRecordingStats   = $Window.FindName('BtnRecordingStats')
-$script:BtnLicenseInfo      = $Window.FindName('BtnLicenseInfo')
-$script:BtnCameraStatus     = $Window.FindName('BtnCameraStatus')
-$script:BtnPlaybackReport   = $Window.FindName('BtnPlaybackReport')
-$script:BtnClearLog         = $Window.FindName('BtnClearLog')
-$script:BtnCancel           = $Window.FindName('BtnCancel')
-$script:BtnOutputDir        = $Window.FindName('BtnOutputDir')
-$script:SnapshotMode        = $Window.FindName('SnapshotMode')
-$script:DateTimePanel       = $Window.FindName('DateTimePanel')
-$script:SnapshotDate        = $Window.FindName('SnapshotDate')
-$script:SnapshotHour        = $Window.FindName('SnapshotHour')
-$script:SnapshotMinute      = $Window.FindName('SnapshotMinute')
-
-# ============================================================
-# APPLICATION DES TEXTES TRADUITS
-# ============================================================
-
-$Window.Title                               = $script:T.MW_AppTitle
-$Window.FindName('LblOutputDirHeader').Text = $script:T.MW_LblOutputDir
-$Window.FindName('LblVersion').Text         = $script:T.MW_Version
-$Window.FindName('LblModeCapture').Text     = $script:T.MW_LblModeCapture
-$Window.FindName('LblDate').Text            = $script:T.MW_LblDate
-$Window.FindName('LblHeure').Text           = $script:T.MW_LblHeure
-$Window.FindName('LblSnapshots').Text       = $script:T.MW_LblSnapshots
-$Window.FindName('LblGestion').Text         = $script:T.MW_LblGestion
-$Window.FindName('LblMonitoring').Text      = $script:T.MW_LblMonitoring
-$Window.FindName('LblDiagnostic').Text      = $script:T.MW_LblDiagnostic
-$Window.FindName('LblJournal').Text         = $script:T.MW_LblJournal
-
-$script:BtnOutputDir.Content = $script:T.MW_BtnOutputDir
-$script:BtnClearLog.Content  = $script:T.MW_BtnClearLog
-$script:BtnCancel.Content    = $script:T.MW_BtnCancel
-
-$script:SnapshotMode.Items[0].Content = $script:T.MW_CbiLive
-$script:SnapshotMode.Items[1].Content = $script:T.MW_CbiHistorique
-
-$script:BtnSnapshotSelected.Content.Children[1].Text = $script:T.MW_BtnSnapshotSel
-$script:BtnSnapshotAll.Content.Children[1].Text      = $script:T.MW_BtnSnapshotAll
-$script:BtnPtzSnapshot.Content.Children[1].Text      = $script:T.MW_BtnPtz
-$script:BtnExportHardware.Content.Children[1].Text   = $script:T.MW_BtnExportHardware
-$script:BtnGroupByModel.Content.Children[1].Text     = $script:T.MW_BtnGroupByModel
-$script:BtnAlarms.Content.Children[1].Text           = $script:T.MW_BtnAlarms
-$script:BtnCameraStatus.Content.Children[1].Text     = $script:T.MW_BtnCameraStatus
-$script:BtnPlaybackReport.Content.Children[1].Text   = $script:T.MW_BtnPlaybackReport
-$script:BtnRecordingStats.Content.Children[1].Text   = $script:T.MW_BtnRecordingStats
-$script:BtnLicenseInfo.Content.Children[1].Text      = $script:T.MW_BtnLicenseInfo
-
-# Init document RichTextBox
-$script:LogOutput.Document.Blocks.Clear()
-$script:LogOutput.Document.PagePadding = [System.Windows.Thickness]::new(16, 12, 16, 12)
-
-$script:StatusIndicator.Fill = [System.Windows.Media.Brushes]::LightGreen
-$script:StatusText.Text      = $script:T.MW_StatusConnected
-$script:OutputDirText.Text   = $script:Config.outputDirectory
-$script:SnapshotDate.SelectedDate = [datetime]::Today.AddDays(-1)
-
-# ============================================================
-# ETAT PARTAGE
-# ============================================================
-
-$script:CancelRequested = $false
-$script:IsCancelled = { $script:CancelRequested }
-$script:LastUIPump  = 0
-
-# Force le traitement de la file du dispatcher (rendu + entrees souris).
-# Permet au bouton Annuler de s'afficher et de reagir pendant une action.
-function Update-UI {
-    [System.Windows.Threading.Dispatcher]::CurrentDispatcher.Invoke(
-        [System.Windows.Threading.DispatcherPriority]::Input, [Action]{}
-    )
+# --- Boutons d'action : libelle + aide contextuelle (infobulle)
+$script:ActionDefs = @(
+    @{ Btn = 'BtnSnapshotSelected'; Txt = 'TxtSnapshotSelected'; Label = 'MW_BtnSnapshotSel';    Tip = 'TT_SnapshotSel' }
+    @{ Btn = 'BtnSnapshotAll';      Txt = 'TxtSnapshotAll';      Label = 'MW_BtnSnapshotAll';    Tip = 'TT_SnapshotAll' }
+    @{ Btn = 'BtnPtzSnapshot';      Txt = 'TxtPtzSnapshot';      Label = 'MW_BtnPtz';            Tip = 'TT_Ptz' }
+    @{ Btn = 'BtnExportHardware';   Txt = 'TxtExportHardware';   Label = 'MW_BtnExportHardware'; Tip = 'TT_ExportHW' }
+    @{ Btn = 'BtnGroupByModel';     Txt = 'TxtGroupByModel';     Label = 'MW_BtnGroupByModel';   Tip = 'TT_GroupModel' }
+    @{ Btn = 'BtnAlarms';           Txt = 'TxtAlarms';           Label = 'MW_BtnAlarms';         Tip = 'TT_Alarms' }
+    @{ Btn = 'BtnCameraStatus';     Txt = 'TxtCameraStatus';     Label = 'MW_BtnCameraStatus';   Tip = 'TT_CamStatus' }
+    @{ Btn = 'BtnPlaybackReport';   Txt = 'TxtPlaybackReport';   Label = 'MW_BtnPlaybackReport'; Tip = 'TT_Playback' }
+    @{ Btn = 'BtnRecordingStats';   Txt = 'TxtRecordingStats';   Label = 'MW_BtnRecordingStats'; Tip = 'TT_RecStats' }
+    @{ Btn = 'BtnLicenseInfo';      Txt = 'TxtLicenseInfo';      Label = 'MW_BtnLicenseInfo';    Tip = 'TT_License' }
+)
+foreach ($def in $script:ActionDefs) {
+    $C[$def.Txt].Text    = $script:T[$def.Label]
+    $C[$def.Btn].ToolTip = $script:T[$def.Tip]
 }
 
-# Retourne @{ Ok=$true; Time=[datetime] ou $null } — type uniforme, plus de $false sentinel
-function Get-SnapshotDateTime {
-    if ($script:SnapshotMode.SelectedIndex -eq 0) {
-        return @{ Ok = $true; Time = $null }
+# Tous les boutons desactives pendant une action ou sans connexion
+$script:BusyButtons = @($script:ActionDefs | ForEach-Object { $C[$_.Btn] }) +
+    @($C.BtnDbRefresh, $C.BtnDbReport, $C.BtnChangeServer, $C.BtnSettings)
+
+$C.LogOutput.Document.Blocks.Clear()
+$C.LogOutput.Document.PagePadding = [System.Windows.Thickness]::new(16, 12, 16, 12)
+$C.SnapshotDate.SelectedDate = [datetime]::Today.AddDays(-1)
+
+# --- Elements qui dependent des parametres (rappele apres la fenetre Parametres)
+function Update-SettingsView {
+    $company = $script:Settings.branding.companyName
+    $script:Window.Title = if ($company) { "$($script:T.MW_AppTitle)  -  $company" } else { $script:T.MW_AppTitle }
+    $C.CompanyText.Text       = $company
+    $C.CompanyText.Visibility = if ($company) { 'Visible' } else { 'Collapsed' }
+    $C.OutputDirText.Text     = $script:Config.outputDirectory
+    $C.OutputDirText.ToolTip  = $script:Config.outputDirectory
+    $C.SimulationBanner.Visibility = if ($script:Settings.simulationMode) { 'Visible' } else { 'Collapsed' }
+    $C.ChkDbRetention.IsChecked    = [bool]$script:Settings.dashboard.includeRetention
+}
+
+function Update-ConnectionView {
+    if ($script:IsConnected) {
+        $C.StatusIndicator.Fill = New-SolidBrush '#A6E3A1'
+        $C.StatusText.Text = if ($script:ServerName) { $script:T.CN_Connected -f $script:ServerName } else { $script:T.MW_StatusConnected }
+    }
+    else {
+        $C.StatusIndicator.Fill = New-SolidBrush '#F38BA8'
+        $C.StatusText.Text = $script:T.MW_StatusDisconnected
+    }
+    $C.StatusText.ToolTip = $C.StatusText.Text
+    foreach ($def in $script:ActionDefs) { $C[$def.Btn].IsEnabled = $script:IsConnected }
+    $C.BtnDbRefresh.IsEnabled = $script:IsConnected
+}
+
+Update-SettingsView
+Update-ConnectionView
+
+# ============================================================
+# 5. JOURNAL ET EXECUTION DES ACTIONS
+# ============================================================
+
+$script:CancelRequested  = $false
+$script:IsCancelled      = { $script:CancelRequested }
+$script:LastUIPump       = 0
+$script:LastActionOutput = $null
+
+$script:LogBrushes = @{
+    ERROR   = New-SolidBrush '#F38BA8'
+    WARN    = New-SolidBrush '#F9A825'
+    SUCCESS = New-SolidBrush '#A6E3A1'
+    ACTION  = New-SolidBrush '#89B4FA'
+    INFO    = New-SolidBrush '#CDD6F4'
+}
+
+function Write-UILog {
+    param([string]$Message, [string]$Level = 'INFO')
+
+    $run = [System.Windows.Documents.Run]::new("[$(Get-Date -Format 'HH:mm:ss')] $Message")
+    $run.Foreground = if ($script:LogBrushes.ContainsKey($Level)) { $script:LogBrushes[$Level] } else { $script:LogBrushes.INFO }
+    $para = [System.Windows.Documents.Paragraph]::new($run)
+    $para.Margin     = [System.Windows.Thickness]::new(0)
+    $para.LineHeight = 20
+    $blocks = $C.LogOutput.Document.Blocks
+    $blocks.Add($para)
+    if ($blocks.Count -gt 2000) { $blocks.Remove($blocks.FirstBlock) }
+    $C.LogOutput.ScrollToEnd()
+
+    # Rafraichissement de l'interface limite a ~20 fois/seconde
+    $now = [Environment]::TickCount
+    if (($now - $script:LastUIPump) -ge 50) {
+        $script:LastUIPump = $now
+        [System.Windows.Threading.Dispatcher]::CurrentDispatcher.Invoke(
+            [System.Windows.Threading.DispatcherPriority]::Render, [Action]{})
     }
 
-    $date = $script:SnapshotDate.SelectedDate
-    if (-not $date) {
-        [System.Windows.MessageBox]::Show(
-            $script:T.App_DateMissing, $script:T.App_DateTitle, 'OK', 'Warning') | Out-Null
-        return @{ Ok = $false; Time = $null }
-    }
+    $fileLevel = if ($Level -in 'ACTION', 'INFO') { 'INFO' } else { $Level }
+    Write-ActivityLog -Message $Message -Level $fileLevel -LogDirectory $script:Config.logDirectory
+}
 
-    $h = 0; $m = 0
-    if (-not [int]::TryParse($script:SnapshotHour.Text, [ref]$h) -or $h -lt 0 -or $h -gt 23) {
-        [System.Windows.MessageBox]::Show(
-            $script:T.App_HourInvalid, $script:T.App_HourTitle, 'OK', 'Warning') | Out-Null
-        return @{ Ok = $false; Time = $null }
-    }
-    if (-not [int]::TryParse($script:SnapshotMinute.Text, [ref]$m) -or $m -lt 0 -or $m -gt 59) {
-        [System.Windows.MessageBox]::Show(
-            $script:T.App_MinInvalid, $script:T.App_MinTitle, 'OK', 'Warning') | Out-Null
-        return @{ Ok = $false; Time = $null }
-    }
-
-    return @{ Ok = $true; Time = $date.Date.AddHours($h).AddMinutes($m) }
+# Callback transmis aux actions : la couleur depend du prefixe du message
+$logCallback = {
+    param([string]$Message)
+    $trimmed = $Message.TrimStart()
+    $level = if ($trimmed -match '^(ERREUR|ERROR)')            { 'ERROR' }
+             elseif ($trimmed -match '^(AVERTISSEMENT|WARN)')  { 'WARN'  }
+             elseif ($trimmed -match '^\[SIMULATION\]')         { 'WARN'  }
+             else                                               { 'INFO'  }
+    Write-UILog -Message $Message -Level $level
 }
 
 $script:ReportProgress = {
     param([int]$Current, [int]$Total)
     if ($Total -gt 0) {
-        $script:ProgressBar.IsIndeterminate = $false
-        $script:ProgressBar.Maximum         = [double]$Total
-        $script:ProgressBar.Value           = [double]$Current
+        $C.ProgressBar.IsIndeterminate = $false
+        $C.ProgressBar.Maximum = [double]$Total
+        $C.ProgressBar.Value   = [double]$Current
     }
-    [System.Windows.Threading.Dispatcher]::CurrentDispatcher.Invoke(
-        [System.Windows.Threading.DispatcherPriority]::Background, [Action]{}
-    )
+    Update-UiNow
 }
-
-# ============================================================
-# FONCTIONS UI
-# ============================================================
-
-function Write-UILog {
-    param([string]$Message, [string]$Level = 'INFO')
-
-    $timestamp = Get-Date -Format 'HH:mm:ss'
-    $fullMsg   = "[$timestamp] $Message"
-
-    $brush = switch ($Level) {
-        'ERROR'   { [System.Windows.Media.SolidColorBrush]::new([System.Windows.Media.Color]::FromRgb(243,139,168)) }
-        'WARN'    { [System.Windows.Media.SolidColorBrush]::new([System.Windows.Media.Color]::FromRgb(249,168, 37)) }
-        'SUCCESS' { [System.Windows.Media.SolidColorBrush]::new([System.Windows.Media.Color]::FromRgb(166,227,161)) }
-        'ACTION'  { [System.Windows.Media.SolidColorBrush]::new([System.Windows.Media.Color]::FromRgb(137,180,250)) }
-        default   { [System.Windows.Media.SolidColorBrush]::new([System.Windows.Media.Color]::FromRgb(205,214,244)) }
-    }
-
-    $run  = [System.Windows.Documents.Run]::new($fullMsg)
-    $run.Foreground = $brush
-    $para = [System.Windows.Documents.Paragraph]::new($run)
-    $para.Margin     = [System.Windows.Thickness]::new(0)
-    $para.LineHeight = 20
-    $script:LogOutput.Document.Blocks.Add($para)
-    if ($script:LogOutput.Document.Blocks.Count -gt 2000) {
-        $script:LogOutput.Document.Blocks.Remove($script:LogOutput.Document.Blocks.FirstBlock)
-    }
-    $script:LogOutput.ScrollToEnd()
-
-    # Pump du dispatcher limite (~50 ms) : rafraichit l'UI sans payer un rendu
-    # synchrone a chaque ligne, ce qui ralentissait les actions verbeuses.
-    $now = [Environment]::TickCount
-    if (($now - $script:LastUIPump) -ge 50) {
-        $script:LastUIPump = $now
-        [System.Windows.Threading.Dispatcher]::CurrentDispatcher.Invoke(
-            [System.Windows.Threading.DispatcherPriority]::Render, [Action]{}
-        )
-    }
-
-    $fileLevel = if ($Level -in 'ACTION','INFO') { 'INFO' } else { $Level }
-    Write-ActivityLog -Message $Message -Level $fileLevel -LogDirectory $script:Config.logDirectory
-}
-
-$script:ActionButtons = @(
-    $BtnSnapshotSelected, $BtnSnapshotAll, $BtnPtzSnapshot,
-    $BtnExportHardware, $BtnGroupByModel, $BtnAlarms,
-    $BtnCameraStatus, $BtnPlaybackReport,
-    $BtnRecordingStats, $BtnLicenseInfo
-)
 
 function Set-UIBusy {
     param([string]$ActionName)
-    foreach ($btn in $script:ActionButtons) { $btn.IsEnabled = $false }
-    $script:BtnCancel.Visibility        = [System.Windows.Visibility]::Visible
-    $script:ActionStatus.Text           = $ActionName
-    $script:ProgressBar.IsIndeterminate = $true
-    $script:ProgressBar.Visibility      = [System.Windows.Visibility]::Visible
-    $Window.Cursor                      = [System.Windows.Input.Cursors]::Wait
+    foreach ($btn in $script:BusyButtons) { $btn.IsEnabled = $false }
+    $C.BtnCancel.IsEnabled        = $true
+    $C.BtnCancel.Visibility       = 'Visible'
+    $C.BtnOpenResult.Visibility   = 'Collapsed'
+    $C.ActionStatus.Text          = $ActionName
+    $C.ProgressBar.IsIndeterminate = $true
+    $C.ProgressBar.Visibility     = 'Visible'
+    $script:Window.Cursor         = [System.Windows.Input.Cursors]::Wait
 }
 
 function Set-UIReady {
-    foreach ($btn in $script:ActionButtons) { $btn.IsEnabled = $true }
-    $script:BtnCancel.Visibility        = [System.Windows.Visibility]::Collapsed
-    $script:ActionStatus.Text           = $script:T.MW_StatusReady
-    $script:ProgressBar.IsIndeterminate = $false
-    $script:ProgressBar.Value           = 0
-    $script:ProgressBar.Visibility      = [System.Windows.Visibility]::Collapsed
-    $Window.Cursor                      = [System.Windows.Input.Cursors]::Arrow
+    foreach ($btn in $script:BusyButtons) { $btn.IsEnabled = $true }
+    Update-ConnectionView
+    $C.BtnCancel.Visibility        = 'Collapsed'
+    $C.ActionStatus.Text           = $script:T.MW_StatusReady
+    $C.ProgressBar.IsIndeterminate = $false
+    $C.ProgressBar.Value           = 0
+    $C.ProgressBar.Visibility      = 'Collapsed'
+    $script:Window.Cursor          = [System.Windows.Input.Cursors]::Arrow
 }
 
 function Invoke-Action {
-    param([string]$Name, [scriptblock]$Action)
+    <#
+    .SYNOPSIS
+        Execute une action avec : interface occupee, bouton Annuler, journal,
+        gestion des erreurs et bouton "Ouvrir le resultat" a la fin.
+    .PARAMETER StayOnTab
+        Ne pas basculer sur l'onglet Journal (utilise par le tableau de bord).
+    #>
+    param([string]$Name, [scriptblock]$Action, [switch]$StayOnTab)
 
-    $script:CancelRequested = $false
+    $script:CancelRequested  = $false
+    $script:LastActionOutput = $null
+    if (-not $StayOnTab) { $C.MainTabs.SelectedItem = $C.TabJournal }
     Set-UIBusy -ActionName $Name
     Write-UILog "--- $Name ---" 'ACTION'
-    # Garantit que l'etat occupe (bouton Annuler visible) est rendu et hit-testable
-    # AVANT de demarrer le travail. La reactivite pendant l'action depend ensuite des
-    # appels a ReportProgress/log qui pompent la file du dispatcher.
-    Update-UI
+    if ($script:Settings.simulationMode) { Write-UILog $script:T.MW_SimulationBanner 'WARN' }
+    Update-UiNow
 
     try {
         & $Action
-        if ($script:CancelRequested) {
-            Write-UILog $script:T.App_ActionCancelled 'WARN'
-        }
-        else {
-            Write-UILog $script:T.App_ActionDone 'SUCCESS'
-        }
+        if ($script:CancelRequested) { Write-UILog $script:T.App_ActionCancelled 'WARN' }
+        else                         { Write-UILog $script:T.App_ActionDone 'SUCCESS' }
+    }
+    catch [System.OperationCanceledException] {
+        Write-UILog $_.Exception.Message 'WARN'
     }
     catch {
         Write-UILog "ERREUR: $_" 'ERROR'
-        Write-ActivityLog -Message $_.Exception.Message -Level 'ERROR' -LogDirectory $script:Config.logDirectory
+        Write-ActivityLog -Message "$($_.Exception.Message)`n$($_.ScriptStackTrace)" -Level 'ERROR' `
+            -LogDirectory $script:Config.logDirectory
     }
     finally {
         Set-UIReady
     }
+
+    if ($script:LastActionOutput -and (Test-Path -LiteralPath $script:LastActionOutput)) {
+        $C.BtnOpenResult.Visibility = 'Visible'
+        $C.BtnOpenResult.ToolTip    = $script:LastActionOutput
+        Write-UILog ($script:T.App_ResultReady -f $script:LastActionOutput) 'SUCCESS'
+        if ($script:Settings.openOutputAfter -and -not $script:CancelRequested) {
+            try { Open-ToolkitPath -Path $script:LastActionOutput | Out-Null } catch { Write-UILog ($script:T.App_OpenFailed -f $_) 'WARN' }
+        }
+    }
+}
+
+# Retourne @{ Ok = $true; Time = [datetime] ou $null (live) }
+function Get-SnapshotDateTime {
+    if ($C.SnapshotMode.SelectedIndex -eq 0) { return @{ Ok = $true; Time = $null } }
+
+    $date = $C.SnapshotDate.SelectedDate
+    if (-not $date) {
+        Show-ToolkitMessage -Text $script:T.App_DateMissing -Title $script:T.App_DateTitle -Icon Warning | Out-Null
+        return @{ Ok = $false; Time = $null }
+    }
+    $h = 0; $m = 0
+    if (-not [int]::TryParse($C.SnapshotHour.Text, [ref]$h) -or $h -lt 0 -or $h -gt 23) {
+        Show-ToolkitMessage -Text $script:T.App_HourInvalid -Title $script:T.App_HourTitle -Icon Warning | Out-Null
+        return @{ Ok = $false; Time = $null }
+    }
+    if (-not [int]::TryParse($C.SnapshotMinute.Text, [ref]$m) -or $m -lt 0 -or $m -gt 59) {
+        Show-ToolkitMessage -Text $script:T.App_MinInvalid -Title $script:T.App_MinTitle -Icon Warning | Out-Null
+        return @{ Ok = $false; Time = $null }
+    }
+    return @{ Ok = $true; Time = $date.Date.AddHours($h).AddMinutes($m) }
 }
 
 # ============================================================
-# EVENEMENTS
+# 6. TABLEAU DE BORD SANTE
 # ============================================================
 
-$logCallback = {
-    param([string]$Message)
-    $trimmed = $Message.TrimStart()
-    $level = if ($trimmed -match '^ERREUR|^ERROR')           { 'ERROR' }
-             elseif ($trimmed -match '^AVERTISSEMENT|^WARN') { 'WARN'  }
-             else                                            { 'INFO'  }
-    Write-UILog -Message $Message -Level $level
+$script:DashboardSummary = $null
+$script:SeverityBrushes = @{
+    Critical = New-SolidBrush '#F38BA8'
+    Warning  = New-SolidBrush '#FAB387'
+    Info     = New-SolidBrush '#89B4FA'
 }
 
-$script:SnapshotMode.Add_SelectionChanged({
-    $vis = if ($script:SnapshotMode.SelectedIndex -eq 1) { 'Visible' } else { 'Collapsed' }
-    $script:DateTimePanel.Visibility = $vis
+function Show-DashboardSummary {
+    param([Parameter(Mandatory)] $Summary, [datetime]$At = (Get-Date))
+
+    $cams = $Summary.Cameras
+    $C.Card1Title.Text = $script:T.HS_CardCameras
+    $C.Card1Value.Text = "$($cams.Online) / $($cams.Enabled)"
+    $C.Card1Sub.Text   = $script:T.HS_CardCamerasSub -f $cams.Disabled
+
+    $C.Card2Title.Text = $script:T.HS_CardOffline
+    $C.Card2Value.Text = "$($cams.Offline)"
+    $C.Card2Value.Foreground = if ($cams.Offline -gt 0) { $script:SeverityBrushes.Critical } else { New-SolidBrush '#A6E3A1' }
+    $C.Card2Sub.Text   = $script:T.HS_CardOfflineSub -f $cams.Unknown
+
+    $C.Card3Title.Text = $script:T.HS_CardServers
+    $C.Card3Value.Text = "$($Summary.RecordingServers)"
+    $C.Card3Sub.Text   = ''
+
+    $licAlerts = $Summary.Licenses.Expired + $Summary.Licenses.ExpiringSoon
+    $C.Card4Title.Text = $script:T.HS_CardLicenses
+    $C.Card4Value.Text = "$licAlerts"
+    $C.Card4Value.Foreground = if ($Summary.Licenses.Expired -gt 0) { $script:SeverityBrushes.Critical }
+                               elseif ($licAlerts -gt 0) { $script:SeverityBrushes.Warning }
+                               else { New-SolidBrush '#A6E3A1' }
+    $C.Card4Sub.Text   = $script:T.HS_CardLicensesSub
+
+    $C.Card5Title.Text = $script:T.HS_CardRetention
+    if ($Summary.Retention -and $null -ne $Summary.Retention.MinDays) {
+        $C.Card5Value.Text = "$($Summary.Retention.MinDays) j"
+        $C.Card5Sub.Text   = $script:T.HS_CardRetentionSub -f $Summary.Retention.AvgDays
+    }
+    else { $C.Card5Value.Text = '-'; $C.Card5Sub.Text = '' }
+
+    # Pastille de statut global
+    $pill = @{ OK = '#A6E3A1'; Warning = '#FAB387'; Critical = '#F38BA8' }[$Summary.Status]
+    $C.DbStatusPill.Background = New-SolidBrush $pill
+    $C.DbStatusText.Text       = $script:T["HS_Status$($Summary.Status)"]
+    $C.DbStatusPill.Visibility = 'Visible'
+    $C.DbLastRefresh.Text      = $script:T.DB_LastRefresh -f $At.ToString('dd/MM/yyyy HH:mm')
+
+    # Liste des points d'attention (objets simples lies au modele XAML)
+    $rows = @($Summary.Issues | ForEach-Object {
+        [pscustomobject]@{
+            Brush        = $script:SeverityBrushes[$_.Severity]
+            SeverityText = $script:T["HS_Sev$($_.Severity)"]
+            CategoryText = $script:T["HS_Cat$($_.Category)"]
+            Subject      = $_.Subject
+            Detail       = Format-HealthIssue -Issue $_ -Strings $script:T
+        }
+    })
+    $C.DbIssues.ItemsSource = $rows
+    $C.DbPlaceholder.Text       = $script:T.HS_NoIssues
+    $C.DbPlaceholder.Visibility = if ($rows.Count -eq 0) { 'Visible' } else { 'Collapsed' }
+}
+
+function Invoke-DashboardRefresh {
+    $includeRetention = [bool]$C.ChkDbRetention.IsChecked
+    Invoke-Action -Name $script:T.Act_Dashboard -StayOnTab -Action {
+        $data = Get-DashboardData -Log $logCallback -IncludeRetention:$includeRetention `
+            -Cancel $script:IsCancelled -ReportProgress $script:ReportProgress
+        if ($script:CancelRequested) { return }
+        if ($data.ServerName) { $script:ServerName = $data.ServerName }
+        $script:DashboardSummary = Get-HealthSummary -Data $data -Thresholds $script:Settings.dashboard
+        $script:DashboardData    = $data
+        Show-DashboardSummary -Summary $script:DashboardSummary -At $data.CollectedAt
+        & $logCallback ($script:T.DB_LogDone -f @($script:DashboardSummary.Issues).Count)
+    }
+}
+
+# ============================================================
+# 7. EVENEMENTS
+# ============================================================
+
+$C.SnapshotMode.Add_SelectionChanged({
+    $C.DateTimePanel.Visibility = if ($C.SnapshotMode.SelectedIndex -eq 1) { 'Visible' } else { 'Collapsed' }
 })
 
-$BtnSnapshotSelected.Add_Click({
-    $snap = Get-SnapshotDateTime
-    if (-not $snap.Ok) { return }
+# --- Actions (les fonctions sont definies dans src/Actions)
+$C.BtnSnapshotSelected.Add_Click({
+    $snap = Get-SnapshotDateTime; if (-not $snap.Ok) { return }
     $script:SnapshotTime = $snap.Time
     Invoke-Action -Name $script:T.Act_SnapshotSel -Action {
-        Get-SnapshotSelected -Config $script:Config -Log $logCallback `
-            -Cancel $script:IsCancelled -SnapshotTime $script:SnapshotTime
+        Get-SnapshotSelected -Config $script:Config -Log $logCallback -Cancel $script:IsCancelled `
+            -SnapshotTime $script:SnapshotTime
     }
 })
 
-$BtnSnapshotAll.Add_Click({
-    $snap = Get-SnapshotDateTime
-    if (-not $snap.Ok) { return }
+$C.BtnSnapshotAll.Add_Click({
+    $snap = Get-SnapshotDateTime; if (-not $snap.Ok) { return }
     $script:SnapshotTime = $snap.Time
     Invoke-Action -Name $script:T.Act_SnapshotAll -Action {
-        Get-SnapshotAll -Config $script:Config -Log $logCallback `
-            -Cancel $script:IsCancelled -ReportProgress $script:ReportProgress `
-            -SnapshotTime $script:SnapshotTime
+        Get-SnapshotAll -Config $script:Config -Log $logCallback -Cancel $script:IsCancelled `
+            -ReportProgress $script:ReportProgress -SnapshotTime $script:SnapshotTime
     }
 })
 
-$BtnPtzSnapshot.Add_Click({
-    $snap = Get-SnapshotDateTime
-    if (-not $snap.Ok) { return }
+$C.BtnPtzSnapshot.Add_Click({
+    $snap = Get-SnapshotDateTime; if (-not $snap.Ok) { return }
     $script:SnapshotTime = $snap.Time
     Invoke-Action -Name $script:T.Act_SnapshotPtz -Action {
-        Get-PtzPresetSnapshot -Config $script:Config -Log $logCallback `
-            -Cancel $script:IsCancelled -ReportProgress $script:ReportProgress `
-            -SnapshotTime $script:SnapshotTime
+        Get-PtzPresetSnapshot -Config $script:Config -Log $logCallback -Cancel $script:IsCancelled `
+            -ReportProgress $script:ReportProgress -SnapshotTime $script:SnapshotTime
     }
 })
 
-$BtnExportHardware.Add_Click({
-    Invoke-Action -Name $script:T.Act_ExportHW -Action {
-        Export-HardwareReport -Config $script:Config -Log $logCallback `
-            -Cancel $script:IsCancelled -ReportProgress $script:ReportProgress
+# Actions standard : meme signature (Config, Log, Cancel, ReportProgress).
+# NB : on evite volontairement GetNewClosure() — il isolerait le bloc dans un module
+# ou Invoke-Action, $script:T et $logCallback deviendraient introuvables.
+function Invoke-StandardAction {
+    param([string]$NameKey, [string]$Function)
+    Invoke-Action -Name $script:T[$NameKey] -Action {
+        & $Function -Config $script:Config -Log $logCallback -Cancel $script:IsCancelled `
+            -ReportProgress $script:ReportProgress
     }
+}
+$C.BtnExportHardware.Add_Click({ Invoke-StandardAction 'Act_ExportHW'   'Export-HardwareReport' })
+$C.BtnGroupByModel.Add_Click({   Invoke-StandardAction 'Act_GroupModel' 'Set-CameraGroupByModel' })
+$C.BtnAlarms.Add_Click({         Invoke-StandardAction 'Act_Alarms'     'New-BulkAlarm' })
+$C.BtnCameraStatus.Add_Click({   Invoke-StandardAction 'Act_CamStatus'  'Get-CameraStatus' })
+$C.BtnPlaybackReport.Add_Click({ Invoke-StandardAction 'Act_Playback'   'Get-PlaybackReport' })
+$C.BtnRecordingStats.Add_Click({ Invoke-StandardAction 'Act_RecStats'   'Get-RecordingStats' })
+
+$C.BtnLicenseInfo.Add_Click({
+    Invoke-Action -Name $script:T.Act_License -Action { Get-VmsLicenseSummary -Log $logCallback }
 })
 
-$BtnGroupByModel.Add_Click({
-    Invoke-Action -Name $script:T.Act_GroupModel -Action {
-        Set-CameraGroupByModel -Config $script:Config -Log $logCallback `
-            -Cancel $script:IsCancelled -ReportProgress $script:ReportProgress
+# --- Tableau de bord
+$C.BtnDbRefresh.Add_Click({ Invoke-DashboardRefresh })
+
+$C.BtnDbReport.Add_Click({
+    if (-not $script:DashboardSummary) {
+        Show-ToolkitMessage -Text $script:T.DB_NoData -Icon Information | Out-Null
+        return
     }
-})
-
-$BtnAlarms.Add_Click({
-    Invoke-Action -Name $script:T.Act_Alarms -Action {
-        New-BulkAlarm -Config $script:Config -Log $logCallback `
-            -Cancel $script:IsCancelled -ReportProgress $script:ReportProgress
+    try {
+        $html = ConvertTo-HealthReportHtml -Summary $script:DashboardSummary -Strings $script:T `
+            -ServerName $script:ServerName -CompanyName $script:Settings.branding.companyName `
+            -AppVersion $script:AppVersion -GeneratedAt $script:DashboardData.CollectedAt
+        $path = New-OutputFilePath -Directory $script:Config.outputDirectory -FileName $script:T.DB_ReportFileName `
+            -Timestamp:$script:Config.timestampFiles
+        [System.IO.File]::WriteAllText($path, $html, [System.Text.UTF8Encoding]::new($true))
+        Write-UILog ($script:T.DB_ReportSaved -f $path) 'SUCCESS'
+        Open-ToolkitPath -Path $path | Out-Null
     }
+    catch { Write-UILog "ERREUR: $_" 'ERROR' }
 })
 
-$BtnCameraStatus.Add_Click({
-    Invoke-Action -Name $script:T.Act_CamStatus -Action {
-        Get-CameraStatus -Config $script:Config -Log $logCallback `
-            -Cancel $script:IsCancelled -ReportProgress $script:ReportProgress
-    }
-})
+# --- Barre de statut et journal
+$C.BtnClearLog.Add_Click({ $C.LogOutput.Document.Blocks.Clear() })
 
-$BtnPlaybackReport.Add_Click({
-    Invoke-Action -Name $script:T.Act_Playback -Action {
-        Get-PlaybackReport -Config $script:Config -Log $logCallback `
-            -Cancel $script:IsCancelled -ReportProgress $script:ReportProgress
-    }
-})
-
-$BtnRecordingStats.Add_Click({
-    Invoke-Action -Name $script:T.Act_RecStats -Action {
-        Get-RecordingStats -Config $script:Config -Log $logCallback `
-            -Cancel $script:IsCancelled -ReportProgress $script:ReportProgress
-    }
-})
-
-$BtnLicenseInfo.Add_Click({
-    Invoke-Action -Name $script:T.Act_License -Action {
-        Get-VmsLicenseSummary -Log $logCallback
-    }
-})
-
-$BtnClearLog.Add_Click({
-    $script:LogOutput.Document.Blocks.Clear()
-})
-
-$BtnCancel.Add_Click({
+$C.BtnCancel.Add_Click({
     $script:CancelRequested = $true
-    $script:BtnCancel.IsEnabled = $false
-    $script:ActionStatus.Text   = $script:T.MW_StatusCancelling
+    $C.BtnCancel.IsEnabled  = $false
+    $C.ActionStatus.Text    = $script:T.MW_StatusCancelling
 })
 
-$BtnOutputDir.Add_Click({
-    $dialog = [System.Windows.Forms.FolderBrowserDialog]::new()
-    $dialog.Description       = $script:T.App_ChooseDir
-    $dialog.SelectedPath      = $script:Config.outputDirectory
-    $dialog.ShowNewFolderButton = $true
-
-    if ($dialog.ShowDialog() -eq [System.Windows.Forms.DialogResult]::OK) {
-        $script:Config.outputDirectory = $dialog.SelectedPath
-        $script:OutputDirText.Text     = $dialog.SelectedPath
-        Write-UILog ($script:T.App_OutputChanged -f $dialog.SelectedPath) 'INFO'
+$C.BtnOpenResult.Add_Click({
+    if ($script:LastActionOutput) {
+        try { Open-ToolkitPath -Path $script:LastActionOutput | Out-Null }
+        catch { Write-UILog ($script:T.App_OpenFailed -f $_) 'WARN' }
     }
 })
 
-$Window.Add_Closing({
+# --- Dossier de sortie (persiste dans les parametres)
+$C.BtnOpenOutput.Add_Click({
+    $dir = $script:Config.outputDirectory
+    if (-not (Test-Path -LiteralPath $dir)) { New-Item -Path $dir -ItemType Directory -Force | Out-Null }
+    Open-ToolkitPath -Path $dir | Out-Null
+})
+
+$C.BtnOutputDir.Add_Click({
+    $dialog = [System.Windows.Forms.FolderBrowserDialog]::new()
+    $dialog.Description         = $script:T.App_ChooseDir
+    $dialog.SelectedPath        = $script:Config.outputDirectory
+    $dialog.ShowNewFolderButton = $true
+    if ($dialog.ShowDialog() -eq [System.Windows.Forms.DialogResult]::OK) {
+        $script:Settings.outputDirectory = $dialog.SelectedPath
+        $script:Settings = Save-ToolkitSettings -AppRoot $script:AppRoot -Settings $script:Settings
+        Update-RuntimeConfig
+        Update-SettingsView
+        Write-UILog ($script:T.App_OutputChanged -f $script:Config.outputDirectory) 'INFO'
+    }
+})
+
+# --- Parametres
+$C.BtnSettings.Add_Click({
+    $result = Show-SettingsWindow -AppRoot $script:AppRoot -Settings $script:Settings -Owner $script:Window
+    if ($result) {
+        $script:Settings = $result
+        Update-RuntimeConfig
+        Update-SettingsView
+        Write-UILog $script:T.ST_Saved 'SUCCESS'
+    }
+})
+
+# Case "inclure la retention" du tableau de bord : memorisee
+$C.ChkDbRetention.Add_Click({
+    $script:Settings.dashboard.includeRetention = [bool]$C.ChkDbRetention.IsChecked
+    try { $script:Settings = Save-ToolkitSettings -AppRoot $script:AppRoot -Settings $script:Settings } catch { Write-Verbose $_ }
+})
+
+# --- Changement de serveur (sans redemarrer l'application)
+$C.BtnChangeServer.Add_Click({
+    $C.ActionStatus.Text = $script:T.CN_Changing
+    Update-UiNow
+    try { Disconnect-ManagementServer -ErrorAction SilentlyContinue } catch { Write-Verbose $_ }
+    $script:IsConnected = $false
+    Write-UILog $script:T.CN_Disconnected 'WARN'
+
+    if (Connect-Toolkit) {
+        Write-UILog ($script:T.CN_Connected -f $script:ServerName) 'SUCCESS'
+        # Les resultats du tableau de bord concernaient l'ancien serveur
+        $script:DashboardSummary = $null
+        $C.DbIssues.ItemsSource  = $null
+        $C.DbPlaceholder.Text       = $script:T.DB_NotLoaded
+        $C.DbPlaceholder.Visibility = 'Visible'
+        $C.DbStatusPill.Visibility  = 'Collapsed'
+        $C.DbLastRefresh.Text       = ''
+        Update-ConnectionView
+        if ($script:Settings.dashboard.refreshOnStart) { Invoke-DashboardRefresh }
+    }
+    else { Update-ConnectionView }
+    $C.ActionStatus.Text = $script:T.MW_StatusReady
+})
+
+$script:Window.Add_Closing({
     Write-ActivityLog -Message $script:T.App_Closing -Level 'INFO' -LogDirectory $script:Config.logDirectory
-    try { Disconnect-ManagementServer } catch {}
+    try { Disconnect-ManagementServer } catch { Write-Verbose $_ }
     Show-Console
 })
 
@@ -490,5 +620,13 @@ $Window.Add_Closing({
 Write-UILog $script:T.App_Started 'SUCCESS'
 Write-UILog ($script:T.App_OutputDir -f $script:Config.outputDirectory)
 
-$Window.Add_Loaded({ $Window.Activate() })
-[void]$Window.ShowDialog()
+$script:Window.Add_Loaded({
+    $script:Window.Activate()
+    if ($script:Settings.dashboard.refreshOnStart) {
+        # Differe : la fenetre s'affiche d'abord, l'analyse demarre ensuite
+        $script:Window.Dispatcher.BeginInvoke(
+            [System.Windows.Threading.DispatcherPriority]::ContextIdle,
+            [Action]{ Invoke-DashboardRefresh }) | Out-Null
+    }
+})
+[void]$script:Window.ShowDialog()
