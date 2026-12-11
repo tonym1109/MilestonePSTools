@@ -4,7 +4,8 @@
 > Refonte : tableau de bord sante, parametres dans l'interface, prereglages d'export, mode simulation.
 
 ### Nouveautes
-- **Tableau de bord sante** (nouvel onglet, analyse a la connexion) : cameras en ligne / hors ligne, serveurs d'enregistrement, licences expirees ou proches de l'expiration, licences en periode de grace, retention minimale (option). Les points d'attention sont classes par gravite.
+- **La fenetre ne se fige plus pendant une action** : les actions s'executent en arriere-plan, dans une file d'attente (une a la fois ; cliquer une autre action la met en attente). Le bouton Annuler arrete l'action en cours. Si l'execution en arriere-plan est impossible, l'application repasse automatiquement en mode classique (option Parametres > Diagnostic pour forcer ce mode).
+- **Tableau de bord sante** (nouvel onglet, analyse a la demande ; option pour analyser a la connexion) : cameras en ligne / hors ligne, serveurs d'enregistrement, licences expirees ou proches de l'expiration, licences en periode de grace, retention minimale (option). Les points d'attention sont classes par gravite.
 - **Rapport de sante HTML** : autonome, imprimable en PDF, avec le nom de la societe.
 - **Fenetre Parametres** : langue, nom de la societe, dossier de sortie, horodatage, qualite JPEG, CSV, mode simulation, seuils d'alerte, mises a jour. Plus besoin d'editer un fichier JSON.
 - **Prereglages d'export Excel** : 4 integres (Standard, Inventaire materiel, Flux video, Audit complet) + prereglages personnels. Le dernier utilise est retenu. Le mot de passe n'est jamais memorise dans un prereglage.

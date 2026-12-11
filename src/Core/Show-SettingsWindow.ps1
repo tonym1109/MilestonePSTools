@@ -39,6 +39,8 @@ function Show-SettingsWindow {
     $c.LblSecDiagnostic.Text  = $script:T.ST_SecDiagnostic
     $c.ChkDebugLog.Content    = $script:T.ST_DebugLog
     $c.LblDebugLogHint.Text   = $script:T.ST_DebugLogHint
+    $c.ChkBackgroundTasks.Content   = $script:T.ST_BackgroundTasks
+    $c.LblBackgroundTasksHint.Text  = $script:T.ST_BackgroundTasksHint
     $c.BtnOpenLogs.Content    = $script:T.ST_OpenLogs
     $c.LblSecDashboard.Text   = $script:T.ST_SecDashboard
     $c.ChkDbRefresh.Content   = $script:T.ST_DbRefresh
@@ -84,6 +86,7 @@ function Show-SettingsWindow {
         $c.ChkSimulation.IsChecked = $s.simulationMode
         $c.ChkAutoLogin.IsChecked  = $s.autoLogin
         $c.ChkDebugLog.IsChecked   = $s.debugLogging
+        $c.ChkBackgroundTasks.IsChecked = $s.backgroundTasks
         $c.ChkDbRefresh.IsChecked  = $s.dashboard.refreshOnStart
         $c.ChkDbRetention.IsChecked = $s.dashboard.includeRetention
         $c.TxtDbLicDays.Text       = "$($s.dashboard.licenseWarningDays)"
@@ -148,6 +151,7 @@ function Show-SettingsWindow {
         $new.simulationMode  = [bool]$c.ChkSimulation.IsChecked
         $new.autoLogin       = [bool]$c.ChkAutoLogin.IsChecked
         $new.debugLogging    = [bool]$c.ChkDebugLog.IsChecked
+        $new.backgroundTasks = [bool]$c.ChkBackgroundTasks.IsChecked
         $new.dashboard.refreshOnStart       = [bool]$c.ChkDbRefresh.IsChecked
         $new.dashboard.includeRetention     = [bool]$c.ChkDbRetention.IsChecked
         $new.dashboard.licenseWarningDays   = $lic

@@ -9,7 +9,7 @@
       2. Parametres utilisateur  -> $script:Settings (persistants) / $script:Config (execution)
       3. Modules et connexion au serveur Milestone
       4. Fenetre : textes traduits, aide contextuelle
-      5. Journal, execution des actions (Invoke-Action)
+      5. Journal, file d'attente et execution des actions (Submit-ToolkitTask)
       6. Tableau de bord sante
       7. Evenements des boutons
 #>
@@ -30,16 +30,21 @@ $script:Lang    = $Lang
 . (Join-Path $script:SrcPath 'Version.ps1')
 . (Join-Path $script:SrcPath "Lang/$Lang.ps1")
 
-foreach ($core in @(
-    'ConsoleWindow', 'RequiredModules', 'Initialize-Modules', 'Write-ActivityLog', 'Diagnostics', 'Invoke-PtzPreset',
-    'Settings', 'ExportPresets', 'HealthSummary', 'UiHelpers', 'Show-SettingsWindow'
-)) { . (Join-Path $script:SrcPath "Core/$core.ps1") }
-
-foreach ($action in @(
+# Scripts Core necessaires aux actions : charges ici ET dans le runspace d'arriere-plan
+$script:TaskCoreFiles = @(
+    'RequiredModules', 'Initialize-Modules', 'Write-ActivityLog', 'Diagnostics', 'Invoke-PtzPreset',
+    'Settings', 'ExportPresets', 'HealthSummary', 'UiHelpers', 'BackgroundTask'
+)
+$script:ActionFiles = @(
     'Get-SnapshotSelected', 'Get-SnapshotAll', 'Get-PtzPresetSnapshot', 'Export-HardwareReport',
     'Set-CameraGroupByModel', 'New-BulkAlarm', 'Get-RecordingStats', 'Get-LicenseInfo',
     'Get-CameraStatus', 'Get-PlaybackReport', 'Get-DashboardData'
-)) { . (Join-Path $script:SrcPath "Actions/$action.ps1") }
+)
+
+foreach ($core in @('ConsoleWindow') + $script:TaskCoreFiles + @('Show-SettingsWindow')) {
+    . (Join-Path $script:SrcPath "Core/$core.ps1")
+}
+foreach ($action in $script:ActionFiles) { . (Join-Path $script:SrcPath "Actions/$action.ps1") }
 
 # ============================================================
 # 2. PARAMETRES
@@ -273,11 +278,18 @@ Update-ConnectionView
 # ============================================================
 # 5. JOURNAL ET EXECUTION DES ACTIONS
 # ============================================================
+# Deux modes d'execution (voir src/Core/BackgroundTask.ps1) :
+#   - arriere-plan (par defaut) : l'action tourne dans un second runspace, la fenetre
+#     reste utilisable ; une minuterie relit les messages et la progression ;
+#   - classique (parametre "backgroundTasks" decoche, ou moteur indisponible) :
+#     l'action tourne sur le fil de la fenetre, comme avant la v5.1.
+# Les actions sont mises en file d'attente : une seule tourne a la fois.
 
-$script:CancelRequested  = $false
-$script:IsCancelled      = { $script:CancelRequested }
-$script:LastUIPump       = 0
-$script:LastActionOutput = $null
+$script:CancelRequested     = $false
+$script:IsCancelled         = { $script:CancelRequested }
+$script:LastUIPump          = 0
+$script:LastActionOutput    = $null
+$script:UiThreadTaskRunning = $false   # vrai pendant une action en mode classique
 
 $script:LogBrushes = @{
     ERROR   = New-SolidBrush '#F38BA8'
@@ -288,7 +300,14 @@ $script:LogBrushes = @{
 }
 
 function Write-UILog {
-    param([string]$Message, [string]$Level = 'INFO')
+    <#
+    .PARAMETER NoFile
+        Message deja ecrit dans le fichier journal (par le fil d'arriere-plan).
+    .PARAMETER NoErrorDetail
+        Ne pas ajouter le detail de la derniere erreur PowerShell de CE fil
+        (l'erreur a eu lieu dans l'autre fil et y a deja ete journalisee).
+    #>
+    param([string]$Message, [string]$Level = 'INFO', [switch]$NoFile, [switch]$NoErrorDetail)
 
     $run = [System.Windows.Documents.Run]::new("[$(Get-Date -Format 'HH:mm:ss')] $Message")
     $run.Foreground = if ($script:LogBrushes.ContainsKey($Level)) { $script:LogBrushes[$Level] } else { $script:LogBrushes.INFO }
@@ -300,62 +319,179 @@ function Write-UILog {
     if ($blocks.Count -gt 2000) { $blocks.Remove($blocks.FirstBlock) }
     $C.LogOutput.ScrollToEnd()
 
-    # Rafraichissement de l'interface limite a ~20 fois/seconde
-    $now = [Environment]::TickCount
-    if (($now - $script:LastUIPump) -ge 50) {
-        $script:LastUIPump = $now
-        [System.Windows.Threading.Dispatcher]::CurrentDispatcher.Invoke(
-            [System.Windows.Threading.DispatcherPriority]::Render, [Action]{})
+    # Mode classique uniquement : l'action occupe le fil de la fenetre, on laisse
+    # WPF redessiner (~20 fois/seconde). Inutile en arriere-plan.
+    if ($script:UiThreadTaskRunning) {
+        $now = [Environment]::TickCount
+        if (($now - $script:LastUIPump) -ge 50) {
+            $script:LastUIPump = $now
+            [System.Windows.Threading.Dispatcher]::CurrentDispatcher.Invoke(
+                [System.Windows.Threading.DispatcherPriority]::Render, [Action]{})
+        }
     }
 
+    if ($NoFile) { return }
     $fileLevel = if ($Level -in 'ACTION', 'INFO') { 'INFO' } else { $Level }
     Write-ActivityLog -Message $Message -Level $fileLevel -LogDirectory $script:Config.logDirectory
 
     # Les actions signalent leurs erreurs par un simple message ("ERREUR : ...").
     # Pour le diagnostic, on ajoute dans le fichier le detail technique de la
     # derniere erreur PowerShell (type, ligne, pile d'appels), si pas deja ecrit.
-    if ($Level -eq 'ERROR' -and $global:Error.Count -gt 0 -and
+    if ($Level -eq 'ERROR' -and -not $NoErrorDetail -and $global:Error.Count -gt 0 -and
         -not [object]::ReferenceEquals($global:Error[0], $script:LastLoggedError)) {
         Write-ToolkitErrorLog $global:Error[0] -Context 'Derniere erreur PowerShell enregistree'
     }
 }
 
-# Callback transmis aux actions : la couleur depend du prefixe du message
+# Callback transmis aux actions en mode classique : la couleur depend du prefixe.
+# (En arriere-plan, le runspace definit son propre $logCallback.)
 $logCallback = {
     param([string]$Message)
-    $trimmed = $Message.TrimStart()
-    $level = if ($trimmed -match '^(ERREUR|ERROR)')            { 'ERROR' }
-             elseif ($trimmed -match '^(AVERTISSEMENT|WARN)')  { 'WARN'  }
-             elseif ($trimmed -match '^\[SIMULATION\]')         { 'WARN'  }
-             else                                               { 'INFO'  }
-    Write-UILog -Message $Message -Level $level
+    Write-UILog -Message $Message -Level (Get-ToolkitMessageLevel $Message)
 }
 
-$script:ReportProgress = {
+function Set-UIProgress {
     param([int]$Current, [int]$Total)
     if ($Total -gt 0) {
         $C.ProgressBar.IsIndeterminate = $false
         $C.ProgressBar.Maximum = [double]$Total
         $C.ProgressBar.Value   = [double]$Current
     }
+}
+
+$script:ReportProgress = {
+    param([int]$Current, [int]$Total)
+    Set-UIProgress -Current $Current -Total $Total
     Update-UiNow
+}
+
+# --- File d'attente et moteur d'arriere-plan
+$script:TaskQueue       = New-ToolkitTaskQueue
+$script:TaskEngine      = $null     # moteur (runspace) ; $null tant qu'il n'est pas demarre
+$script:BgFallback      = $false    # $true : moteur inutilisable, memorise pour la session
+$script:TaskDispatching = $false
+$script:InTaskTick      = $false
+
+function Test-BackgroundMode {
+    [bool]$script:Settings.backgroundTasks -and -not $script:BgFallback
+}
+
+function Copy-SettingsForTask {
+    # Copie profonde : le fil d'arriere-plan ne doit pas lire un objet modifie en meme temps
+    Merge-Settings -Base (Get-DefaultSettings) -Override $script:Settings
+}
+
+function Switch-ToClassicMode {
+    param([string]$Reason)
+    $script:BgFallback = $true
+    if ($script:TaskEngine) { Stop-ToolkitTaskEngine -Engine $script:TaskEngine; $script:TaskEngine = $null }
+    Write-UILog ($script:T.TK_FallbackWarn -f $Reason) 'WARN'
+    # La sonde a pu echouer parce que la connexion elle-meme est tombee : on verifie
+    # depuis la fenetre pour donner la bonne consigne a l'utilisateur.
+    try { Get-VmsManagementServer -ErrorAction Stop | Out-Null }
+    catch {
+        Write-ToolkitErrorLog $_ -Context 'Verification de la connexion apres echec du moteur' -Level 'WARN'
+        Write-UILog $script:T.TK_ConnectionLost 'WARN'
+    }
+}
+
+function Start-BackgroundEngine {
+    <#
+    .SYNOPSIS
+        Demarre le runspace d'arriere-plan s'il n'existe pas (chargement des scripts,
+        des modules et sonde de connexion : quelques secondes, sans figer la fenetre).
+    #>
+    if ($script:TaskEngine -and $script:TaskEngine.Phase -in 'Init', 'Ready', 'Running') { return }
+    try {
+        $modules = Get-ToolkitModuleImportPath -Name @((Get-RequiredModules).Name)
+        $vars = @{
+            AppRoot             = $script:AppRoot
+            SrcPath             = $script:SrcPath
+            Lang                = $script:Lang
+            ToolkitLogDirectory = $script:ToolkitLogDirectory
+            LogSessionId        = $script:LogSessionId
+            LogDebugEnabled     = [bool]$script:LogDebugEnabled
+            DependenciesPath    = $script:DependenciesPath
+            ServerName          = $script:ServerName
+            Settings            = (Copy-SettingsForTask)
+            Config              = (ConvertTo-ToolkitTaskConfig -Config $script:Config)
+        }
+        $params = @{
+            SrcPath          = $script:SrcPath
+            LangName         = $script:Lang
+            CoreFiles        = $script:TaskCoreFiles
+            ActionFiles      = $script:ActionFiles
+            ModulePaths      = $modules
+            DependenciesPath = $script:DependenciesPath
+            Probe            = $true
+        }
+        Write-ActivityLog ("Moteur d'arriere-plan : demarrage (modules : {0})" -f ($modules -join ', ')) -Level 'DEBUG'
+        $script:TaskEngine = Start-ToolkitTaskEngine -InitScript (Get-ToolkitTaskInitScript) -InitParameters $params -Variables $vars
+    }
+    catch {
+        Write-ToolkitErrorLog $_ -Context "Demarrage du moteur d'arriere-plan" -Level 'WARN'
+        Switch-ToClassicMode -Reason $_.Exception.Message
+    }
+}
+
+function Update-TaskEngineMode {
+    # Applique le parametre backgroundTasks (il peut changer dans la fenetre Parametres)
+    if (Test-BackgroundMode) { Start-BackgroundEngine }
+    elseif ($script:TaskEngine -and $script:TaskEngine.Phase -ne 'Running') {
+        Stop-ToolkitTaskEngine -Engine $script:TaskEngine
+        $script:TaskEngine = $null
+    }
+}
+
+function Update-TaskView {
+    <#
+    .SYNOPSIS
+        Etat des boutons et du texte de statut selon la file d'attente.
+        En arriere-plan, les boutons d'action restent actifs (nouvelle action = file
+        d'attente). Seuls sont grises : "Changer de serveur" pendant une tache et
+        "Actualiser" si une analyse est deja prevue.
+    #>
+    if ($script:UiThreadTaskRunning) { return }   # mode classique : Set-UIBusy a tout grise
+    $pending = Test-ToolkitTaskPending -Queue $script:TaskQueue
+    foreach ($def in $script:ActionDefs) { $C[$def.Btn].IsEnabled = $script:IsConnected }
+    $C.BtnDbRefresh.IsEnabled    = $script:IsConnected -and -not (Test-ToolkitTaskPending -Queue $script:TaskQueue -Kind 'Dashboard')
+    $C.BtnChangeServer.IsEnabled = -not $pending
+    $C.BtnDbReport.IsEnabled     = $true
+    $C.BtnSettings.IsEnabled     = $true
+
+    $running = Get-RunningToolkitTask -Queue $script:TaskQueue
+    if ($running -and -not $script:CancelRequested) {
+        $queued = Get-QueuedToolkitTaskCount -Queue $script:TaskQueue
+        $C.ActionStatus.Text = if ($queued -gt 0) { $script:T.TK_StatusQueued -f $running.Name, $queued } else { $running.Name }
+    }
+    elseif ($pending -and -not $running) {
+        # Moteur encore en preparation : on montre que la demande est prise en compte
+        $C.ActionStatus.Text = (Get-NextToolkitTask -Queue $script:TaskQueue).Name
+        $C.ProgressBar.IsIndeterminate = $true
+        $C.ProgressBar.Visibility      = 'Visible'
+    }
 }
 
 function Set-UIBusy {
     param([string]$ActionName)
-    foreach ($btn in $script:BusyButtons) { $btn.IsEnabled = $false }
+    if ($script:UiThreadTaskRunning) {
+        # Mode classique : comme avant, tout est grise pendant l'action
+        foreach ($btn in $script:BusyButtons) { $btn.IsEnabled = $false }
+        $script:Window.Cursor = [System.Windows.Input.Cursors]::Wait
+    }
     $C.BtnCancel.IsEnabled        = $true
     $C.BtnCancel.Visibility       = 'Visible'
     $C.BtnOpenResult.Visibility   = 'Collapsed'
     $C.ActionStatus.Text          = $ActionName
     $C.ProgressBar.IsIndeterminate = $true
     $C.ProgressBar.Visibility     = 'Visible'
-    $script:Window.Cursor         = [System.Windows.Input.Cursors]::Wait
+    Update-TaskView
 }
 
 function Set-UIReady {
     foreach ($btn in $script:BusyButtons) { $btn.IsEnabled = $true }
     Update-ConnectionView
+    Update-TaskView
     $C.BtnCancel.Visibility        = 'Collapsed'
     $C.ActionStatus.Text           = $script:T.MW_StatusReady
     $C.ProgressBar.IsIndeterminate = $false
@@ -364,53 +500,213 @@ function Set-UIReady {
     $script:Window.Cursor          = [System.Windows.Input.Cursors]::Arrow
 }
 
-function Invoke-Action {
+function Submit-ToolkitTask {
     <#
     .SYNOPSIS
-        Execute une action avec : interface occupee, bouton Annuler, journal,
-        gestion des erreurs et bouton "Ouvrir le resultat" a la fin.
+        Ajoute une action a la file d'attente et la lance des que possible.
+    .PARAMETER Script
+        Code de l'action. Il peut tourner dans l'autre fil : il ne doit utiliser que
+        $TaskArgs, $script:Config, $script:Settings, $script:T, $logCallback,
+        $script:IsCancelled, $script:ReportProgress et les fonctions des scripts
+        (jamais $C ni $script:Window).
+    .PARAMETER OnCompleted
+        Execute sur le fil de la fenetre en cas de succes : param($Result, $Task).
+        C'est la qu'on met a jour l'affichage.
     .PARAMETER StayOnTab
         Ne pas basculer sur l'onglet Journal (utilise par le tableau de bord).
     #>
-    param([string]$Name, [scriptblock]$Action, [switch]$StayOnTab)
+    param(
+        [Parameter(Mandatory)] [string]$Name,
+        [Parameter(Mandatory)] [scriptblock]$Script,
+        [hashtable]$Arguments = @{},
+        [scriptblock]$OnCompleted,
+        [string]$Kind = 'Action',
+        [switch]$StayOnTab
+    )
+    $ahead = @($script:TaskQueue.Items | Where-Object { $_.Status -in 'Queued', 'Running' }).Count
+    Add-ToolkitTask -Queue $script:TaskQueue -Name $Name -Script $Script -Arguments $Arguments `
+        -OnCompleted $OnCompleted -Kind $Kind -StayOnTab:$StayOnTab | Out-Null
+    if (-not $StayOnTab) { $C.MainTabs.SelectedItem = $C.TabJournal }
+    if ($ahead -gt 0) {
+        Write-UILog ($script:T.TK_Queued -f $Name, $ahead) 'INFO'
+        Write-ActivityLog "Tache '$Name' en file d'attente ($ahead avant)" -Level 'DEBUG'
+    }
+    Update-TaskView
+    Invoke-TaskDispatch
+}
 
+function Start-TaskRun {
+    # Debut commun aux deux modes : etat, interface, en-tete du journal
+    param([Parameter(Mandatory)] $Task)
+    Set-ToolkitTaskStatus -Task $Task -Status Running
     $script:CancelRequested  = $false
     $script:LastActionOutput = $null
-    if (-not $StayOnTab) { $C.MainTabs.SelectedItem = $C.TabJournal }
-    Set-UIBusy -ActionName $Name
-    Write-UILog "--- $Name ---" 'ACTION'
-    Write-ActivityLog ("Action '{0}' : simulation={1}, sortie={2}" -f $Name, [bool]$script:Settings.simulationMode, $script:Config.outputDirectory) -Level 'DEBUG'
-    $chrono = [System.Diagnostics.Stopwatch]::StartNew()
+    $script:TaskChrono = [System.Diagnostics.Stopwatch]::StartNew()
+    Set-UIBusy -ActionName $Task.Name
+    Write-UILog "--- $($Task.Name) ---" 'ACTION'
+    $mode = if ($script:UiThreadTaskRunning) { 'classique' } else { 'arriere-plan' }
+    Write-ActivityLog ("Action '{0}' : mode={1}, simulation={2}, sortie={3}" -f $Task.Name, $mode, [bool]$script:Settings.simulationMode, $script:Config.outputDirectory) -Level 'DEBUG'
     if ($script:Settings.simulationMode) { Write-UILog $script:T.MW_SimulationBanner 'WARN' }
-    Update-UiNow
+}
 
-    try {
-        & $Action
-        if ($script:CancelRequested) { Write-UILog $script:T.App_ActionCancelled 'WARN' }
-        else                         { Write-UILog $script:T.App_ActionDone 'SUCCESS' }
+function Complete-TaskRun {
+    <#
+    .SYNOPSIS
+        Fin commune aux deux modes. $Outcome : Status (Done/Cancelled/Failed),
+        Result, ErrorMessage, CancelMessage, OutputPath, PresetUsed.
+    #>
+    param([Parameter(Mandatory)] $Task, [Parameter(Mandatory)] [hashtable]$Outcome)
+
+    switch ($Outcome.Status) {
+        'Done'      { Write-UILog $script:T.App_ActionDone 'SUCCESS' }
+        'Cancelled' {
+            $msg = if ($Outcome.CancelMessage) { $Outcome.CancelMessage } else { $script:T.App_ActionCancelled }
+            Write-UILog $msg 'WARN'
+        }
+        default     { Write-UILog "ERREUR: $($Outcome.ErrorMessage)" 'ERROR' -NoErrorDetail }
     }
-    catch [System.OperationCanceledException] {
-        Write-UILog $_.Exception.Message 'WARN'
+    $elapsed = if ($script:TaskChrono) { $script:TaskChrono.Elapsed.TotalSeconds } else { 0 }
+    Write-ActivityLog ("Action '{0}' terminee en {1:N1} s ({2})" -f $Task.Name, $elapsed, $Outcome.Status) -Level 'INFO'
+
+    $Task.Error      = $Outcome.ErrorMessage
+    $Task.OutputPath = $Outcome.OutputPath
+    Set-ToolkitTaskStatus -Task $Task -Status $(if ($Outcome.Status -in 'Done', 'Cancelled') { $Outcome.Status } else { 'Failed' })
+    $script:LastActionOutput = $Outcome.OutputPath
+
+    # Prereglage d'export choisi dans l'autre fil : la sauvegarde se fait ici
+    if ($Outcome.PresetUsed -and $script:Config.onPresetUsed) {
+        try { & $script:Config.onPresetUsed $Outcome.PresetUsed } catch { Write-ToolkitErrorLog $_ -Context 'Memorisation du prereglage' -Level 'WARN' }
     }
-    catch {
-        Write-ToolkitErrorLog $_ -Context "Action '$Name'"
-        Write-UILog "ERREUR: $_" 'ERROR'
-    }
-    finally {
-        $chrono.Stop()
-        Write-ActivityLog ("Action '{0}' terminee en {1:N1} s" -f $Name, $chrono.Elapsed.TotalSeconds) -Level 'INFO'
-        Set-UIReady
+
+    # Mise a jour de l'affichage propre a l'action (tableau de bord...), sur ce fil
+    if ($Outcome.Status -eq 'Done' -and $Task.OnCompleted) {
+        try { & $Task.OnCompleted $Outcome.Result $Task }
+        catch {
+            Write-ToolkitErrorLog $_ -Context "Fin de l'action '$($Task.Name)'"
+            Write-UILog "ERREUR: $_" 'ERROR' -NoErrorDetail
+        }
     }
 
     if ($script:LastActionOutput -and (Test-Path -LiteralPath $script:LastActionOutput)) {
         $C.BtnOpenResult.Visibility = 'Visible'
         $C.BtnOpenResult.ToolTip    = $script:LastActionOutput
         Write-UILog ($script:T.App_ResultReady -f $script:LastActionOutput) 'SUCCESS'
-        if ($script:Settings.openOutputAfter -and -not $script:CancelRequested) {
+        if ($script:Settings.openOutputAfter -and $Outcome.Status -eq 'Done') {
             try { Open-ToolkitPath -Path $script:LastActionOutput | Out-Null } catch { Write-UILog ($script:T.App_OpenFailed -f $_) 'WARN' }
         }
     }
+    Remove-FinishedToolkitTask -Queue $script:TaskQueue -Keep 20
 }
+
+function Invoke-UiThreadTask {
+    # Mode classique : execution sur le fil de la fenetre (comportement d'avant la v5.1)
+    param([Parameter(Mandatory)] $Task)
+    $script:UiThreadTaskRunning = $true
+    Start-TaskRun -Task $Task
+    Update-UiNow
+    $outcome = @{ Status = 'Done' }
+    $TaskArgs = $Task.Arguments      # lu par le script de l'action (portee dynamique)
+    try {
+        $outcome.Result = & $Task.Script
+        if ($script:CancelRequested) { $outcome.Status = 'Cancelled' }
+    }
+    catch [System.OperationCanceledException] {
+        $outcome.Status = 'Cancelled'
+        $outcome.CancelMessage = $_.Exception.Message
+    }
+    catch {
+        Write-ToolkitErrorLog $_ -Context "Action '$($Task.Name)'"
+        $outcome.Status = 'Failed'
+        $outcome.ErrorMessage = "$_"
+    }
+    finally { $script:UiThreadTaskRunning = $false }
+    [void]$TaskArgs
+    $outcome.OutputPath = $script:LastActionOutput
+    Complete-TaskRun -Task $Task -Outcome $outcome
+}
+
+function Invoke-TaskDispatch {
+    <#
+    .SYNOPSIS
+        Lance la prochaine tache de la file si aucune ne tourne.
+    #>
+    if ($script:TaskDispatching) { return }   # evite la reentrance (pompage en mode classique)
+    $script:TaskDispatching = $true
+    try {
+        Update-TaskEngineMode
+        while ($true) {
+            $next = Get-NextToolkitTask -Queue $script:TaskQueue
+            if (-not $next) { break }
+
+            if (Test-BackgroundMode) {
+                if (-not $script:TaskEngine -or $script:TaskEngine.Phase -ne 'Ready') { break }  # init en cours : la minuterie relancera
+                Start-TaskRun -Task $next
+                try {
+                    Start-ToolkitEngineTask -Engine $script:TaskEngine -Task $next -Config $script:Config `
+                        -Settings (Copy-SettingsForTask) -DebugEnabled ([bool]$script:LogDebugEnabled)
+                }
+                catch {
+                    Write-ToolkitErrorLog $_ -Context "Lancement de '$($next.Name)' en arriere-plan"
+                    Complete-TaskRun -Task $next -Outcome @{ Status = 'Failed'; ErrorMessage = $_.Exception.Message }
+                    continue
+                }
+                break   # la fin sera detectee par la minuterie (Update-TaskEngineTick)
+            }
+            Invoke-UiThreadTask -Task $next   # synchrone ; puis tache suivante
+        }
+    }
+    finally { $script:TaskDispatching = $false }
+
+    if (Test-ToolkitTaskPending -Queue $script:TaskQueue) { Update-TaskView } else { Set-UIReady }
+}
+
+function Update-TaskEngineTick {
+    <#
+    .SYNOPSIS
+        Appele toutes les 100 ms par la minuterie : affiche les messages du fil
+        d'arriere-plan, met a jour la progression et traite la fin d'une tache.
+    #>
+    if ($script:InTaskTick -or -not $script:TaskEngine) { return }
+    $script:InTaskTick = $true
+    try {
+        $engine = $script:TaskEngine
+        $sync   = $engine.Sync
+        foreach ($m in (Get-ToolkitTaskMessage -Sync $sync)) { Write-UILog -Message $m.Text -Level $m.Level -NoFile }
+
+        $running = $engine.Task
+        if ($running -and $engine.Phase -eq 'Running') {
+            $running.Progress = $sync.ProgressCurrent
+            $running.Total    = $sync.ProgressTotal
+            Set-UIProgress -Current $sync.ProgressCurrent -Total $sync.ProgressTotal
+        }
+
+        $report = Receive-ToolkitTaskEngine -Engine $engine
+        if (-not $report) { return }
+        # Derniers messages ecrits juste avant la fin
+        foreach ($m in (Get-ToolkitTaskMessage -Sync $sync -Max 100000)) { Write-UILog -Message $m.Text -Level $m.Level -NoFile }
+        if ($script:LogDebugEnabled) {
+            foreach ($v in $report.Verbose)  { Write-ActivityLog "[arriere-plan] $v" -Level 'DEBUG' }
+            foreach ($w in $report.Warnings) { Write-ActivityLog "[arriere-plan] AVERTISSEMENT : $w" -Level 'DEBUG' }
+        }
+
+        if ($report.Phase -eq 'Init') {
+            if ($report.Status -eq 'Ready') { Write-ActivityLog "Moteur d'arriere-plan pret (connexion Milestone visible)" -Level 'INFO' }
+            else {
+                Write-ActivityLog ("Moteur d'arriere-plan indisponible :`n" + $report.Error) -Level 'WARN'
+                Switch-ToClassicMode -Reason $report.ErrorMessage
+            }
+        }
+        else { Complete-TaskRun -Task $report.Task -Outcome $report }
+
+        Invoke-TaskDispatch
+    }
+    catch { Write-ToolkitErrorLog $_ -Context 'Minuterie des taches' }
+    finally { $script:InTaskTick = $false }
+}
+
+$script:TaskTimer = [System.Windows.Threading.DispatcherTimer]::new()
+$script:TaskTimer.Interval = [TimeSpan]::FromMilliseconds(100)
+$script:TaskTimer.Add_Tick({ Update-TaskEngineTick })
 
 # Retourne @{ Ok = $true; Time = [datetime] ou $null (live) }
 function Get-SnapshotDateTime {
@@ -499,17 +795,23 @@ function Show-DashboardSummary {
 }
 
 function Invoke-DashboardRefresh {
-    $includeRetention = [bool]$C.ChkDbRetention.IsChecked
-    Invoke-Action -Name $script:T.Act_Dashboard -StayOnTab -Action {
-        $data = Get-DashboardData -Log $logCallback -IncludeRetention:$includeRetention `
-            -Cancel $script:IsCancelled -ReportProgress $script:ReportProgress
-        if ($script:CancelRequested) { return }
-        if ($data.ServerName) { $script:ServerName = $data.ServerName }
-        $script:DashboardSummary = Get-HealthSummary -Data $data -Thresholds $script:Settings.dashboard
-        $script:DashboardData    = $data
-        Show-DashboardSummary -Summary $script:DashboardSummary -At $data.CollectedAt
-        & $logCallback ($script:T.DB_LogDone -f @($script:DashboardSummary.Issues).Count)
-    }
+    # Une seule analyse a la fois (le bouton est aussi grise pendant ce temps)
+    if (Test-ToolkitTaskPending -Queue $script:TaskQueue -Kind 'Dashboard') { return }
+    Submit-ToolkitTask -Name $script:T.Act_Dashboard -Kind 'Dashboard' -StayOnTab `
+        -Arguments @{ IncludeRetention = [bool]$C.ChkDbRetention.IsChecked } -Script {
+            Get-DashboardData -Log $logCallback -IncludeRetention:([bool]$TaskArgs.IncludeRetention) `
+                -Cancel $script:IsCancelled -ReportProgress $script:ReportProgress
+        } -OnCompleted {
+            # Fil de la fenetre : analyse (rapide, sans serveur) et affichage
+            param($Result)
+            $data = @($Result | Where-Object { $_ -and $_.PSObject.Properties['CollectedAt'] }) | Select-Object -Last 1
+            if (-not $data) { return }
+            if ($data.ServerName) { $script:ServerName = $data.ServerName }
+            $script:DashboardSummary = Get-HealthSummary -Data $data -Thresholds $script:Settings.dashboard
+            $script:DashboardData    = $data
+            Show-DashboardSummary -Summary $script:DashboardSummary -At $data.CollectedAt
+            Write-UILog ($script:T.DB_LogDone -f @($script:DashboardSummary.Issues).Count)
+        }
 }
 
 # ============================================================
@@ -523,38 +825,35 @@ $C.SnapshotMode.Add_SelectionChanged({
 # --- Actions (les fonctions sont definies dans src/Actions)
 $C.BtnSnapshotSelected.Add_Click({
     $snap = Get-SnapshotDateTime; if (-not $snap.Ok) { return }
-    $script:SnapshotTime = $snap.Time
-    Invoke-Action -Name $script:T.Act_SnapshotSel -Action {
+    Submit-ToolkitTask -Name $script:T.Act_SnapshotSel -Arguments @{ SnapshotTime = $snap.Time } -Script {
         Get-SnapshotSelected -Config $script:Config -Log $logCallback -Cancel $script:IsCancelled `
-            -SnapshotTime $script:SnapshotTime
+            -SnapshotTime $TaskArgs.SnapshotTime
     }
 })
 
 $C.BtnSnapshotAll.Add_Click({
     $snap = Get-SnapshotDateTime; if (-not $snap.Ok) { return }
-    $script:SnapshotTime = $snap.Time
-    Invoke-Action -Name $script:T.Act_SnapshotAll -Action {
+    Submit-ToolkitTask -Name $script:T.Act_SnapshotAll -Arguments @{ SnapshotTime = $snap.Time } -Script {
         Get-SnapshotAll -Config $script:Config -Log $logCallback -Cancel $script:IsCancelled `
-            -ReportProgress $script:ReportProgress -SnapshotTime $script:SnapshotTime
+            -ReportProgress $script:ReportProgress -SnapshotTime $TaskArgs.SnapshotTime
     }
 })
 
 $C.BtnPtzSnapshot.Add_Click({
     $snap = Get-SnapshotDateTime; if (-not $snap.Ok) { return }
-    $script:SnapshotTime = $snap.Time
-    Invoke-Action -Name $script:T.Act_SnapshotPtz -Action {
+    Submit-ToolkitTask -Name $script:T.Act_SnapshotPtz -Arguments @{ SnapshotTime = $snap.Time } -Script {
         Get-PtzPresetSnapshot -Config $script:Config -Log $logCallback -Cancel $script:IsCancelled `
-            -ReportProgress $script:ReportProgress -SnapshotTime $script:SnapshotTime
+            -ReportProgress $script:ReportProgress -SnapshotTime $TaskArgs.SnapshotTime
     }
 })
 
 # Actions standard : meme signature (Config, Log, Cancel, ReportProgress).
-# NB : on evite volontairement GetNewClosure() — il isolerait le bloc dans un module
-# ou Invoke-Action, $script:T et $logCallback deviendraient introuvables.
+# Le nom de la fonction passe par $TaskArgs : le bloc de code est transmis sous forme
+# de texte a l'autre fil, les variables locales de cette fonction n'y existent pas.
 function Invoke-StandardAction {
     param([string]$NameKey, [string]$Function)
-    Invoke-Action -Name $script:T[$NameKey] -Action {
-        & $Function -Config $script:Config -Log $logCallback -Cancel $script:IsCancelled `
+    Submit-ToolkitTask -Name $script:T[$NameKey] -Arguments @{ Function = $Function } -Script {
+        & $TaskArgs.Function -Config $script:Config -Log $logCallback -Cancel $script:IsCancelled `
             -ReportProgress $script:ReportProgress
     }
 }
@@ -566,7 +865,7 @@ $C.BtnPlaybackReport.Add_Click({ Invoke-StandardAction 'Act_Playback'   'Get-Pla
 $C.BtnRecordingStats.Add_Click({ Invoke-StandardAction 'Act_RecStats'   'Get-RecordingStats' })
 
 $C.BtnLicenseInfo.Add_Click({
-    Invoke-Action -Name $script:T.Act_License -Action { Get-VmsLicenseSummary -Log $logCallback }
+    Submit-ToolkitTask -Name $script:T.Act_License -Script { Get-VmsLicenseSummary -Log $logCallback }
 })
 
 # --- Tableau de bord
@@ -603,18 +902,21 @@ $C.BtnLogFolder.Add_Click({
 $C.BtnDiagnostic.Add_Click({
     # Description facultative du probleme, jointe au pack
     $notes = Read-ToolkitInput -Prompt $script:T.DG_NotesPrompt -Title $script:T.DG_Title
-    Invoke-Action -Name $script:T.DG_Title -Action {
-        $servers = @($script:ServerName) + @($script:DashboardData.ServerName) | Where-Object { $_ }
+    # Etat de la fenetre lu ICI (fil de la fenetre), puis transmis a la tache
+    $extra = [ordered]@{ 'Serveur connecte' = [bool]$script:IsConnected }
+    if ($script:DashboardSummary) {
+        $cams = $script:DashboardSummary.Cameras
+        $extra['Cameras (actives / hors ligne)'] = "$($cams.Enabled) / $($cams.Offline)"
+        $extra['Serveurs d''enregistrement'] = $script:DashboardSummary.RecordingServers
+    }
+    $extra['Mode des taches'] = if (Test-BackgroundMode) { 'arriere-plan' } else { 'classique' }
+    $servers = @(@($script:ServerName) + @($script:DashboardData.ServerName) | Where-Object { $_ })
+    Submit-ToolkitTask -Name $script:T.DG_Title -Arguments @{ Notes = $notes; Extra = $extra; ServerNames = $servers } -Script {
         $envInfo = Get-ToolkitEnvironmentInfo -Lang $script:Lang
-        $envInfo['Serveur connecte'] = [bool]$script:IsConnected
-        if ($script:DashboardSummary) {
-            $cams = $script:DashboardSummary.Cameras
-            $envInfo['Cameras (actives / hors ligne)'] = "$($cams.Enabled) / $($cams.Offline)"
-            $envInfo['Serveurs d''enregistrement'] = $script:DashboardSummary.RecordingServers
-        }
+        foreach ($k in $TaskArgs.Extra.Keys) { $envInfo[$k] = $TaskArgs.Extra[$k] }
         $pkg = New-DiagnosticPackage -LogDirectory $script:ToolkitLogDirectory `
             -OutputDirectory $script:Config.outputDirectory -Settings $script:Settings `
-            -EnvironmentInfo $envInfo -ServerNames $servers -Notes $notes
+            -EnvironmentInfo $envInfo -ServerNames $TaskArgs.ServerNames -Notes $TaskArgs.Notes
         & $logCallback ($script:T.DG_Done -f $pkg.LogFiles)
         & $logCallback $script:T.DG_Anonymized
         Register-ActionOutput -Path $pkg.Path
@@ -631,7 +933,9 @@ $script:Window.Dispatcher.Add_UnhandledException({
 })
 
 $C.BtnCancel.Add_Click({
+    # Annule la tache EN COURS (les taches en attente restent dans la file)
     $script:CancelRequested = $true
+    if ($script:TaskEngine -and $script:TaskEngine.Phase -eq 'Running') { $script:TaskEngine.Sync.CancelRequested = $true }
     $C.BtnCancel.IsEnabled  = $false
     $C.ActionStatus.Text    = $script:T.MW_StatusCancelling
 })
@@ -672,6 +976,8 @@ $C.BtnSettings.Add_Click({
         Update-RuntimeConfig
         Update-SettingsView
         Set-DebugLogging -Enabled ([bool]$script:Settings.debugLogging)
+        Update-TaskEngineMode
+        Update-TaskView
         Write-ActivityLog ("Parametres enregistres : " + (ConvertTo-Json -InputObject $script:Settings -Depth 5 -Compress)) -Level 'DEBUG'
         Write-UILog $script:T.ST_Saved 'SUCCESS'
     }
@@ -708,6 +1014,15 @@ $C.BtnChangeServer.Add_Click({
 })
 
 $script:Window.Add_Closing({
+    param($eventSource, $e)
+    [void]$eventSource
+    $running = Get-RunningToolkitTask -Queue $script:TaskQueue
+    if ($running -and -not $script:UiThreadTaskRunning) {
+        $answer = Show-ToolkitMessage -Text ($script:T.TK_CloseBusy -f $running.Name) -Buttons YesNo -Icon Warning
+        if ("$answer" -ne 'Yes') { $e.Cancel = $true; return }
+    }
+    $script:TaskTimer.Stop()
+    if ($script:TaskEngine) { Stop-ToolkitTaskEngine -Engine $script:TaskEngine; $script:TaskEngine = $null }
     Write-ActivityLog -Message $script:T.App_Closing -Level 'INFO' -LogDirectory $script:Config.logDirectory
     try { Disconnect-ManagementServer } catch { Write-Verbose $_ }
     Set-DebugLogging -Enabled $false
@@ -723,6 +1038,14 @@ Write-UILog ($script:T.App_OutputDir -f $script:Config.outputDirectory)
 
 $script:Window.Add_Loaded({
     $script:Window.Activate()
+    $script:TaskTimer.Start()
+    if (Test-BackgroundMode) {
+        # Prechauffage differe : la fenetre s'affiche d'abord, puis le runspace charge
+        # les modules pendant que l'utilisateur lit l'ecran.
+        $script:Window.Dispatcher.BeginInvoke(
+            [System.Windows.Threading.DispatcherPriority]::ApplicationIdle,
+            [Action]{ Start-BackgroundEngine }) | Out-Null
+    }
     if ($script:Settings.dashboard.refreshOnStart) {
         # Differe : la fenetre s'affiche d'abord, l'analyse demarre ensuite
         $script:Window.Dispatcher.BeginInvoke(
