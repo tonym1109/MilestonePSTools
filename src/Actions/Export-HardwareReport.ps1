@@ -9,216 +9,143 @@ function Show-ExportColumnSelector {
         [string]$AppRoot = $script:AppRoot,
         [string]$SelectedPresetId = ''
     )
+    # Textes proteges pour le XAML (un & ou un guillemet casserait le chargement)
+    $t = @{}
+    foreach ($k in @('EH_DialogTitle', 'EP_Label', 'EP_BtnDelete', 'EP_BtnSave', 'EP_PasswordNote', 'EH_BtnSelectAll',
+                     'EH_BtnDeselAll', 'EH_SelectCols', 'EH_GrpHardware', 'EH_ChkNom', 'EH_ChkFabricant', 'EH_ChkModele',
+                     'EH_ChkIP', 'EH_ChkMAC', 'EH_ChkFirmware', 'EH_ChkServeurRec', 'EH_ChkUser', 'EH_ChkPassword',
+                     'EH_GrpFlux', 'EH_ChkCodecRec', 'EH_ChkResRec', 'EH_ChkFpsRec', 'EH_ChkCodecLive', 'EH_ChkResLive',
+                     'EH_ChkFpsLive', 'EH_ChkFluxSupp', 'EH_GrpRetention', 'EH_ChkRetention', 'EH_GrpOptions',
+                     'EH_ChkImagesRef', 'EH_ChkSnapshotJ7', 'EH_ChkSnapshot', 'EH_GrpMiseEnPage', 'EH_LblRowsPerPage',
+                     'EH_RppUnlimited', 'EH_BtnCancel', 'EH_BtnExport')) {
+        $t[$k] = ConvertTo-XamlText $script:T[$k]
+    }
+
+    # Style clair commun (cles L* de src/UI/Theme.xaml, fusionne par Import-ToolkitXaml)
     $xaml = @"
 <Window xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-        Title="$($script:T.EH_DialogTitle)"
-        Width="530" SizeToContent="Height"
-        WindowStartupLocation="CenterScreen"
-        ResizeMode="NoResize"
-        Background="#1E1E2E" FontFamily="Segoe UI">
-    <StackPanel Margin="20,16,20,20">
+        Title="$($t.EH_DialogTitle)"
+        Width="600" SizeToContent="Height" ResizeMode="NoResize" ShowInTaskbar="False"
+        WindowStartupLocation="CenterOwner"
+        Background="{DynamicResource LContent}" Foreground="{DynamicResource LText}"
+        FontFamily="Segoe UI Variable, Segoe UI" FontSize="14">
+    <DockPanel>
+        <Border DockPanel.Dock="Bottom" Background="{DynamicResource LFooter}" BorderBrush="{DynamicResource LBorder}"
+                BorderThickness="0,1,0,0" Padding="20,12">
+            <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
+                <Button x:Name="BtnExport" Content="$($t.EH_BtnExport)" IsDefault="True" MinWidth="110"
+                        Style="{DynamicResource LPrimaryButton}" MinHeight="36" Margin="0,0,8,0"/>
+                <Button x:Name="BtnCancel" Content="$($t.EH_BtnCancel)" IsCancel="True" MinWidth="110"
+                        Style="{DynamicResource LSecondaryButton}" MinHeight="36"/>
+            </StackPanel>
+        </Border>
+        <ScrollViewer VerticalScrollBarVisibility="Auto">
+            <StackPanel Margin="20,16,20,16">
 
-        <Border Background="#181825" BorderBrush="#313244" BorderThickness="1" CornerRadius="6"
-                Padding="14,10" Margin="0,0,0,12">
-            <StackPanel>
-                <DockPanel>
-                    <TextBlock Text="$($script:T.EP_Label)" Foreground="#CBA6F7" FontSize="12" FontWeight="Bold"
-                               VerticalAlignment="Center" Margin="0,0,10,0"/>
-                    <Button x:Name="BtnPresetDelete" DockPanel.Dock="Right" Content="$($script:T.EP_BtnDelete)"
-                            Background="#313244" Foreground="#CDD6F4" BorderBrush="#45475A" BorderThickness="1"
-                            FontSize="11" Padding="10,4" Cursor="Hand" Margin="6,0,0,0"/>
-                    <Button x:Name="BtnPresetSave" DockPanel.Dock="Right" Content="$($script:T.EP_BtnSave)"
-                            Background="#313244" Foreground="#CDD6F4" BorderBrush="#45475A" BorderThickness="1"
-                            FontSize="11" Padding="10,4" Cursor="Hand" Margin="6,0,0,0"/>
-                    <ComboBox x:Name="CboPreset" FontSize="12" Height="26"/>
+                <Border Style="{DynamicResource LCardBorder}" Padding="16,12" Margin="0,0,0,12">
+                    <StackPanel>
+                        <DockPanel>
+                            <TextBlock x:Name="LblPreset" Text="$($t.EP_Label)" FontWeight="SemiBold"
+                                       VerticalAlignment="Center" Margin="0,0,10,0"/>
+                            <Button x:Name="BtnPresetDelete" DockPanel.Dock="Right" Content="$($t.EP_BtnDelete)"
+                                    Style="{DynamicResource LSecondaryButton}" Margin="6,0,0,0"/>
+                            <Button x:Name="BtnPresetSave" DockPanel.Dock="Right" Content="$($t.EP_BtnSave)"
+                                    Style="{DynamicResource LSecondaryButton}" Margin="6,0,0,0"/>
+                            <ComboBox x:Name="CboPreset" Style="{DynamicResource LComboBox}"
+                                      AutomationProperties.LabeledBy="{Binding ElementName=LblPreset}"/>
+                        </DockPanel>
+                        <TextBlock Text="$($t.EP_PasswordNote)" Style="{DynamicResource LHint}" Margin="0,6,0,0"/>
+                    </StackPanel>
+                </Border>
+
+                <DockPanel Margin="0,0,0,10">
+                    <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
+                        <Button x:Name="BtnSelectAll" Content="$($t.EH_BtnSelectAll)" Style="{DynamicResource LLinkButton}"
+                                VerticalAlignment="Center" Margin="0,0,14,0"/>
+                        <Button x:Name="BtnDeselectAll" Content="$($t.EH_BtnDeselAll)" Style="{DynamicResource LLinkButton}"
+                                VerticalAlignment="Center"/>
+                    </StackPanel>
+                    <TextBlock Text="$($t.EH_SelectCols)" TextWrapping="Wrap" VerticalAlignment="Center" Margin="0,0,12,0"/>
                 </DockPanel>
-                <TextBlock Text="$($script:T.EP_PasswordNote)" Foreground="#6C7086" FontSize="10" Margin="0,6,0,0"/>
+
+                <Border Style="{DynamicResource LCardBorder}" Padding="16,10" Margin="0,0,0,8">
+                    <StackPanel>
+                        <TextBlock Text="$($t.EH_GrpHardware)" FontWeight="SemiBold" Margin="0,0,0,4"/>
+                        <UniformGrid Columns="3">
+                            <CheckBox x:Name="ChkNom"         Content="$($t.EH_ChkNom)"        IsChecked="True"/>
+                            <CheckBox x:Name="ChkFabricant"   Content="$($t.EH_ChkFabricant)"  IsChecked="True"/>
+                            <CheckBox x:Name="ChkModele"      Content="$($t.EH_ChkModele)"     IsChecked="True"/>
+                            <CheckBox x:Name="ChkIP"          Content="$($t.EH_ChkIP)"         IsChecked="True"/>
+                            <CheckBox x:Name="ChkMAC"         Content="$($t.EH_ChkMAC)"        IsChecked="False"/>
+                            <CheckBox x:Name="ChkFirmware"    Content="$($t.EH_ChkFirmware)"   IsChecked="False"/>
+                            <CheckBox x:Name="ChkServeurRec"  Content="$($t.EH_ChkServeurRec)" IsChecked="False"/>
+                            <CheckBox x:Name="ChkUtilisateur" Content="$($t.EH_ChkUser)"       IsChecked="False"/>
+                            <CheckBox x:Name="ChkMotDePasse"  Content="$($t.EH_ChkPassword)"   IsChecked="False"
+                                      Foreground="{DynamicResource LRedText}"/>
+                        </UniformGrid>
+                    </StackPanel>
+                </Border>
+
+                <Border Style="{DynamicResource LCardBorder}" Padding="16,10" Margin="0,0,0,8">
+                    <StackPanel>
+                        <TextBlock Text="$($t.EH_GrpFlux)" FontWeight="SemiBold" Margin="0,0,0,4"/>
+                        <UniformGrid Columns="3">
+                            <CheckBox x:Name="ChkCodecEnreg"      Content="$($t.EH_ChkCodecRec)"  IsChecked="False"/>
+                            <CheckBox x:Name="ChkResolutionEnreg" Content="$($t.EH_ChkResRec)"    IsChecked="True"/>
+                            <CheckBox x:Name="ChkFPSEnreg"        Content="$($t.EH_ChkFpsRec)"    IsChecked="True"/>
+                            <CheckBox x:Name="ChkCodecLive"       Content="$($t.EH_ChkCodecLive)" IsChecked="False"/>
+                            <CheckBox x:Name="ChkResolutionLive"  Content="$($t.EH_ChkResLive)"   IsChecked="False"/>
+                            <CheckBox x:Name="ChkFPSLive"         Content="$($t.EH_ChkFpsLive)"   IsChecked="False"/>
+                            <CheckBox x:Name="ChkFluxSupp"        Content="$($t.EH_ChkFluxSupp)"  IsChecked="False"/>
+                        </UniformGrid>
+                    </StackPanel>
+                </Border>
+
+                <Border Style="{DynamicResource LCardBorder}" Padding="16,10" Margin="0,0,0,8">
+                    <StackPanel>
+                        <TextBlock Text="$($t.EH_GrpRetention)" FontWeight="SemiBold" Margin="0,0,0,4"/>
+                        <CheckBox x:Name="ChkRetention" Content="$($t.EH_ChkRetention)" IsChecked="True"/>
+                    </StackPanel>
+                </Border>
+
+                <Border Style="{DynamicResource LCardBorder}" Padding="16,10" Margin="0,0,0,8">
+                    <StackPanel>
+                        <TextBlock Text="$($t.EH_GrpOptions)" FontWeight="SemiBold" Margin="0,0,0,4"/>
+                        <CheckBox x:Name="ChkImagesRef"  Content="$($t.EH_ChkImagesRef)"  IsChecked="False"/>
+                        <CheckBox x:Name="ChkSnapshotJ7" Content="$($t.EH_ChkSnapshotJ7)" IsChecked="True"/>
+                        <CheckBox x:Name="ChkSnapshot"   Content="$($t.EH_ChkSnapshot)"   IsChecked="True"/>
+                    </StackPanel>
+                </Border>
+
+                <Border Style="{DynamicResource LCardBorder}" Padding="16,10">
+                    <StackPanel>
+                        <TextBlock Text="$($t.EH_GrpMiseEnPage)" FontWeight="SemiBold" Margin="0,0,0,6"/>
+                        <StackPanel Orientation="Horizontal">
+                            <TextBlock x:Name="LblRowsPerPage" Text="$($t.EH_LblRowsPerPage)" VerticalAlignment="Center" Margin="0,0,10,0"/>
+                            <ComboBox x:Name="CboRowsPerPage" Width="140" Style="{DynamicResource LComboBox}"
+                                      AutomationProperties.LabeledBy="{Binding ElementName=LblRowsPerPage}">
+                                <ComboBoxItem Content="$($t.EH_RppUnlimited)" IsSelected="True"/>
+                                <ComboBoxItem Content="5"/>
+                                <ComboBoxItem Content="10"/>
+                                <ComboBoxItem Content="15"/>
+                                <ComboBoxItem Content="20"/>
+                                <ComboBoxItem Content="25"/>
+                                <ComboBoxItem Content="50"/>
+                            </ComboBox>
+                        </StackPanel>
+                    </StackPanel>
+                </Border>
+
             </StackPanel>
-        </Border>
-
-        <DockPanel Margin="0,0,0,10">
-            <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
-                <Button x:Name="BtnSelectAll" Content="$($script:T.EH_BtnSelectAll)"
-                        Background="#313244" Foreground="#CDD6F4" BorderBrush="#45475A" BorderThickness="1"
-                        FontSize="11" Padding="10,4" Cursor="Hand" Margin="0,0,6,0"/>
-                <Button x:Name="BtnDeselectAll" Content="$($script:T.EH_BtnDeselAll)"
-                        Background="#313244" Foreground="#CDD6F4" BorderBrush="#45475A" BorderThickness="1"
-                        FontSize="11" Padding="10,4" Cursor="Hand"/>
-            </StackPanel>
-            <TextBlock Text="$($script:T.EH_SelectCols)"
-                       Foreground="#CDD6F4" FontSize="13" VerticalAlignment="Center"/>
-        </DockPanel>
-
-        <Border Background="#181825" BorderBrush="#313244" BorderThickness="1" CornerRadius="6"
-                Padding="14,10" Margin="0,0,0,8">
-            <StackPanel>
-                <TextBlock Text="$($script:T.EH_GrpHardware)"
-                           Foreground="#F4D6CD" FontSize="12" FontWeight="Bold" Margin="0,0,0,6"/>
-                <UniformGrid Columns="3">
-                    <CheckBox x:Name="ChkNom"         Content="$($script:T.EH_ChkNom)"        IsChecked="True"  Foreground="#CDD6F4" FontSize="12" Margin="4,5,4,5"/>
-                    <CheckBox x:Name="ChkFabricant"   Content="$($script:T.EH_ChkFabricant)"  IsChecked="True"  Foreground="#CDD6F4" FontSize="12" Margin="4,5,4,5"/>
-                    <CheckBox x:Name="ChkModele"      Content="$($script:T.EH_ChkModele)"     IsChecked="True"  Foreground="#CDD6F4" FontSize="12" Margin="4,5,4,5"/>
-                    <CheckBox x:Name="ChkIP"          Content="$($script:T.EH_ChkIP)"         IsChecked="True"  Foreground="#CDD6F4" FontSize="12" Margin="4,5,4,5"/>
-                    <CheckBox x:Name="ChkMAC"         Content="$($script:T.EH_ChkMAC)"        IsChecked="False" Foreground="#CDD6F4" FontSize="12" Margin="4,5,4,5"/>
-                    <CheckBox x:Name="ChkFirmware"    Content="$($script:T.EH_ChkFirmware)"   IsChecked="False" Foreground="#CDD6F4" FontSize="12" Margin="4,5,4,5"/>
-                    <CheckBox x:Name="ChkServeurRec"  Content="$($script:T.EH_ChkServeurRec)" IsChecked="False" Foreground="#CDD6F4" FontSize="12" Margin="4,5,4,5"/>
-                    <CheckBox x:Name="ChkUtilisateur" Content="$($script:T.EH_ChkUser)"       IsChecked="False" Foreground="#CDD6F4" FontSize="12" Margin="4,5,4,5"/>
-                    <CheckBox x:Name="ChkMotDePasse"  Content="$($script:T.EH_ChkPassword)"   IsChecked="False" Foreground="#FAB387" FontSize="12" Margin="4,5,4,5"/>
-                </UniformGrid>
-            </StackPanel>
-        </Border>
-
-        <Border Background="#181825" BorderBrush="#313244" BorderThickness="1" CornerRadius="6"
-                Padding="14,10" Margin="0,0,0,8">
-            <StackPanel>
-                <TextBlock Text="$($script:T.EH_GrpFlux)"
-                           Foreground="#A8DADC" FontSize="12" FontWeight="Bold" Margin="0,0,0,6"/>
-                <UniformGrid Columns="3">
-                    <CheckBox x:Name="ChkCodecEnreg"      Content="$($script:T.EH_ChkCodecRec)"  IsChecked="False" Foreground="#CDD6F4" FontSize="12" Margin="4,5,4,5"/>
-                    <CheckBox x:Name="ChkResolutionEnreg" Content="$($script:T.EH_ChkResRec)"    IsChecked="True"  Foreground="#CDD6F4" FontSize="12" Margin="4,5,4,5"/>
-                    <CheckBox x:Name="ChkFPSEnreg"        Content="$($script:T.EH_ChkFpsRec)"   IsChecked="True"  Foreground="#CDD6F4" FontSize="12" Margin="4,5,4,5"/>
-                    <CheckBox x:Name="ChkCodecLive"       Content="$($script:T.EH_ChkCodecLive)" IsChecked="False" Foreground="#CDD6F4" FontSize="12" Margin="4,5,4,5"/>
-                    <CheckBox x:Name="ChkResolutionLive"  Content="$($script:T.EH_ChkResLive)"   IsChecked="False" Foreground="#CDD6F4" FontSize="12" Margin="4,5,4,5"/>
-                    <CheckBox x:Name="ChkFPSLive"         Content="$($script:T.EH_ChkFpsLive)"  IsChecked="False" Foreground="#CDD6F4" FontSize="12" Margin="4,5,4,5"/>
-                    <CheckBox x:Name="ChkFluxSupp"        Content="$($script:T.EH_ChkFluxSupp)" IsChecked="False" Foreground="#CDD6F4" FontSize="12" Margin="4,5,4,5"/>
-                </UniformGrid>
-            </StackPanel>
-        </Border>
-
-        <Border Background="#181825" BorderBrush="#313244" BorderThickness="1" CornerRadius="6"
-                Padding="14,10" Margin="0,0,0,8">
-            <StackPanel>
-                <TextBlock Text="$($script:T.EH_GrpRetention)"
-                           Foreground="#A6E3A1" FontSize="12" FontWeight="Bold" Margin="0,0,0,6"/>
-                <CheckBox x:Name="ChkRetention" Content="$($script:T.EH_ChkRetention)" IsChecked="True"
-                          Foreground="#CDD6F4" FontSize="12" Margin="4,5,4,5"/>
-            </StackPanel>
-        </Border>
-
-        <Border Background="#181825" BorderBrush="#313244" BorderThickness="1" CornerRadius="6"
-                Padding="14,10" Margin="0,0,0,8">
-            <StackPanel>
-                <TextBlock Text="$($script:T.EH_GrpOptions)"
-                           Foreground="#CBA6F7" FontSize="12" FontWeight="Bold" Margin="0,0,0,6"/>
-                <CheckBox x:Name="ChkImagesRef" Content="$($script:T.EH_ChkImagesRef)" IsChecked="False"
-                          Foreground="#CDD6F4" FontSize="12" Margin="4,5,4,5"/>
-                <CheckBox x:Name="ChkSnapshotJ7" Content="$($script:T.EH_ChkSnapshotJ7)" IsChecked="True"
-                          Foreground="#CDD6F4" FontSize="12" Margin="4,5,4,5"/>
-                <CheckBox x:Name="ChkSnapshot" Content="$($script:T.EH_ChkSnapshot)" IsChecked="True"
-                          Foreground="#CDD6F4" FontSize="12" Margin="4,5,4,5"/>
-            </StackPanel>
-        </Border>
-
-        <Border Background="#181825" BorderBrush="#313244" BorderThickness="1" CornerRadius="6"
-                Padding="14,10" Margin="0,0,0,8">
-            <StackPanel>
-                <TextBlock Text="$($script:T.EH_GrpMiseEnPage)"
-                           Foreground="#F38BA8" FontSize="12" FontWeight="Bold" Margin="0,0,0,6"/>
-                <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
-                    <TextBlock Text="$($script:T.EH_LblRowsPerPage)"
-                               Foreground="#CDD6F4" FontSize="12" VerticalAlignment="Center" Margin="0,0,8,0"/>
-                    <ComboBox x:Name="CboRowsPerPage" Width="130" FontSize="12">
-                        <ComboBox.Template>
-                            <ControlTemplate TargetType="ComboBox">
-                                <Grid>
-                                    <!-- ToggleButton couvre TOUTE la largeur : clic partout possible -->
-                                    <ToggleButton Focusable="False" ClickMode="Press"
-                                        IsChecked="{Binding IsDropDownOpen, Mode=TwoWay, RelativeSource={RelativeSource TemplatedParent}}">
-                                        <ToggleButton.Style>
-                                            <Style TargetType="ToggleButton">
-                                                <Setter Property="Template">
-                                                    <Setter.Value>
-                                                        <ControlTemplate TargetType="ToggleButton">
-                                                            <Border Background="#313244" BorderBrush="#45475A"
-                                                                    BorderThickness="1" CornerRadius="3">
-                                                                <ContentPresenter/>
-                                                            </Border>
-                                                        </ControlTemplate>
-                                                    </Setter.Value>
-                                                </Setter>
-                                            </Style>
-                                        </ToggleButton.Style>
-                                        <Grid>
-                                            <Grid.ColumnDefinitions>
-                                                <ColumnDefinition Width="*"/>
-                                                <ColumnDefinition Width="22"/>
-                                            </Grid.ColumnDefinitions>
-                                            <ContentPresenter Grid.Column="0"
-                                                Content="{Binding SelectionBoxItem, RelativeSource={RelativeSource AncestorType=ComboBox}}"
-                                                ContentTemplate="{Binding SelectionBoxItemTemplate, RelativeSource={RelativeSource AncestorType=ComboBox}}"
-                                                Margin="8,4,0,4" VerticalAlignment="Center"
-                                                TextBlock.Foreground="#CDD6F4" TextBlock.FontSize="12"/>
-                                            <Path Grid.Column="1" Data="M 0 0 L 6 6 L 12 0"
-                                                  Stroke="#CDD6F4" StrokeThickness="1.5"
-                                                  HorizontalAlignment="Center" VerticalAlignment="Center"/>
-                                        </Grid>
-                                    </ToggleButton>
-                                    <Popup x:Name="PART_Popup" Placement="Bottom"
-                                           IsOpen="{TemplateBinding IsDropDownOpen}"
-                                           AllowsTransparency="True" Focusable="False">
-                                        <Border Background="#313244" BorderBrush="#45475A" BorderThickness="1">
-                                            <ScrollViewer MaxHeight="200" VerticalScrollBarVisibility="Auto">
-                                                <ItemsPresenter/>
-                                            </ScrollViewer>
-                                        </Border>
-                                    </Popup>
-                                </Grid>
-                            </ControlTemplate>
-                        </ComboBox.Template>
-                        <ComboBox.ItemContainerStyle>
-                            <Style TargetType="ComboBoxItem">
-                                <Setter Property="Foreground" Value="#CDD6F4"/>
-                                <Setter Property="Background" Value="#313244"/>
-                                <Setter Property="FontSize"   Value="12"/>
-                                <Setter Property="Padding"    Value="8,5"/>
-                                <Setter Property="Template">
-                                    <Setter.Value>
-                                        <ControlTemplate TargetType="ComboBoxItem">
-                                            <Border x:Name="Bd" Background="{TemplateBinding Background}"
-                                                    Padding="{TemplateBinding Padding}">
-                                                <ContentPresenter/>
-                                            </Border>
-                                            <ControlTemplate.Triggers>
-                                                <Trigger Property="IsMouseOver" Value="True">
-                                                    <Setter TargetName="Bd" Property="Background" Value="#45475A"/>
-                                                </Trigger>
-                                                <Trigger Property="IsSelected" Value="True">
-                                                    <Setter TargetName="Bd" Property="Background" Value="#585B70"/>
-                                                </Trigger>
-                                            </ControlTemplate.Triggers>
-                                        </ControlTemplate>
-                                    </Setter.Value>
-                                </Setter>
-                            </Style>
-                        </ComboBox.ItemContainerStyle>
-                        <ComboBoxItem Content="$($script:T.EH_RppUnlimited)" IsSelected="True"/>
-                        <ComboBoxItem Content="5"/>
-                        <ComboBoxItem Content="10"/>
-                        <ComboBoxItem Content="15"/>
-                        <ComboBoxItem Content="20"/>
-                        <ComboBoxItem Content="25"/>
-                        <ComboBoxItem Content="50"/>
-                    </ComboBox>
-                </StackPanel>
-            </StackPanel>
-        </Border>
-
-        <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Margin="0,10,0,0">
-            <Button x:Name="BtnCancel" Content="$($script:T.EH_BtnCancel)" IsCancel="True"
-                    Background="#313244" Foreground="#CDD6F4" BorderBrush="#45475A" BorderThickness="1"
-                    FontSize="13" Padding="22,8" Cursor="Hand" Margin="0,0,10,0"/>
-            <Button x:Name="BtnExport" Content="$($script:T.EH_BtnExport)" IsDefault="True"
-                    Background="#A6E3A1" Foreground="#1E1E2E" BorderThickness="0"
-                    FontWeight="Bold" FontSize="13" Padding="22,8" Cursor="Hand"/>
-        </StackPanel>
-
-    </StackPanel>
+        </ScrollViewer>
+    </DockPanel>
 </Window>
 "@
 
-    $reader = [System.Xml.XmlReader]::Create([System.IO.StringReader]::new($xaml))
-    $window = [System.Windows.Markup.XamlReader]::Load($reader)
+    $window = (Import-ToolkitXaml -Xaml $xaml).Window
+    # Toujours devant la fenetre principale, hauteur limitee a l'ecran
+    Set-ToolkitDialogOwner -Window $window
 
     $checkboxes = [ordered]@{
         'Nom'             = $window.FindName('ChkNom')
@@ -241,6 +168,14 @@ function Show-ExportColumnSelector {
         'ImagesRef'       = $window.FindName('ChkImagesRef')
         'SnapshotJ7'      = $window.FindName('ChkSnapshotJ7')
         'Snapshot'        = $window.FindName('ChkSnapshot')
+    }
+
+    # Style clair des cases (le theme est fusionne apres le chargement du XAML :
+    # une StaticResource vers le theme y echouerait, d'ou ce reglage par le code)
+    foreach ($chk in $checkboxes.Values) {
+        $chk.SetResourceReference([System.Windows.FrameworkElement]::StyleProperty, 'LCheckBox')
+        $chk.FontSize = 13
+        $chk.Margin   = [System.Windows.Thickness]::new(0, 5, 8, 5)
     }
 
     # Demande a l'utilisateur de choisir le dossier des images de reference.
@@ -322,7 +257,8 @@ function Show-ExportColumnSelector {
     $window.FindName('BtnPresetSave').Add_Click({
         $current = $cboPreset.SelectedItem.Tag
         $default = if ($current -and -not $current.BuiltIn) { $current.Name } else { '' }
-        $name = Read-ToolkitInput -Prompt $script:T.EP_PromptName -Title $script:T.EP_PromptTitle -Default $default
+        $name = Read-ToolkitInput -Prompt $script:T.EP_PromptName -Title $script:T.EP_PromptTitle -Default $default `
+            -ConfirmLabel $script:T.EP_BtnSaveConfirm -Owner $window
         if (-not $name) { return }
         $cols = @($checkboxes.Keys | Where-Object { $checkboxes[$_].IsChecked -eq $true })
         $rppRaw = $cboRpp.SelectedItem.Content
@@ -332,14 +268,15 @@ function Show-ExportColumnSelector {
             & $fillPresets $id
         }
         catch {
-            Show-ToolkitMessage -Text ($script:T.EP_SaveError -f $_.Exception.Message) -Icon Warning | Out-Null
+            Show-ToolkitError -Message $script:T.EP_SaveErrorSimple -Details $_.Exception.Message -Title $script:T.EP_PromptTitle -Owner $window
         }
     })
 
     $btnPresetDel.Add_Click({
         $p = $cboPreset.SelectedItem.Tag
         if (-not $p -or $p.BuiltIn) { return }
-        $answer = Show-ToolkitMessage -Text ($script:T.EP_DeleteConfirm -f $p.Name) -Buttons YesNo -Icon Question
+        $answer = Show-ToolkitMessage -Text ($script:T.EP_DeleteConfirm -f $p.Name) -Buttons YesNo -Icon Question `
+            -ConfirmLabel $script:T.EP_BtnDeleteConfirm -CancelLabel $script:T.UI_Cancel -Destructive -Owner $window
         if ("$answer" -eq 'Yes') {
             Remove-UserExportPreset -AppRoot $AppRoot -Name $p.Name
             & $fillPresets ''
@@ -377,11 +314,7 @@ function Show-ExportColumnSelector {
             if ($checkboxes[$name].IsChecked -eq $true) { $sel.Add($name) }
         }
         if ($sel.Count -eq 0) {
-            [System.Windows.MessageBox]::Show(
-                $script:T.EH_NoColumn, $script:T.EH_NoColumnTitle,
-                [System.Windows.MessageBoxButton]::OK,
-                [System.Windows.MessageBoxImage]::Warning
-            ) | Out-Null
+            Show-ToolkitMessage -Text $script:T.EH_NoColumn -Title $script:T.EH_NoColumnTitle -Icon Warning -Owner $window | Out-Null
             return
         }
         $rppRaw = $window.FindName('CboRowsPerPage').SelectedItem.Content

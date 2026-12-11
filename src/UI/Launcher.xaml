@@ -17,8 +17,12 @@
             <RowDefinition Height="Auto"/>
         </Grid.RowDefinitions>
 
+        <!-- Defilement si l'ecran est trop petit (768 px a 125 %) : la grille interieure
+             prend au moins la hauteur visible pour garder le centrage vertical. -->
+        <ScrollViewer Grid.Row="0" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+        <Grid MinHeight="{Binding ViewportHeight, RelativeSource={RelativeSource AncestorType=ScrollViewer}}">
         <!-- ================= ETAT 1 : VERIFICATIONS ================= -->
-        <StackPanel x:Name="PanelChecks" Grid.Row="0" VerticalAlignment="Center"
+        <StackPanel x:Name="PanelChecks" VerticalAlignment="Center"
                     HorizontalAlignment="Center" Width="420" Margin="0,8,0,8">
             <Border Width="72" Height="72" CornerRadius="18" Background="{DynamicResource LAccent}"
                     HorizontalAlignment="Center">
@@ -72,7 +76,7 @@
         </StackPanel>
 
         <!-- ================= ETAT 2 : CONNEXION ================= -->
-        <Grid x:Name="PanelConnect" Grid.Row="0" Visibility="Collapsed" Margin="32,14,32,12">
+        <Grid x:Name="PanelConnect" Visibility="Collapsed" Margin="32,14,32,12">
             <Grid.ColumnDefinitions>
                 <ColumnDefinition Width="*"/>
                 <ColumnDefinition Width="28"/>
@@ -153,6 +157,8 @@
                 </Border>
             </StackPanel>
         </Grid>
+        </Grid>
+        </ScrollViewer>
 
         <!-- ================= PIED DE FENETRE ================= -->
         <Border Grid.Row="1" Background="{DynamicResource LFooter}" BorderBrush="{DynamicResource LBorder}"

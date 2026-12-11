@@ -8,6 +8,9 @@
     Save-ToolkitSettings, qui valide chaque valeur.
 #>
 
+# Page du projet (section A propos). Adresse fixe : jamais lue depuis le reseau.
+$script:ToolkitProjectUrl = 'https://github.com/tonym1109/MilestonePSTools'
+
 function Show-SettingsWindow {
     param(
         [Parameter(Mandatory)] [string]$AppRoot,
@@ -18,10 +21,14 @@ function Show-SettingsWindow {
     $ui  = Import-ToolkitWindow -Name 'SettingsWindow'
     $win = $ui.Window
     $c   = $ui.Controls
-    if ($Owner) { $win.Owner = $Owner }
+    # Proprietaire + hauteur limitee a l'ecran (petits ecrans, zoom 125 %)
+    Set-ToolkitDialogOwner -Window $win -Owner $Owner
+    if ($win.Height -gt $win.MaxHeight) { $win.Height = $win.MaxHeight }
 
     # ---------------- Textes traduits
     $win.Title = $script:T.ST_Title
+    $c.LblTitle.Text          = $script:T.ST_Title
+    $c.LblHelp.Text           = $script:T.ST_Help
     $c.LblSecGeneral.Text     = $script:T.ST_SecGeneral
     $c.LblLanguage.Text       = $script:T.ST_Language
     $c.LblCompany.Text        = $script:T.ST_Company
@@ -42,6 +49,8 @@ function Show-SettingsWindow {
     $c.ChkBackgroundTasks.Content   = $script:T.ST_BackgroundTasks
     $c.LblBackgroundTasksHint.Text  = $script:T.ST_BackgroundTasksHint
     $c.BtnOpenLogs.Content    = $script:T.ST_OpenLogs
+    $c.LblTaskTimeout.Text    = $script:T.ST_TaskTimeout
+    $c.LblTaskTimeoutHint.Text = $script:T.ST_TaskTimeoutHint
     $c.LblSecDashboard.Text   = $script:T.ST_SecDashboard
     $c.ChkDbRefresh.Content   = $script:T.ST_DbRefresh
     $c.ChkDbRetention.Content = $script:T.ST_DbRetention
@@ -52,6 +61,15 @@ function Show-SettingsWindow {
     $c.BtnDefaults.Content    = $script:T.ST_BtnDefaults
     $c.BtnCancel.Content      = $script:T.ST_BtnCancel
     $c.BtnSave.Content        = $script:T.ST_BtnSave
+
+    # A propos : version, auteur, licence, liens utiles
+    $c.LblSecAbout.Text       = $script:T.ST_SecAbout
+    $c.LblAboutVersion.Text   = $script:T.AB_Version -f $script:AppVersion
+    $c.LblAboutAuthor.Text    = $script:T.AB_Author
+    $c.LblAboutLicense.Text   = $script:T.AB_License
+    $c.BtnAboutLogs.Content   = $script:T.AB_BtnLogs
+    $c.BtnGitHub.Content      = $script:T.AB_BtnGitHub
+    $c.BtnGitHub.ToolTip      = $script:ToolkitProjectUrl
 
     # ---------------- Listes
     $delimiters = [ordered]@{ ';' = '; (point-virgule)'; ',' = ', (virgule)'; "`t" = $script:T.ST_DelimTab; '|' = '| (barre)' }
@@ -87,6 +105,8 @@ function Show-SettingsWindow {
         $c.ChkAutoLogin.IsChecked  = $s.autoConnect
         $c.ChkDebugLog.IsChecked   = $s.debugLogging
         $c.ChkBackgroundTasks.IsChecked = $s.backgroundTasks
+        # Cle ajoutee en v5.2 : repli a 60 min si un ancien objet de parametres ne l'a pas
+        $c.TxtTaskTimeout.Text     = if ($s.Contains('taskTimeoutMinutes')) { "$($s.taskTimeoutMinutes)" } else { '60' }
         $c.ChkDbRefresh.IsChecked  = $s.dashboard.refreshOnStart
         $c.ChkDbRetention.IsChecked = $s.dashboard.includeRetention
         $c.TxtDbLicDays.Text       = "$($s.dashboard.licenseWarningDays)"
@@ -110,15 +130,23 @@ function Show-SettingsWindow {
         if ($dlg.ShowDialog() -eq [System.Windows.Forms.DialogResult]::OK) { $c.TxtOutputDir.Text = $dlg.SelectedPath }
     })
 
-    $c.BtnOpenLogs.Add_Click({
+    $openLogs = {
         $logDir = Join-Path $AppRoot 'Logs'
         if (-not (Test-Path -LiteralPath $logDir)) { New-Item -Path $logDir -ItemType Directory -Force | Out-Null }
         try { Open-ToolkitPath -Path $logDir | Out-Null }
-        catch { Show-ToolkitMessage -Text ($script:T.App_OpenFailed -f $_) -Title $script:T.ST_Title -Icon Warning | Out-Null }
+        catch { Show-ToolkitMessage -Text ($script:T.App_OpenFailed -f $_) -Title $script:T.ST_Title -Icon Warning -Owner $win | Out-Null }
+    }
+    $c.BtnOpenLogs.Add_Click($openLogs)
+    $c.BtnAboutLogs.Add_Click($openLogs)
+
+    $c.BtnGitHub.Add_Click({
+        try { Start-Process -FilePath $script:ToolkitProjectUrl | Out-Null }
+        catch { Show-ToolkitMessage -Text ($script:T.App_OpenFailed -f $script:ToolkitProjectUrl) -Title $script:T.ST_Title -Icon Warning -Owner $win | Out-Null }
     })
 
     $c.BtnDefaults.Add_Click({
-        $answer = Show-ToolkitMessage -Text $script:T.ST_DefaultsConfirm -Title $script:T.ST_Title -Buttons YesNo -Icon Question
+        $answer = Show-ToolkitMessage -Text $script:T.ST_DefaultsConfirm -Title $script:T.ST_Title -Buttons YesNo -Icon Question `
+            -ConfirmLabel $script:T.ST_BtnResetConfirm -CancelLabel $script:T.UI_Cancel -Owner $win
         if ("$answer" -eq 'Yes') {
             $d = Get-DefaultSettings
             $d.language = $Settings.language      # la langue reste celle choisie
@@ -130,12 +158,15 @@ function Show-SettingsWindow {
     $script:_ST_Result = $null
     $c.BtnSave.Add_Click({
         # Champs numeriques : on refuse une saisie non numerique plutot que de la corriger en silence
-        $lic = 0; $ret = 0
+        $lic = 0; $ret = 0; $timeout = 0
+        if (-not [int]::TryParse($c.TxtTaskTimeout.Text, [ref]$timeout) -or $timeout -lt 0 -or $timeout -gt 1440) {
+            Show-ToolkitMessage -Text ($script:T.ST_InvalidNumber -f $script:T.ST_TaskTimeout) -Icon Warning -Owner $win | Out-Null; return
+        }
         if (-not [int]::TryParse($c.TxtDbLicDays.Text, [ref]$lic)) {
-            Show-ToolkitMessage -Text ($script:T.ST_InvalidNumber -f $script:T.ST_DbLicDays) -Icon Warning | Out-Null; return
+            Show-ToolkitMessage -Text ($script:T.ST_InvalidNumber -f $script:T.ST_DbLicDays) -Icon Warning -Owner $win | Out-Null; return
         }
         if (-not [int]::TryParse($c.TxtDbRetDays.Text, [ref]$ret)) {
-            Show-ToolkitMessage -Text ($script:T.ST_InvalidNumber -f $script:T.ST_DbRetDays) -Icon Warning | Out-Null; return
+            Show-ToolkitMessage -Text ($script:T.ST_InvalidNumber -f $script:T.ST_DbRetDays) -Icon Warning -Owner $win | Out-Null; return
         }
 
         # Copie profonde des parametres actuels puis application des champs
@@ -152,6 +183,7 @@ function Show-SettingsWindow {
         $new.autoConnect     = [bool]$c.ChkAutoLogin.IsChecked
         $new.debugLogging    = [bool]$c.ChkDebugLog.IsChecked
         $new.backgroundTasks = [bool]$c.ChkBackgroundTasks.IsChecked
+        $new['taskTimeoutMinutes'] = $timeout
         $new.dashboard.refreshOnStart       = [bool]$c.ChkDbRefresh.IsChecked
         $new.dashboard.includeRetention     = [bool]$c.ChkDbRetention.IsChecked
         $new.dashboard.licenseWarningDays   = $lic
@@ -162,11 +194,12 @@ function Show-SettingsWindow {
             $script:_ST_Result = Save-ToolkitSettings -AppRoot $AppRoot -Settings $new
         }
         catch {
-            Show-ToolkitMessage -Text ($script:T.ST_SaveError -f $_.Exception.Message) -Icon Error | Out-Null
+            Write-ToolkitErrorLog $_ -Context 'Enregistrement des parametres'
+            Show-ToolkitError -Message $script:T.ST_SaveErrorSimple -Details $_.Exception.Message -Title $script:T.ST_Title -Owner $win
             return
         }
         if ($script:_ST_Result.language -ne $Settings.language) {
-            Show-ToolkitMessage -Text $script:T.ST_LangChanged -Title $script:T.ST_Title | Out-Null
+            Show-ToolkitMessage -Text $script:T.ST_LangChanged -Title $script:T.ST_Title -Owner $win | Out-Null
         }
         $win.DialogResult = $true
     })

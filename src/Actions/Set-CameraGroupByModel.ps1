@@ -28,7 +28,8 @@ function Set-CameraGroupByModel {
 
     # Garde-fou : confirmation (ou simulation) AVANT toute ecriture
     $write = Confirm-ServerChange -Config $Config `
-        -Message ($script:T.SF_GroupConfirm -f $parentFolderName, $total, $cameras.Count)
+        -Message ($script:T.SF_GroupConfirm -f $parentFolderName, $total, $cameras.Count) `
+        -ConfirmLabel ($script:T.SF_BtnGroupConfirm -f $total)
 
     # Lecture seule : le dossier parent existe-t-il deja ?
     $parentFolder = Get-VmsDeviceGroup -Name $parentFolderName -ErrorAction SilentlyContinue

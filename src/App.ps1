@@ -168,8 +168,10 @@ function Connect-Toolkit {
     catch {
         $script:IsConnected = $false
         Write-ToolkitErrorLog $_ -Context 'Connexion au serveur Milestone'
-        $answer = Show-ToolkitMessage -Text (($script:T.App_ConnectFailed -f $_.Exception.Message) + "`n`n" + $script:T.App_ConnectRetry) `
-            -Title $script:T.App_ConnectFailedTitle -Buttons YesNo -Icon Error
+        # Phrase simple pour l'utilisateur ; le message technique reste accessible sous "Voir les details"
+        $answer = Show-ToolkitMessage -Text ($script:T.App_ConnectFailedSimple + "`n`n" + $script:T.App_ConnectRetry) `
+            -Title $script:T.App_ConnectFailedTitle -Buttons YesNo -Icon Error -Details $_.Exception.Message `
+            -ConfirmLabel $script:T.App_BtnRetry -CancelLabel $script:T.UI_Cancel
         if ("$answer" -eq 'Yes') { return Connect-Toolkit }
         return $false
     }
@@ -222,6 +224,7 @@ $textKeys = [ordered]@{
     TagTextGroupByModel = 'HM_TagWrite'; TagTextAlarms = 'HM_TagWrite'
     TxtJnTitle = 'MW_LblJournal'; TxtJournalHint = 'MW_JournalHint'
     TxtTaskPanelTitle = 'TK_PanelTitle'; TxtTaskPanelHint = 'TK_PanelHint'
+    TxtHomeHelp = 'HM_PageHelp'; TxtCamHelp = 'CV_PageHelp'; TxtJnHelp = 'MW_JournalHelp'
 }
 foreach ($name in $textKeys.Keys) { $C[$name].Text = $script:T[$textKeys[$name]] }
 
@@ -237,7 +240,10 @@ $contentKeys = [ordered]@{
 foreach ($name in $contentKeys.Keys) { $C[$name].Content = $script:T[$contentKeys[$name]] }
 $C.BtnLogFolder.ToolTip  = $script:T.TT_LogFolder
 $C.BtnDiagnostic.ToolTip = $script:T.TT_Diagnostic
-$C.CamFilter.ToolTip     = $script:T.CV_FilterHint
+$C.CamFilter.ToolTip     = $script:T.MW_TipSearch
+# Raccourcis clavier rappeles dans les infobulles (voir PreviewKeyDown plus bas)
+foreach ($btn in @($C.BtnAnalyse, $C.BtnDbRefresh, $C.BtnCamAnalyse, $C.BtnCamRefresh)) { $btn.ToolTip = $script:T.MW_TipAnalyse }
+$C.BtnSettings.ToolTip   = $script:T.MW_TipSettings
 $C.SnapshotMode.Items[0].Content = $script:T.MW_CbiLive
 $C.SnapshotMode.Items[1].Content = $script:T.MW_CbiHistorique
 $C.SimulationBanner.ToolTip = $script:T.MW_SimulationBanner
@@ -248,16 +254,22 @@ $C.CamGrid.Columns[2].Header = $script:T.CV_ColModel
 $C.CamGrid.Columns[3].Header = $script:T.CV_ColServer
 $C.CamGrid.Columns[4].Header = $script:T.CV_ColRetention
 
-# Accessibilite : boutons sans texte et elements de navigation (lus par les lecteurs d'ecran)
+# Accessibilite : boutons sans texte et elements de navigation (lus par les lecteurs d'ecran).
+# Noms et aides viennent des fichiers de langue (jamais ecrits en dur dans le XAML).
 function Set-AutomationName {
-    param($Control, [string]$Name)
+    param($Control, [string]$Name, [string]$HelpText)
     [System.Windows.Automation.AutomationProperties]::SetName($Control, $Name)
+    if ($HelpText) { [System.Windows.Automation.AutomationProperties]::SetHelpText($Control, $HelpText) }
 }
 Set-AutomationName $C.BtnUpdateClose $script:T.HM_Dismiss
 Set-AutomationName $C.BtnTasksHide   $script:T.TK_BtnHide
-Set-AutomationName $C.CamFilter      $script:T.CV_FilterHint
+Set-AutomationName $C.CamFilter      $script:T.CV_FilterHint $script:T.MW_TipSearch
+Set-AutomationName $C.SnapshotHour   $script:T.MW_AutoHour
+Set-AutomationName $C.SnapshotMinute $script:T.MW_AutoMinute
+Set-AutomationName $C.OutputDirText  $script:T.MW_AutoOutputDir
+Set-AutomationName $C.BtnAnalyse     $script:T.HM_BtnAnalyse $script:T.MW_TipAnalyse
 Set-AutomationName $C.CamGrid        $script:T.CV_Title
-Set-AutomationName $C.BtnSettings    $script:T.MW_BtnSettings
+Set-AutomationName $C.BtnSettings    $script:T.MW_BtnSettings $script:T.MW_TipSettings
 foreach ($pair in @(@('NavHome', 'NV_Home'), @('NavCameras', 'NV_Cameras'), @('NavExports', 'NV_Exports'),
                     @('NavChanges', 'NV_Changes'), @('NavJournal', 'NV_Journal'))) {
     Set-AutomationName $C[$pair[0]] $script:T[$pair[1]]
@@ -283,7 +295,7 @@ foreach ($def in $script:ActionDefs) {
     $C[$def.Desc].Text   = $script:T[$def.Tip]
     $C[$def.Btn].Content = $script:T.MW_BtnLaunch
     $C[$def.Btn].ToolTip = $script:T[$def.Tip]
-    Set-AutomationName $C[$def.Btn] ("{0} - {1}" -f $script:T.MW_BtnLaunch, $script:T[$def.Label])
+    Set-AutomationName $C[$def.Btn] ("{0} - {1}" -f $script:T.MW_BtnLaunch, $script:T[$def.Label]) $script:T[$def.Tip]
 }
 
 # Tuiles "Taches courantes" de l'accueil
@@ -300,7 +312,7 @@ foreach ($def in $script:TileDefs) {
     $C["Desc$($def.Tile)"].Text = $script:T[$def.Desc]
     $C["Tag$($def.Tile)"].Text  = if ($def.Write) { $script:T.HM_TagWrite } else { $script:T.HM_TagRead }
     $C[$def.Tile].ToolTip       = $script:T[$def.Tip]
-    Set-AutomationName $C[$def.Tile] ("{0} - {1}" -f $script:T[$def.Title], $script:T[$def.Desc])
+    Set-AutomationName $C[$def.Tile] ("{0} - {1}" -f $script:T[$def.Title], $script:T[$def.Desc]) $script:T[$def.Tip]
 }
 # Le rapport client n'a pas encore de donnees au demarrage : son aide devient utile apres l'analyse
 $C.TileReport.ToolTip = $script:T.HM_TileReportDesc
@@ -331,6 +343,7 @@ function Show-Page {
     }
     $nav = $C[$script:NavItems[$Name]]
     if (-not $nav.IsChecked) { $nav.IsChecked = $true }
+    $script:CurrentPage = $Name    # memorise a la fermeture (parametre window.lastPage)
 }
 
 # --- Elements qui dependent des parametres (rappele apres la fenetre Parametres)
@@ -379,7 +392,48 @@ $script:PrevAnalysis     = $null    # derniere analyse d'un serveur precedent (a
 
 Update-SettingsView
 Update-ConnectionView
-Show-Page 'Home'
+# Derniere page ouverte (valeur deja validee par Test-ToolkitSettings)
+Show-Page $(if ($script:Settings.window.lastPage) { $script:Settings.window.lastPage } else { 'Home' })
+
+# --- Taille et position de la fenetre : restaurees si l'ecran le permet
+function Restore-MainWindowPlacement {
+    try {
+        $areas = @(Get-ToolkitScreenWorkAreas)
+        $p = Get-SafeWindowPlacement -Saved $script:Settings.window -WorkAreas $areas
+        if ($p) {
+            $script:Window.WindowStartupLocation = 'Manual'
+            $script:Window.Left   = $p.Left
+            $script:Window.Top    = $p.Top
+            $script:Window.Width  = $p.Width
+            $script:Window.Height = $p.Height
+            if ($p.Maximized) { $script:Window.WindowState = 'Maximized' }
+        }
+        elseif ($areas.Count -gt 0) {
+            # Premier lancement : la taille par defaut (1280 x 800) ne doit pas depasser l'ecran
+            $script:Window.Width  = [Math]::Min($script:Window.Width, $areas[0].Width)
+            $script:Window.Height = [Math]::Min($script:Window.Height, $areas[0].Height)
+        }
+    }
+    catch { Write-ToolkitErrorLog $_ -Context 'Restauration de la position de la fenetre' -Level 'WARN' }
+}
+
+function Save-MainWindowPlacement {
+    try {
+        $w = $script:Window
+        # En plein ecran ou reduite, RestoreBounds donne la taille "normale" a restaurer
+        $b = if ($w.WindowState -eq 'Normal') { [System.Windows.Rect]::new($w.Left, $w.Top, $w.ActualWidth, $w.ActualHeight) } else { $w.RestoreBounds }
+        if ($b.IsEmpty -or $b.Width -le 0) { return }
+        $script:Settings.window.left      = [int]$b.Left
+        $script:Settings.window.top       = [int]$b.Top
+        $script:Settings.window.width     = [int]$b.Width
+        $script:Settings.window.height    = [int]$b.Height
+        $script:Settings.window.maximized = ($w.WindowState -eq 'Maximized')
+        $script:Settings.window.lastPage  = if ($script:CurrentPage) { $script:CurrentPage } else { 'Home' }
+        $script:Settings = Save-ToolkitSettings -AppRoot $script:AppRoot -Settings $script:Settings
+    }
+    catch { Write-ToolkitErrorLog $_ -Context 'Memorisation de la position de la fenetre' -Level 'WARN' }
+}
+Restore-MainWindowPlacement
 
 # ============================================================
 # 5. JOURNAL ET EXECUTION DES ACTIONS
@@ -551,6 +605,9 @@ function Start-BackgroundEngine {
             LogDebugEnabled     = [bool]$script:LogDebugEnabled
             DependenciesPath    = $script:DependenciesPath
             ServerName          = $script:ServerName
+            # Handle de la fenetre principale : les boites de dialogue du fil d'arriere-plan
+            # s'y rattachent (jamais cachees derriere la fenetre)
+            ToolkitOwnerHandle  = [long]$script:ToolkitOwnerHandle
             Settings            = (Copy-SettingsForTask)
             Config              = (ConvertTo-ToolkitTaskConfig -Config $script:Config)
         }
@@ -890,6 +947,9 @@ function Complete-TaskRun {
         }
     }
     Remove-FinishedToolkitTask -Queue $script:TaskQueue -Keep 20
+
+    # Fin de tache pendant que l'utilisateur est dans une autre application : on le signale
+    Invoke-ToolkitTaskbarFlash -Window $script:Window
 }
 
 function Invoke-UiThreadTask {
@@ -1400,7 +1460,7 @@ $C.BtnLogFolder.Add_Click({
 
 $C.BtnDiagnostic.Add_Click({
     # Description facultative du probleme, jointe au pack
-    $notes = Read-ToolkitInput -Prompt $script:T.DG_NotesPrompt -Title $script:T.DG_Title
+    $notes = Read-ToolkitInput -Prompt $script:T.DG_NotesPrompt -Title $script:T.DG_Title -ConfirmLabel $script:T.DG_BtnCreate
     # Etat de la fenetre lu ICI (fil de la fenetre), puis transmis a la tache
     $extra = [ordered]@{ 'Serveur connecte' = [bool]$script:IsConnected }
     if ($script:DashboardSummary) {
@@ -1471,7 +1531,8 @@ $C.BtnOutputDir.Add_Click({
 })
 
 # --- Parametres
-$C.BtnSettings.Add_Click({
+function Open-SettingsDialog {
+    if (-not $C.BtnSettings.IsEnabled) { return }
     $result = Show-SettingsWindow -AppRoot $script:AppRoot -Settings $script:Settings -Owner $script:Window
     if ($result) {
         $script:Settings = $result
@@ -1482,6 +1543,29 @@ $C.BtnSettings.Add_Click({
         Update-TaskView
         Write-ActivityLog ("Parametres enregistres : " + (ConvertTo-Json -InputObject $script:Settings -Depth 5 -Compress)) -Level 'DEBUG'
         Write-UILog $script:T.ST_Saved 'SUCCESS'
+    }
+}
+$C.BtnSettings.Add_Click({ Open-SettingsDialog })
+
+# --- Raccourcis clavier : F5 = analyser, Ctrl+F = rechercher une camera, Ctrl+, = parametres
+$script:Window.Add_PreviewKeyDown({
+    param($eventSource, $e)
+    [void]$eventSource
+    $ctrl = ([System.Windows.Input.Keyboard]::Modifiers -band [System.Windows.Input.ModifierKeys]::Control) -ne 0
+    if ($e.Key -eq [System.Windows.Input.Key]::F5 -and -not $ctrl) {
+        if ($C.BtnAnalyse.IsEnabled) { Invoke-DashboardRefresh }
+        $e.Handled = $true
+    }
+    elseif ($ctrl -and $e.Key -eq [System.Windows.Input.Key]::F) {
+        Show-Page -Name 'Cameras'
+        # Differe : la page vient d'etre rendue visible, le champ n'accepte le focus qu'apres
+        $script:Window.Dispatcher.BeginInvoke([System.Windows.Threading.DispatcherPriority]::Input,
+            [Action]{ [void]$C.CamFilter.Focus(); $C.CamFilter.SelectAll() }) | Out-Null
+        $e.Handled = $true
+    }
+    elseif ($ctrl -and $e.Key -eq [System.Windows.Input.Key]::OemComma) {
+        Open-SettingsDialog
+        $e.Handled = $true
     }
 })
 
@@ -1535,7 +1619,8 @@ $script:Window.Add_Closing({
     [void]$eventSource
     $running = Get-RunningToolkitTask -Queue $script:TaskQueue
     if ($running -and -not $script:UiThreadTaskRunning) {
-        $answer = Show-ToolkitMessage -Text ($script:T.TK_CloseBusy -f $running.Name) -Buttons YesNo -Icon Warning
+        $answer = Show-ToolkitMessage -Text ($script:T.TK_CloseBusy -f $running.Name) -Buttons YesNo -Icon Warning `
+            -ConfirmLabel $script:T.TK_BtnQuitAnyway -CancelLabel $script:T.TK_BtnKeepWorking -Destructive
         if ("$answer" -ne 'Yes') {
             $e.Cancel = $true
             # Fermeture annulee : la mise a jour preparee est abandonnee (aucun updater lance)
@@ -1547,6 +1632,7 @@ $script:Window.Add_Closing({
             return
         }
     }
+    Save-MainWindowPlacement
     $script:TaskTimer.Stop()
     # ORDRE IMPORTANT : d'abord arreter le moteur (annulation puis arret force, 8 s au plus),
     # ENSUITE se deconnecter. Sinon l'action en cours perdrait la connexion en plein appel.
@@ -1593,8 +1679,8 @@ function Install-PendingUpdate {
     }
     catch {
         Write-ToolkitErrorLog $_ -Context 'Mise a jour de l application'
-        Show-ToolkitMessage -Text ($script:T.SC_AppUpdateErr -f $_.Exception.Message) `
-            -Title $script:T.SC_AppUpdateTitle -Icon Error | Out-Null
+        Show-ToolkitError -Message $script:T.App_UpdateFailedSimple -Details $_.Exception.Message `
+            -Title $script:T.SC_AppUpdateTitle
     }
 }
 
@@ -1622,6 +1708,15 @@ $C.BtnUpdateClose.Add_Click({
 Write-UILog $script:T.App_Started 'SUCCESS'
 Write-UILog ($script:T.App_OutputDir -f $script:Config.outputDirectory)
 Show-UpdateBanner
+
+# Boites de dialogue rattachees a la fenetre principale (fil de la fenetre : objet WPF ;
+# fil d'arriere-plan : handle Windows, transmis au demarrage du moteur)
+$script:ToolkitDialogOwner = $script:Window
+$script:ToolkitOwnerHandle = 0
+$script:Window.Add_SourceInitialized({
+    try { $script:ToolkitOwnerHandle = [long][System.Windows.Interop.WindowInteropHelper]::new($script:Window).Handle }
+    catch { Write-ToolkitErrorLog $_ -Context 'Handle de la fenetre principale' -Level 'WARN' }
+})
 
 $script:Window.Add_Loaded({
     $script:Window.Activate()

@@ -115,6 +115,16 @@ function Update-LauncherRows {
 function Update-LauncherTexts {
     $c = $script:_LN.C
     $win = $script:_LN.Win
+    # Petits ecrans (1366 x 768 a 125 %) : la fenetre ne depasse jamais la zone utile,
+    # le contenu defile (ScrollViewer de Launcher.xaml).
+    try {
+        $area = Get-ToolkitWorkArea
+        $win.MaxHeight = $area.Height
+        if ($win.Height -gt $area.Height) { $win.Height = $area.Height }
+    }
+    catch { Write-Verbose "Zone d'ecran illisible : $_" }
+    # Boites de dialogue du Launcher : rattachees a cette fenetre (jamais derriere)
+    $script:ToolkitDialogOwner = $win
     $win.Title            = 'Milestone Toolkit'
     $c.TxtVersion.Text    = Get-LauncherText 'LN_Version' $script:AppVersion
     $c.BtnRetry.Content   = $script:T.LN_BtnRetry
@@ -444,7 +454,8 @@ function Invoke-LauncherMilestoneDialog {
 function Invoke-LauncherPrepareCache {
     # Option "Preparer le cache hors ligne" : telecharge les modules dans Dependencies/
     if ($script:_LN.Busy) { return }
-    $answer = Show-ToolkitMessage -Text $script:T.SC_SaveConfirm -Title $script:T.SC_SaveTitle -Buttons YesNo -Icon Question
+    $answer = Show-ToolkitMessage -Text $script:T.SC_SaveConfirm -Title $script:T.SC_SaveTitle -Buttons YesNo -Icon Question `
+        -ConfirmLabel $script:T.SC_BtnPrepareConfirm -CancelLabel $script:T.UI_Cancel
     if ("$answer" -ne 'Yes') { return }
     if (-not (Test-InternetForGallery)) { Show-LauncherCheckError 'LN_CacheNoInternet'; return }
 
@@ -497,10 +508,20 @@ function Show-Launcher {
     }
     $c = $script:_LN.C
     $win = $script:_LN.Win
+    # Petits ecrans (1366 x 768 a 125 %) : la fenetre ne depasse jamais la zone utile,
+    # le contenu defile (ScrollViewer de Launcher.xaml).
+    try {
+        $area = Get-ToolkitWorkArea
+        $win.MaxHeight = $area.Height
+        if ($win.Height -gt $area.Height) { $win.Height = $area.Height }
+    }
+    catch { Write-Verbose "Zone d'ecran illisible : $_" }
+    # Boites de dialogue du Launcher : rattachees a cette fenetre (jamais derriere)
+    $script:ToolkitDialogOwner = $win
 
     # Selecteur de langue
     $c.CboLanguage.ItemsSource = @(
-        [pscustomobject]@{ Code = 'fr'; Label = 'Francais' }
+        [pscustomobject]@{ Code = 'fr'; Label = 'Français' }
         [pscustomobject]@{ Code = 'en'; Label = 'English' }
     )
     $c.CboLanguage.SelectedValue = $script:Lang

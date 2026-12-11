@@ -79,9 +79,7 @@ function Show-AlarmBuilderDialog {
         $script:_AL_FolderGroups = @($ms.EventTypeGroupFolder.EventTypeGroups | Where-Object { $_ })
     }
     catch {
-        [System.Windows.MessageBox]::Show(
-            ($script:T.AL_ErrOptions -f $_.Exception.Message),
-            $script:T.AL_Title, 'OK', 'Error') | Out-Null
+        Show-ToolkitError -Message ($script:T.AL_ErrOptions -f $_.Exception.Message) -Title $script:T.AL_Title
         return $null
     }
 
@@ -92,164 +90,145 @@ function Show-AlarmBuilderDialog {
     $script:_AL_SelCameras  = @()
     $script:_AL_Result      = $null
 
+    # Textes proteges pour le XAML (un & ou un guillemet casserait le chargement)
+    $t = @{}
+    foreach ($k in @('AL_Title', 'AL_Header', 'AL_Subtitle', 'AL_ModeLabel', 'AL_ModeNew', 'AL_ModeDup', 'AL_GroupLabel',
+                     'AL_EventLabel', 'AL_PriorityLabel', 'AL_CategoryLabel', 'AL_InstrLabel', 'AL_DupLabel', 'AL_ScopeLabel',
+                     'AL_ScopeAll', 'AL_ScopeSel', 'AL_PickBtn', 'AL_GranLabel', 'AL_GranGlobal', 'AL_GranPer',
+                     'AL_NameLabel', 'AL_BtnCancel', 'AL_BtnCreate')) {
+        $t[$k] = ConvertTo-XamlText $script:T[$k]
+    }
+
+    # Style clair commun (cles L* de src/UI/Theme.xaml, fusionne par Import-ToolkitXaml).
+    # Pas de StaticResource vers le theme : il est fusionne APRES la lecture du XAML.
     $xaml = @"
 <Window xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-        Title="$($script:T.AL_Title)"
-        Width="560" SizeToContent="Height"
-        WindowStartupLocation="CenterScreen" ResizeMode="NoResize"
-        Background="#1E1E2E" FontFamily="Segoe UI">
+        Title="$($t.AL_Title)"
+        Width="600" SizeToContent="Height" ResizeMode="NoResize" ShowInTaskbar="False"
+        WindowStartupLocation="CenterOwner"
+        Background="{DynamicResource LContent}" Foreground="{DynamicResource LText}"
+        FontFamily="Segoe UI Variable, Segoe UI" FontSize="14">
     <Window.Resources>
-        <Style TargetType="TextBlock">
-            <Setter Property="Foreground" Value="#CDD6F4"/>
-            <Setter Property="FontSize"   Value="12"/>
-        </Style>
-        <Style TargetType="RadioButton">
-            <Setter Property="Foreground" Value="#CDD6F4"/>
-            <Setter Property="FontSize"   Value="12"/>
-            <Setter Property="Margin"     Value="0,0,16,0"/>
-        </Style>
-        <Style TargetType="ComboBox">
-            <Setter Property="Height"     Value="30"/>
-            <Setter Property="FontSize"   Value="12"/>
-            <Setter Property="Foreground" Value="#CDD6F4"/>
-            <Setter Property="Template">
-                <Setter.Value>
-                    <ControlTemplate TargetType="ComboBox">
-                        <Grid>
-                            <ToggleButton Focusable="False" ClickMode="Press"
-                                IsChecked="{Binding IsDropDownOpen, Mode=TwoWay, RelativeSource={RelativeSource TemplatedParent}}">
-                                <ToggleButton.Template>
-                                    <ControlTemplate TargetType="ToggleButton">
-                                        <Border Background="#313244" BorderBrush="#45475A"
-                                                BorderThickness="1" CornerRadius="3">
-                                            <Grid>
-                                                <Grid.ColumnDefinitions>
-                                                    <ColumnDefinition Width="*"/>
-                                                    <ColumnDefinition Width="22"/>
-                                                </Grid.ColumnDefinitions>
-                                                <ContentPresenter Grid.Column="0" Margin="8,0,0,0"
-                                                    Content="{Binding SelectionBoxItem, RelativeSource={RelativeSource AncestorType=ComboBox}}"
-                                                    VerticalAlignment="Center"
-                                                    TextBlock.Foreground="#CDD6F4" TextBlock.FontSize="12"/>
-                                                <Path Grid.Column="1" Data="M 0 0 L 6 6 L 12 0"
-                                                      Stroke="#CDD6F4" StrokeThickness="1.5"
-                                                      HorizontalAlignment="Center" VerticalAlignment="Center"/>
-                                            </Grid>
-                                        </Border>
-                                    </ControlTemplate>
-                                </ToggleButton.Template>
-                            </ToggleButton>
-                            <Popup IsOpen="{TemplateBinding IsDropDownOpen}" Placement="Bottom"
-                                   AllowsTransparency="True" Focusable="False">
-                                <Border Background="#313244" BorderBrush="#45475A" BorderThickness="1"
-                                        MinWidth="{Binding ActualWidth, RelativeSource={RelativeSource TemplatedParent}}">
-                                    <ScrollViewer MaxHeight="240" VerticalScrollBarVisibility="Auto">
-                                        <ItemsPresenter/>
-                                    </ScrollViewer>
-                                </Border>
-                            </Popup>
-                        </Grid>
-                    </ControlTemplate>
-                </Setter.Value>
-            </Setter>
-        </Style>
-        <Style TargetType="ComboBoxItem">
-            <Setter Property="Foreground" Value="#CDD6F4"/>
-            <Setter Property="Background" Value="#313244"/>
-            <Setter Property="FontSize"   Value="12"/>
-            <Setter Property="Padding"    Value="8,5"/>
-        </Style>
         <Style x:Key="Lbl" TargetType="TextBlock">
-            <Setter Property="Foreground" Value="#A6ADC8"/>
-            <Setter Property="FontSize"   Value="11"/>
-            <Setter Property="Margin"     Value="0,10,0,3"/>
+            <Setter Property="Foreground" Value="{DynamicResource LTextSoft}"/>
+            <Setter Property="FontSize"   Value="13"/>
+            <Setter Property="Margin"     Value="0,10,0,4"/>
+        </Style>
+        <Style x:Key="Section" TargetType="TextBlock">
+            <Setter Property="FontSize"   Value="15"/>
+            <Setter Property="FontWeight" Value="SemiBold"/>
+            <Setter Property="Margin"     Value="0,0,0,6"/>
         </Style>
     </Window.Resources>
 
-    <StackPanel Margin="22,18,22,20">
-        <TextBlock Text="$($script:T.AL_Header)" FontSize="16" FontWeight="Bold" Margin="0,0,0,4"/>
-        <TextBlock Text="$($script:T.AL_Subtitle)" Foreground="#6C7086" FontSize="11" Margin="0,0,0,12"/>
-
-        <TextBlock Text="$($script:T.AL_ModeLabel)" Style="{StaticResource Lbl}"/>
-        <StackPanel Orientation="Horizontal">
-            <RadioButton x:Name="RbNew" GroupName="Mode" IsChecked="True" Content="$($script:T.AL_ModeNew)"/>
-            <RadioButton x:Name="RbDup" GroupName="Mode" Content="$($script:T.AL_ModeDup)"/>
-        </StackPanel>
-
-        <StackPanel x:Name="PanelNew">
-            <TextBlock Text="$($script:T.AL_GroupLabel)" Style="{StaticResource Lbl}"/>
-            <ComboBox x:Name="CboGroup"/>
-            <TextBlock Text="$($script:T.AL_EventLabel)" Style="{StaticResource Lbl}"/>
-            <ComboBox x:Name="CboEvent"/>
-            <Grid Margin="0,0,0,0">
-                <Grid.ColumnDefinitions>
-                    <ColumnDefinition Width="*"/>
-                    <ColumnDefinition Width="12"/>
-                    <ColumnDefinition Width="*"/>
-                </Grid.ColumnDefinitions>
-                <StackPanel Grid.Column="0">
-                    <TextBlock Text="$($script:T.AL_PriorityLabel)" Style="{StaticResource Lbl}"/>
-                    <ComboBox x:Name="CboPriority"/>
-                </StackPanel>
-                <StackPanel Grid.Column="2">
-                    <TextBlock Text="$($script:T.AL_CategoryLabel)" Style="{StaticResource Lbl}"/>
-                    <ComboBox x:Name="CboCategory"/>
-                </StackPanel>
-            </Grid>
-            <TextBlock Text="$($script:T.AL_InstrLabel)" Style="{StaticResource Lbl}"/>
-            <TextBox x:Name="TxtInstr" Height="46" TextWrapping="Wrap" AcceptsReturn="True"
-                     Background="#313244" Foreground="#CDD6F4" BorderBrush="#45475A" FontSize="12" Padding="6,4"/>
-        </StackPanel>
-
-        <StackPanel x:Name="PanelDup" Visibility="Collapsed">
-            <TextBlock Text="$($script:T.AL_DupLabel)" Style="{StaticResource Lbl}"/>
-            <ComboBox x:Name="CboExisting"/>
-            <TextBlock x:Name="LblDupInfo" Text="" Foreground="#6C7086" FontSize="11" Margin="0,6,0,0" TextWrapping="Wrap"/>
-        </StackPanel>
-
-        <Border Background="#181825" CornerRadius="6" Padding="14,10" Margin="0,14,0,0">
-            <StackPanel>
-                <TextBlock Text="$($script:T.AL_ScopeLabel)" Foreground="#A6E3A1" FontSize="12" FontWeight="Bold" Margin="0,0,0,6"/>
-                <StackPanel Orientation="Horizontal">
-                    <RadioButton x:Name="RbAll" GroupName="Scope" IsChecked="True" Content="$($script:T.AL_ScopeAll)"/>
-                    <RadioButton x:Name="RbSel" GroupName="Scope" Content="$($script:T.AL_ScopeSel)"/>
-                </StackPanel>
-                <StackPanel Orientation="Horizontal" Margin="0,8,0,0">
-                    <Button x:Name="BtnPick" Content="$($script:T.AL_PickBtn)" IsEnabled="False"
-                            Background="#313244" Foreground="#CDD6F4" BorderBrush="#45475A" BorderThickness="1"
-                            FontSize="11" Padding="10,4" Cursor="Hand"/>
-                    <TextBlock x:Name="LblSel" Text="" Foreground="#6C7086" FontSize="11"
-                               VerticalAlignment="Center" Margin="10,0,0,0"/>
-                </StackPanel>
-                <TextBlock Text="$($script:T.AL_GranLabel)" Foreground="#A6E3A1" FontSize="12" FontWeight="Bold" Margin="0,12,0,6"/>
-                <StackPanel Orientation="Horizontal">
-                    <RadioButton x:Name="RbGlobal" GroupName="Gran" IsChecked="True" Content="$($script:T.AL_GranGlobal)"/>
-                    <RadioButton x:Name="RbPer" GroupName="Gran" Content="$($script:T.AL_GranPer)"/>
-                </StackPanel>
+    <DockPanel>
+        <Border DockPanel.Dock="Bottom" Background="{DynamicResource LFooter}" BorderBrush="{DynamicResource LBorder}"
+                BorderThickness="0,1,0,0" Padding="20,12">
+            <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
+                <Button x:Name="BtnCreate" Content="$($t.AL_BtnCreate)" IsDefault="True" MinWidth="110"
+                        Style="{DynamicResource LPrimaryButton}" MinHeight="36" Margin="0,0,8,0"/>
+                <Button x:Name="BtnCancel" Content="$($t.AL_BtnCancel)" IsCancel="True" MinWidth="110"
+                        Style="{DynamicResource LSecondaryButton}" MinHeight="36"/>
             </StackPanel>
         </Border>
 
-        <TextBlock x:Name="LblName" Text="$($script:T.AL_NameLabel)" Style="{StaticResource Lbl}"/>
-        <TextBox x:Name="TxtName" Height="30"
-                 Background="#313244" Foreground="#CDD6F4" BorderBrush="#45475A" FontSize="12"
-                 Padding="8,0" VerticalContentAlignment="Center"/>
-        <TextBlock x:Name="LblNameHint" Text="" Foreground="#6C7086" FontSize="10" Margin="0,3,0,0"/>
+        <ScrollViewer VerticalScrollBarVisibility="Auto">
+            <StackPanel Margin="22,18,22,18">
+                <TextBlock Text="$($t.AL_Header)" FontSize="20" FontWeight="SemiBold" Margin="0,0,0,4"/>
+                <TextBlock Text="$($t.AL_Subtitle)" Style="{DynamicResource LHint}" Margin="0,0,0,12"/>
 
-        <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Margin="0,16,0,0">
-            <Button x:Name="BtnCancel" Content="$($script:T.AL_BtnCancel)" IsCancel="True"
-                    Background="#313244" Foreground="#CDD6F4" BorderBrush="#45475A" BorderThickness="1"
-                    FontSize="13" Padding="20,8" Cursor="Hand" Margin="0,0,10,0"/>
-            <Button x:Name="BtnCreate" Content="$($script:T.AL_BtnCreate)" IsDefault="True"
-                    Background="#A6E3A1" Foreground="#1E1E2E" BorderThickness="0"
-                    FontWeight="Bold" FontSize="13" Padding="20,8" Cursor="Hand"/>
-        </StackPanel>
-    </StackPanel>
+                <Border Style="{DynamicResource LCardBorder}" Padding="16,12" Margin="0,0,0,10">
+                    <StackPanel>
+                        <TextBlock Text="$($t.AL_ModeLabel)" Style="{StaticResource Section}"/>
+                        <StackPanel Orientation="Horizontal">
+                            <RadioButton x:Name="RbNew" GroupName="Mode" IsChecked="True" Content="$($t.AL_ModeNew)"
+                                         Style="{DynamicResource LRadioButton}" Margin="0,0,20,0"/>
+                            <RadioButton x:Name="RbDup" GroupName="Mode" Content="$($t.AL_ModeDup)"
+                                         Style="{DynamicResource LRadioButton}"/>
+                        </StackPanel>
+
+                        <StackPanel x:Name="PanelNew">
+                            <TextBlock x:Name="LblGroup" Text="$($t.AL_GroupLabel)" Style="{StaticResource Lbl}"/>
+                            <ComboBox x:Name="CboGroup" Style="{DynamicResource LComboBox}"
+                                      AutomationProperties.LabeledBy="{Binding ElementName=LblGroup}"/>
+                            <TextBlock x:Name="LblEvent" Text="$($t.AL_EventLabel)" Style="{StaticResource Lbl}"/>
+                            <ComboBox x:Name="CboEvent" Style="{DynamicResource LComboBox}"
+                                      AutomationProperties.LabeledBy="{Binding ElementName=LblEvent}"/>
+                            <Grid>
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="*"/>
+                                    <ColumnDefinition Width="12"/>
+                                    <ColumnDefinition Width="*"/>
+                                </Grid.ColumnDefinitions>
+                                <StackPanel Grid.Column="0">
+                                    <TextBlock x:Name="LblPriority" Text="$($t.AL_PriorityLabel)" Style="{StaticResource Lbl}"/>
+                                    <ComboBox x:Name="CboPriority" Style="{DynamicResource LComboBox}"
+                                              AutomationProperties.LabeledBy="{Binding ElementName=LblPriority}"/>
+                                </StackPanel>
+                                <StackPanel Grid.Column="2">
+                                    <TextBlock x:Name="LblCategory" Text="$($t.AL_CategoryLabel)" Style="{StaticResource Lbl}"/>
+                                    <ComboBox x:Name="CboCategory" Style="{DynamicResource LComboBox}"
+                                              AutomationProperties.LabeledBy="{Binding ElementName=LblCategory}"/>
+                                </StackPanel>
+                            </Grid>
+                            <TextBlock x:Name="LblInstr" Text="$($t.AL_InstrLabel)" Style="{StaticResource Lbl}"/>
+                            <TextBox x:Name="TxtInstr" Height="56" TextWrapping="Wrap" AcceptsReturn="True"
+                                     VerticalContentAlignment="Top" Padding="8,6" Style="{DynamicResource LTextBox}"
+                                     AutomationProperties.LabeledBy="{Binding ElementName=LblInstr}"/>
+                        </StackPanel>
+
+                        <StackPanel x:Name="PanelDup" Visibility="Collapsed">
+                            <TextBlock x:Name="LblDup" Text="$($t.AL_DupLabel)" Style="{StaticResource Lbl}"/>
+                            <ComboBox x:Name="CboExisting" Style="{DynamicResource LComboBox}"
+                                      AutomationProperties.LabeledBy="{Binding ElementName=LblDup}"/>
+                            <TextBlock x:Name="LblDupInfo" Text="" Style="{DynamicResource LHint}" Margin="0,6,0,0"/>
+                        </StackPanel>
+                    </StackPanel>
+                </Border>
+
+                <Border Style="{DynamicResource LCardBorder}" Padding="16,12" Margin="0,0,0,10">
+                    <StackPanel>
+                        <TextBlock Text="$($t.AL_ScopeLabel)" Style="{StaticResource Section}"/>
+                        <StackPanel Orientation="Horizontal">
+                            <RadioButton x:Name="RbAll" GroupName="Scope" IsChecked="True" Content="$($t.AL_ScopeAll)"
+                                         Style="{DynamicResource LRadioButton}" Margin="0,0,20,0"/>
+                            <RadioButton x:Name="RbSel" GroupName="Scope" Content="$($t.AL_ScopeSel)"
+                                         Style="{DynamicResource LRadioButton}"/>
+                        </StackPanel>
+                        <StackPanel Orientation="Horizontal" Margin="0,8,0,0">
+                            <Button x:Name="BtnPick" Content="$($t.AL_PickBtn)" IsEnabled="False"
+                                    Style="{DynamicResource LSecondaryButton}"/>
+                            <TextBlock x:Name="LblSel" Text="" Style="{DynamicResource LHint}"
+                                       VerticalAlignment="Center" Margin="10,0,0,0"/>
+                        </StackPanel>
+                        <TextBlock Text="$($t.AL_GranLabel)" Style="{StaticResource Section}" Margin="0,14,0,6"/>
+                        <StackPanel Orientation="Horizontal">
+                            <RadioButton x:Name="RbGlobal" GroupName="Gran" IsChecked="True" Content="$($t.AL_GranGlobal)"
+                                         Style="{DynamicResource LRadioButton}" Margin="0,0,20,0"/>
+                            <RadioButton x:Name="RbPer" GroupName="Gran" Content="$($t.AL_GranPer)"
+                                         Style="{DynamicResource LRadioButton}"/>
+                        </StackPanel>
+                    </StackPanel>
+                </Border>
+
+                <Border Style="{DynamicResource LCardBorder}" Padding="16,12">
+                    <StackPanel>
+                        <TextBlock x:Name="LblName" Text="$($t.AL_NameLabel)" Style="{StaticResource Lbl}" Margin="0,0,0,4"/>
+                        <TextBox x:Name="TxtName" Style="{DynamicResource LTextBox}"
+                                 AutomationProperties.LabeledBy="{Binding ElementName=LblName}"/>
+                        <TextBlock x:Name="LblNameHint" Text="" Style="{DynamicResource LHint}" Margin="0,4,0,0"/>
+                    </StackPanel>
+                </Border>
+            </StackPanel>
+        </ScrollViewer>
+    </DockPanel>
 </Window>
 "@
 
-    $reader = [System.Xml.XmlReader]::Create([System.IO.StringReader]::new($xaml))
-    $win    = [System.Windows.Markup.XamlReader]::Load($reader)
+    $win = (Import-ToolkitXaml -Xaml $xaml).Window
+    # Toujours devant la fenetre principale, hauteur limitee a l'ecran
+    Set-ToolkitDialogOwner -Window $win
 
     $ctl = {param($n) $win.FindName($n)}
     $RbNew=&$ctl RbNew; $RbDup=&$ctl RbDup; $PanelNew=&$ctl PanelNew; $PanelDup=&$ctl PanelDup
@@ -304,9 +283,7 @@ function Show-AlarmBuilderDialog {
                 $LblNameHint.Text = $script:T.AL_NoEventsForGroup
             }
         } catch {
-            [System.Windows.MessageBox]::Show(
-                ($script:T.AL_ErrEvents -f $_.Exception.Message),
-                $script:T.AL_Title, 'OK', 'Warning') | Out-Null
+            Show-ToolkitMessage -Text ($script:T.AL_ErrEvents -f $_.Exception.Message) -Title $script:T.AL_Title -Icon Warning -Owner $win | Out-Null
         }
     })
 
@@ -360,11 +337,11 @@ function Show-AlarmBuilderDialog {
     $BtnCreate.Add_Click({
         # Validation portee
         if ($RbSel.IsChecked -and $script:_AL_SelCameras.Count -eq 0) {
-            [System.Windows.MessageBox]::Show($script:T.AL_ValNoCams, $script:T.AL_Title, 'OK', 'Warning') | Out-Null
+            Show-ToolkitMessage -Text $script:T.AL_ValNoCams -Title $script:T.AL_Title -Icon Warning -Owner $win | Out-Null
             return
         }
         if ([string]::IsNullOrWhiteSpace($TxtName.Text)) {
-            [System.Windows.MessageBox]::Show($script:T.AL_ValNoName, $script:T.AL_Title, 'OK', 'Warning') | Out-Null
+            Show-ToolkitMessage -Text $script:T.AL_ValNoName -Title $script:T.AL_Title -Icon Warning -Owner $win | Out-Null
             return
         }
 
@@ -373,7 +350,7 @@ function Show-AlarmBuilderDialog {
         if ($RbDup.IsChecked) {
             $i = $CboExisting.SelectedIndex
             if ($i -lt 0) {
-                [System.Windows.MessageBox]::Show($script:T.AL_ValNoDup, $script:T.AL_Title, 'OK', 'Warning') | Out-Null
+                Show-ToolkitMessage -Text $script:T.AL_ValNoDup -Title $script:T.AL_Title -Icon Warning -Owner $win | Out-Null
                 return
             }
             $src = $script:_AL_Existing[$i]
@@ -387,7 +364,7 @@ function Show-AlarmBuilderDialog {
             $g = $CboGroup.SelectedItem
             $e = $CboEvent.SelectedItem
             if (-not $g -or -not $e) {
-                [System.Windows.MessageBox]::Show($script:T.AL_ValNoEvent, $script:T.AL_Title, 'OK', 'Warning') | Out-Null
+                Show-ToolkitMessage -Text $script:T.AL_ValNoEvent -Title $script:T.AL_Title -Icon Warning -Owner $win | Out-Null
                 return
             }
             $groupId = $script:_AL_GroupMap[$g]
@@ -398,7 +375,7 @@ function Show-AlarmBuilderDialog {
         }
 
         if ([string]::IsNullOrWhiteSpace($groupId) -or [string]::IsNullOrWhiteSpace($eventId)) {
-            [System.Windows.MessageBox]::Show($script:T.AL_ErrNoGuid, $script:T.AL_Title, 'OK', 'Warning') | Out-Null
+            Show-ToolkitMessage -Text $script:T.AL_ErrNoGuid -Title $script:T.AL_Title -Icon Warning -Owner $win | Out-Null
             return
         }
 
@@ -470,7 +447,8 @@ function New-BulkAlarm {
     }
 
     # --- Garde-fou : confirmation (ou simulation) AVANT toute ecriture
-    $write = Confirm-ServerChange -Config $Config -Message ($script:T.SF_AlarmConfirm -f $plan.Count)
+    $write = Confirm-ServerChange -Config $Config -Message ($script:T.SF_AlarmConfirm -f $plan.Count) `
+        -ConfirmLabel ($script:T.SF_BtnAlarmConfirm -f $plan.Count)
     if (-not $write) {
         foreach ($p in $plan) { & $Log ($script:T.SF_Simulated -f ($script:T.SF_SimAlarm -f $p.Name)) }
         & $Log $script:T.SF_SimDone
