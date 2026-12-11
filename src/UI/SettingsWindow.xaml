@@ -1,60 +1,71 @@
 ﻿<!--
-    Fenetre de parametres. Logique : src/Core/Show-SettingsWindow.ps1.
-    Les textes sont remplaces au chargement par les traductions.
+    Fenêtre de paramètres (style clair Windows 11, clés L* de Theme.xaml).
+    Logique : src/Core/Show-SettingsWindow.ps1.
+    Les textes sont remplacés au chargement par les traductions (src/Lang).
+    Les champs sont reliés à leur libellé (AutomationProperties.LabeledBy) pour les
+    lecteurs d'écran : le nom lu suit donc la langue choisie.
+    Ne pas mettre de deux tirets dans un commentaire XML.
 -->
 <Window xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-        Title="Parametres" Width="620" Height="680" MinHeight="480"
+        Title="Paramètres" Width="660" Height="720" MinWidth="520" MinHeight="420"
         WindowStartupLocation="CenterOwner" ResizeMode="CanResize"
-        Background="#1E1E2E" FontFamily="Segoe UI" ShowInTaskbar="False">
+        Background="{DynamicResource LContent}" Foreground="{DynamicResource LText}"
+        FontFamily="Segoe UI Variable, Segoe UI" FontSize="14" ShowInTaskbar="False">
     <DockPanel>
 
         <!-- Boutons -->
-        <Border DockPanel.Dock="Bottom" Background="{DynamicResource BgSidebar}" Padding="20,12">
+        <Border DockPanel.Dock="Bottom" Background="{DynamicResource LFooter}" BorderBrush="{DynamicResource LBorder}"
+                BorderThickness="0,1,0,0" Padding="24,12">
             <DockPanel>
-                <Button x:Name="BtnDefaults" Content="Valeurs par defaut" Style="{DynamicResource SecondaryButton}"/>
+                <Button x:Name="BtnDefaults" Content="Valeurs par défaut" Style="{DynamicResource LSecondaryButton}" MinHeight="36"/>
                 <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
-                    <Button x:Name="BtnCancel" Content="Annuler" IsCancel="True"
-                            Style="{DynamicResource SecondaryButton}" Margin="0,0,10,0"/>
-                    <Button x:Name="BtnSave" Content="Enregistrer" IsDefault="True"
-                            Style="{DynamicResource PrimaryButton}"/>
+                    <Button x:Name="BtnSave" Content="Enregistrer" IsDefault="True" MinWidth="110"
+                            Style="{DynamicResource LPrimaryButton}" MinHeight="36" Margin="0,0,8,0"/>
+                    <Button x:Name="BtnCancel" Content="Annuler" IsCancel="True" MinWidth="110"
+                            Style="{DynamicResource LSecondaryButton}" MinHeight="36"/>
                 </StackPanel>
             </DockPanel>
         </Border>
 
         <ScrollViewer VerticalScrollBarVisibility="Auto">
-            <StackPanel Margin="24,10,24,20">
+            <StackPanel Margin="28,20,28,24">
+                <TextBlock x:Name="LblTitle" Text="Paramètres" FontSize="28" FontWeight="SemiBold"/>
+                <TextBlock x:Name="LblHelp" Text="" Style="{DynamicResource LHint}" Margin="0,4,0,16"/>
 
                 <!-- GENERAL -->
-                <TextBlock x:Name="LblSecGeneral" Text="GENERAL" Style="{DynamicResource SectionLabel}"/>
-                <Border Style="{DynamicResource Card}">
+                <Border Style="{DynamicResource LCardBorder}" Padding="20,14" Margin="0,0,0,12">
                     <StackPanel>
-                        <TextBlock x:Name="LblLanguage" Text="Langue" Style="{DynamicResource FieldLabel}" Margin="0,0,0,4"/>
-                        <ComboBox x:Name="CboLanguage" Width="200" HorizontalAlignment="Left"
-                                  Style="{DynamicResource DarkComboBox}">
-                            <ComboBoxItem Content="Francais" Tag="fr"/>
+                        <TextBlock x:Name="LblSecGeneral" Text="Général" Style="{DynamicResource LSectionTitle}"/>
+                        <TextBlock x:Name="LblLanguage" Text="Langue" Style="{DynamicResource LFieldLabel}" Margin="0,0,0,4"/>
+                        <ComboBox x:Name="CboLanguage" Width="220" HorizontalAlignment="Left" Style="{DynamicResource LComboBox}"
+                                  AutomationProperties.LabeledBy="{Binding ElementName=LblLanguage}">
+                            <ComboBoxItem Content="Français" Tag="fr"/>
                             <ComboBoxItem Content="English" Tag="en"/>
                         </ComboBox>
-                        <TextBlock x:Name="LblCompany" Text="Nom de la societe" Style="{DynamicResource FieldLabel}"/>
-                        <TextBox x:Name="TxtCompany" MaxLength="60" Style="{DynamicResource DarkTextBox}"/>
+                        <TextBlock x:Name="LblCompany" Text="Nom de la société" Style="{DynamicResource LFieldLabel}"/>
+                        <TextBox x:Name="TxtCompany" MaxLength="60" Style="{DynamicResource LTextBox}"
+                                 AutomationProperties.LabeledBy="{Binding ElementName=LblCompany}"/>
                     </StackPanel>
                 </Border>
 
                 <!-- SORTIES -->
-                <TextBlock x:Name="LblSecOutput" Text="FICHIERS DE SORTIE" Style="{DynamicResource SectionLabel}"/>
-                <Border Style="{DynamicResource Card}">
+                <Border Style="{DynamicResource LCardBorder}" Padding="20,14" Margin="0,0,0,12">
                     <StackPanel>
-                        <TextBlock x:Name="LblOutputDir" Text="Dossier de sortie" Style="{DynamicResource FieldLabel}" Margin="0,0,0,4"/>
+                        <TextBlock x:Name="LblSecOutput" Text="Fichiers de sortie" Style="{DynamicResource LSectionTitle}"/>
+                        <TextBlock x:Name="LblOutputDir" Text="Dossier de sortie" Style="{DynamicResource LFieldLabel}" Margin="0,0,0,4"/>
                         <DockPanel>
                             <Button x:Name="BtnBrowse" DockPanel.Dock="Right" Content="Parcourir..."
-                                    Style="{DynamicResource SecondaryButton}" Margin="8,0,0,0"/>
-                            <TextBox x:Name="TxtOutputDir" Style="{DynamicResource DarkTextBox}"/>
+                                    Style="{DynamicResource LSecondaryButton}" MinHeight="34" Margin="8,0,0,0"/>
+                            <TextBox x:Name="TxtOutputDir" Style="{DynamicResource LTextBox}"
+                                     AutomationProperties.LabeledBy="{Binding ElementName=LblOutputDir}"/>
                         </DockPanel>
-                        <CheckBox x:Name="ChkTimestamp" Content="Horodater" Style="{DynamicResource DarkCheckBox}" Margin="0,10,0,4"/>
-                        <CheckBox x:Name="ChkOpenAfter" Content="Ouvrir apres export" Style="{DynamicResource DarkCheckBox}"/>
-                        <TextBlock x:Name="LblQuality" Text="Qualite" Style="{DynamicResource FieldLabel}"/>
+                        <CheckBox x:Name="ChkTimestamp" Content="Horodater" Style="{DynamicResource LCheckBox}" Margin="0,12,0,6"/>
+                        <CheckBox x:Name="ChkOpenAfter" Content="Ouvrir après export" Style="{DynamicResource LCheckBox}" Margin="0,0,0,6"/>
+                        <TextBlock x:Name="LblQuality" Text="Qualité" Style="{DynamicResource LFieldLabel}"/>
                         <Slider x:Name="SldQuality" Minimum="10" Maximum="100" TickFrequency="5"
-                                IsSnapToTickEnabled="True" Width="300" HorizontalAlignment="Left"/>
+                                IsSnapToTickEnabled="True" Width="300" HorizontalAlignment="Left"
+                                AutomationProperties.LabeledBy="{Binding ElementName=LblQuality}"/>
                         <Grid Margin="0,4,0,0">
                             <Grid.ColumnDefinitions>
                                 <ColumnDefinition Width="*"/>
@@ -62,77 +73,111 @@
                                 <ColumnDefinition Width="*"/>
                             </Grid.ColumnDefinitions>
                             <StackPanel>
-                                <TextBlock x:Name="LblCsvDelimiter" Text="Separateur CSV" Style="{DynamicResource FieldLabel}"/>
-                                <ComboBox x:Name="CboDelimiter" Style="{DynamicResource DarkComboBox}"/>
+                                <TextBlock x:Name="LblCsvDelimiter" Text="Séparateur CSV" Style="{DynamicResource LFieldLabel}"/>
+                                <ComboBox x:Name="CboDelimiter" Style="{DynamicResource LComboBox}"
+                                          AutomationProperties.LabeledBy="{Binding ElementName=LblCsvDelimiter}"/>
                             </StackPanel>
                             <StackPanel Grid.Column="2">
-                                <TextBlock x:Name="LblCsvEncoding" Text="Encodage CSV" Style="{DynamicResource FieldLabel}"/>
-                                <ComboBox x:Name="CboEncoding" Style="{DynamicResource DarkComboBox}"/>
+                                <TextBlock x:Name="LblCsvEncoding" Text="Encodage CSV" Style="{DynamicResource LFieldLabel}"/>
+                                <ComboBox x:Name="CboEncoding" Style="{DynamicResource LComboBox}"
+                                          AutomationProperties.LabeledBy="{Binding ElementName=LblCsvEncoding}"/>
                             </StackPanel>
                         </Grid>
                     </StackPanel>
                 </Border>
 
                 <!-- SECURITE -->
-                <TextBlock x:Name="LblSecSafety" Text="SECURITE" Style="{DynamicResource SectionLabel}"/>
-                <Border Style="{DynamicResource Card}">
+                <Border Style="{DynamicResource LCardBorder}" Padding="20,14" Margin="0,0,0,12">
                     <StackPanel>
-                        <CheckBox x:Name="ChkSimulation" Style="{DynamicResource DarkCheckBox}">
-                            <TextBlock x:Name="TxtSimulation" Text="Mode simulation" TextWrapping="Wrap"
-                                       Foreground="{DynamicResource Yellow}"/>
-                        </CheckBox>
-                        <TextBlock x:Name="LblSimulationHint" Text="" FontSize="11" Foreground="{DynamicResource TextDim}"
-                                   Margin="20,0,0,8" TextWrapping="Wrap"/>
-                        <CheckBox x:Name="ChkAutoLogin" Content="Connexion automatique" Style="{DynamicResource DarkCheckBox}"/>
+                        <TextBlock x:Name="LblSecSafety" Text="Sécurité" Style="{DynamicResource LSectionTitle}"/>
+                        <Border Background="{DynamicResource LWarnBg}" CornerRadius="6" Padding="12,8" Margin="0,0,0,4">
+                            <StackPanel>
+                                <CheckBox x:Name="ChkSimulation" Style="{DynamicResource LCheckBox}"
+                                          AutomationProperties.LabeledBy="{Binding ElementName=TxtSimulation}">
+                                    <TextBlock x:Name="TxtSimulation" Text="Mode essai" TextWrapping="Wrap" FontWeight="SemiBold"
+                                               Foreground="{DynamicResource LWarnText}"/>
+                                </CheckBox>
+                                <TextBlock x:Name="LblSimulationHint" Text="" Style="{DynamicResource LHint}"
+                                           Foreground="{DynamicResource LWarnText}" Margin="24,4,0,0"/>
+                            </StackPanel>
+                        </Border>
+                        <CheckBox x:Name="ChkAutoLogin" Content="Connexion automatique" Style="{DynamicResource LCheckBox}" Margin="0,10,0,4"/>
                     </StackPanel>
                 </Border>
 
                 <!-- DIAGNOSTIC -->
-                <TextBlock x:Name="LblSecDiagnostic" Text="DIAGNOSTIC" Style="{DynamicResource SectionLabel}"/>
-                <Border Style="{DynamicResource Card}">
+                <Border Style="{DynamicResource LCardBorder}" Padding="20,14" Margin="0,0,0,12">
                     <StackPanel>
-                        <CheckBox x:Name="ChkDebugLog" Content="Journal detaille" Style="{DynamicResource DarkCheckBox}"/>
-                        <TextBlock x:Name="LblDebugLogHint" Text="" FontSize="11" Foreground="{DynamicResource TextDim}"
-                                   Margin="20,0,0,8" TextWrapping="Wrap"/>
-                        <CheckBox x:Name="ChkBackgroundTasks" Content="Actions en arriere-plan" Style="{DynamicResource DarkCheckBox}"/>
-                        <TextBlock x:Name="LblBackgroundTasksHint" Text="" FontSize="11" Foreground="{DynamicResource TextDim}"
-                                   Margin="20,0,0,8" TextWrapping="Wrap"/>
+                        <TextBlock x:Name="LblSecDiagnostic" Text="Diagnostic" Style="{DynamicResource LSectionTitle}"/>
+                        <CheckBox x:Name="ChkDebugLog" Content="Journal détaillé" Style="{DynamicResource LCheckBox}"/>
+                        <TextBlock x:Name="LblDebugLogHint" Text="" Style="{DynamicResource LHint}" Margin="24,2,0,10"/>
+                        <CheckBox x:Name="ChkBackgroundTasks" Content="Actions en arrière-plan" Style="{DynamicResource LCheckBox}"/>
+                        <TextBlock x:Name="LblBackgroundTasksHint" Text="" Style="{DynamicResource LHint}" Margin="24,2,0,10"/>
+                        <Grid Margin="0,0,0,10">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*"/>
+                                <ColumnDefinition Width="96"/>
+                            </Grid.ColumnDefinitions>
+                            <TextBlock x:Name="LblTaskTimeout" Text="Durée maximale d'une tâche (minutes, 0 = illimitée)"
+                                       Style="{DynamicResource LFieldLabel}" VerticalAlignment="Center" Margin="0,0,12,0"/>
+                            <TextBox x:Name="TxtTaskTimeout" Grid.Column="1" Style="{DynamicResource LTextBox}" TextAlignment="Center"
+                                     AutomationProperties.LabeledBy="{Binding ElementName=LblTaskTimeout}"/>
+                        </Grid>
+                        <TextBlock x:Name="LblTaskTimeoutHint" Text="" Style="{DynamicResource LHint}" Margin="0,0,0,10"/>
                         <Button x:Name="BtnOpenLogs" Content="Ouvrir le dossier des journaux" HorizontalAlignment="Left"
-                                Style="{DynamicResource SmallButton}"/>
+                                Style="{DynamicResource LSecondaryButton}"/>
                     </StackPanel>
                 </Border>
 
                 <!-- TABLEAU DE BORD -->
-                <TextBlock x:Name="LblSecDashboard" Text="TABLEAU DE BORD" Style="{DynamicResource SectionLabel}"/>
-                <Border Style="{DynamicResource Card}">
+                <Border Style="{DynamicResource LCardBorder}" Padding="20,14" Margin="0,0,0,12">
                     <StackPanel>
-                        <CheckBox x:Name="ChkDbRefresh" Content="Analyser a la connexion" Style="{DynamicResource DarkCheckBox}"/>
-                        <CheckBox x:Name="ChkDbRetention" Content="Inclure la retention" Style="{DynamicResource DarkCheckBox}"/>
+                        <TextBlock x:Name="LblSecDashboard" Text="Tableau de bord" Style="{DynamicResource LSectionTitle}"/>
+                        <CheckBox x:Name="ChkDbRefresh" Content="Analyser à la connexion" Style="{DynamicResource LCheckBox}" Margin="0,0,0,6"/>
+                        <CheckBox x:Name="ChkDbRetention" Content="Inclure la rétention" Style="{DynamicResource LCheckBox}" Margin="0,0,0,6"/>
                         <Grid Margin="0,4,0,0">
                             <Grid.ColumnDefinitions>
                                 <ColumnDefinition Width="*"/>
-                                <ColumnDefinition Width="90"/>
+                                <ColumnDefinition Width="96"/>
                             </Grid.ColumnDefinitions>
                             <Grid.RowDefinitions>
                                 <RowDefinition/>
                                 <RowDefinition/>
                             </Grid.RowDefinitions>
-                            <TextBlock x:Name="LblDbLicDays" Text="Alerte licence (jours)" Style="{DynamicResource FieldLabel}"
-                                       VerticalAlignment="Center"/>
-                            <TextBox x:Name="TxtDbLicDays" Grid.Column="1" Style="{DynamicResource DarkTextBox}"
-                                     TextAlignment="Center" Margin="0,4"/>
-                            <TextBlock x:Name="LblDbRetDays" Grid.Row="1" Text="Alerte retention (jours)"
-                                       Style="{DynamicResource FieldLabel}" VerticalAlignment="Center"/>
-                            <TextBox x:Name="TxtDbRetDays" Grid.Row="1" Grid.Column="1" Style="{DynamicResource DarkTextBox}"
-                                     TextAlignment="Center" Margin="0,4"/>
+                            <TextBlock x:Name="LblDbLicDays" Text="Alerte licence (jours)" Style="{DynamicResource LFieldLabel}"
+                                       VerticalAlignment="Center" Margin="0,4,12,4"/>
+                            <TextBox x:Name="TxtDbLicDays" Grid.Column="1" Style="{DynamicResource LTextBox}"
+                                     TextAlignment="Center" Margin="0,4"
+                                     AutomationProperties.LabeledBy="{Binding ElementName=LblDbLicDays}"/>
+                            <TextBlock x:Name="LblDbRetDays" Grid.Row="1" Text="Alerte rétention (jours)"
+                                       Style="{DynamicResource LFieldLabel}" VerticalAlignment="Center" Margin="0,4,12,4"/>
+                            <TextBox x:Name="TxtDbRetDays" Grid.Row="1" Grid.Column="1" Style="{DynamicResource LTextBox}"
+                                     TextAlignment="Center" Margin="0,4"
+                                     AutomationProperties.LabeledBy="{Binding ElementName=LblDbRetDays}"/>
                         </Grid>
                     </StackPanel>
                 </Border>
 
                 <!-- MISES A JOUR -->
-                <TextBlock x:Name="LblSecUpdate" Text="MISES A JOUR" Style="{DynamicResource SectionLabel}"/>
-                <Border Style="{DynamicResource Card}">
-                    <CheckBox x:Name="ChkAutoUpdate" Content="Verifier les mises a jour" Style="{DynamicResource DarkCheckBox}"/>
+                <Border Style="{DynamicResource LCardBorder}" Padding="20,14" Margin="0,0,0,12">
+                    <StackPanel>
+                        <TextBlock x:Name="LblSecUpdate" Text="Mises à jour" Style="{DynamicResource LSectionTitle}"/>
+                        <CheckBox x:Name="ChkAutoUpdate" Content="Vérifier les mises à jour" Style="{DynamicResource LCheckBox}"/>
+                    </StackPanel>
+                </Border>
+
+                <!-- A PROPOS -->
+                <Border Style="{DynamicResource LCardBorder}" Padding="20,14">
+                    <StackPanel>
+                        <TextBlock x:Name="LblSecAbout" Text="À propos" Style="{DynamicResource LSectionTitle}"/>
+                        <TextBlock x:Name="LblAboutVersion" Text="Milestone Toolkit" FontWeight="SemiBold"/>
+                        <TextBlock x:Name="LblAboutAuthor" Text="Tony MATTINA" Style="{DynamicResource LHint}" Margin="0,4,0,0"/>
+                        <TextBlock x:Name="LblAboutLicense" Text="Licence MIT" Style="{DynamicResource LHint}" Margin="0,2,0,10"/>
+                        <StackPanel Orientation="Horizontal">
+                            <Button x:Name="BtnAboutLogs" Content="Dossier des journaux" Style="{DynamicResource LSecondaryButton}" Margin="0,0,12,0"/>
+                            <Button x:Name="BtnGitHub" Content="GitHub" Style="{DynamicResource LLinkButton}" VerticalAlignment="Center"/>
+                        </StackPanel>
+                    </StackPanel>
                 </Border>
             </StackPanel>
         </ScrollViewer>

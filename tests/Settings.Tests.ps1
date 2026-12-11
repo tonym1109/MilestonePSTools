@@ -199,3 +199,27 @@ Describe 'Resolve-DefaultLanguage' {
         Resolve-DefaultLanguage -CultureName ''      | Should -Be 'en'
     }
 }
+
+Describe 'Position de la fenetre principale' {
+    It 'n a aucune position memorisee par defaut' {
+        $d = Get-DefaultSettings
+        $d.window.width | Should -Be 0
+        $d.window.lastPage | Should -Be 'Home'
+        $d.window.maximized | Should -BeFalse
+    }
+    It 'conserve une position valide (y compris un ecran a gauche du principal)' {
+        $s = Test-ToolkitSettings @{ window = @{ left = -1500; top = 40; width = 1200; height = 760; maximized = 'true'; lastPage = 'Cameras' } }
+        $s.window.left | Should -Be -1500
+        $s.window.width | Should -Be 1200
+        $s.window.maximized | Should -BeTrue
+        $s.window.lastPage | Should -Be 'Cameras'
+    }
+    It 'oublie une taille trop petite ou illisible' {
+        (Test-ToolkitSettings @{ window = @{ width = 50; height = 900 } }).window.width | Should -Be 0
+        (Test-ToolkitSettings @{ window = @{ width = 'abc'; height = 900 } }).window.height | Should -Be 0
+    }
+    It 'remplace une page inconnue par l accueil et normalise la casse' {
+        (Test-ToolkitSettings @{ window = @{ lastPage = 'Pirate' } }).window.lastPage | Should -Be 'Home'
+        (Test-ToolkitSettings @{ window = @{ lastPage = 'journal' } }).window.lastPage | Should -Be 'Journal'
+    }
+}

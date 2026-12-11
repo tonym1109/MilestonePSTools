@@ -25,6 +25,8 @@ $script:AllowedCsvDelimiters = @(';', ',', "`t", '|')
 $script:AllowedCsvEncodings  = @('UTF8', 'Unicode', 'Default', 'ASCII')
 $script:AllowedAuthModes     = @('windows', 'windowsOther', 'basic')
 $script:MaxRecentServers     = 10
+# Pages de la fenetre principale (derniere page ouverte memorisee)
+$script:AllowedPages         = @('Home', 'Cameras', 'Exports', 'Changes', 'Journal')
 
 function Get-DefaultSettings {
     <#
@@ -62,6 +64,15 @@ function Get-DefaultSettings {
             companyName = ''              # Affiche dans le titre et les rapports
         }
         lastExportPreset = ''
+        # Taille et position de la fenetre principale a la fermeture (width = 0 : jamais memorisee)
+        window          = [ordered]@{
+            left      = 0
+            top       = 0
+            width     = 0
+            height    = 0
+            maximized = $false
+            lastPage  = 'Home'
+        }
     }
 }
 
@@ -253,6 +264,19 @@ function Test-ToolkitSettings {
     $s.branding.companyName = if ($company.Length -gt 60) { $company.Substring(0, 60) } else { $company }
 
     $s.lastExportPreset = "$($s.lastExportPreset)"
+
+    # Fenetre : valeurs absurdes (fichier edite a la main, ecran 8K...) => non memorisee.
+    # La remise a l'ecran (second ecran debranche) se fait a l'ouverture (Get-SafeWindowPlacement).
+    $s.window.left   = ConvertTo-SafeInt $s.window.left   0 -32000 32000
+    $s.window.top    = ConvertTo-SafeInt $s.window.top    0 -32000 32000
+    $s.window.width  = ConvertTo-SafeInt $s.window.width  0 0 20000
+    $s.window.height = ConvertTo-SafeInt $s.window.height 0 0 20000
+    if ($s.window.width -lt 400 -or $s.window.height -lt 300) {
+        $s.window.width = 0; $s.window.height = 0
+    }
+    $s.window.maximized = ConvertTo-SafeBool $s.window.maximized $d.window.maximized
+    $page = @($script:AllowedPages | Where-Object { $_ -eq "$($s.window.lastPage)" }) | Select-Object -First 1
+    $s.window.lastPage  = if ($page) { $page } else { $d.window.lastPage }
     return $s
 }
 
