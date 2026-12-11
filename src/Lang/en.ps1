@@ -716,3 +716,4 @@ $script:T['SC_AppUpdateNoHash']     = "Update refused: the release notes contain
 $script:T['SC_AppUpdateBadLayout']  = 'Update refused: the archive does not contain the expected Milestone Toolkit files ({0}).'
 $script:T['SC_AppUpdateCancelled']  = 'Closing cancelled: the prepared update was discarded.'
 $script:T['LN_ModuleOutOfRange']    = '{0} (untested version, expected {1})'
+$script:T['Err_ExportCsv']          = 'ERROR: CSV export failed: {0}'

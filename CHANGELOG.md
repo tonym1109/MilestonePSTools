@@ -1,5 +1,36 @@
 ﻿# Release Notes
 
+## v5.2.0
+> Suite de l'audit : mise a jour securisee, robustesse sur les grands sites, interface harmonisee (thème clair partout, accents, vraies confirmations).
+
+### Securite et fiabilite
+- **Mise a jour** : l'empreinte SHA256 est obligatoire ; seules les adresses exactes du depot GitHub sont acceptees (redirections verifiees une a une) ; l'archive doit contenir les fichiers de l'outil. Le programme de mise a jour ne demarre qu'apres la fermeture definitive de la fenetre, attend la fin du processus (60 s max) et restaure a l'identique en cas d'echec.
+- **Fichiers temporaires** de l'inventaire Excel : un dossier dedie (nom aleatoire) supprime a la fin, meme en cas d'erreur (il peut contenir des mots de passe). Chemins entre guillemets (profils Windows avec espace).
+- **Lanceur .bat** : fonctionne avec une apostrophe dans le chemin du dossier.
+- **Journal** : une ligne ERREUR n'est plus accompagnee d'une erreur ancienne sans rapport.
+- **Pack diagnostic** : masque aussi IPv6, adresses MAC, URL, noms des serveurs d'enregistrement et des cameras, dernier utilisateur et serveurs recents.
+- **Modules** : fourchette de versions testees (MilestonePSTools 23.2.0 a 25.x, ImportExcel 7.1.0 a 7.x) ; une version hors fourchette affiche un avertissement sans bloquer.
+
+### Grands sites
+- **Duree maximale par tache** (parametre, 60 min par defaut, 0 = illimitee) avec arret force 30 s apres la demande d'annulation ; la file continue. Meme arret force quand une tache ignore "Annuler".
+- **Fermeture** : les taches sont arretees avant la deconnexion du serveur.
+- **Captures** : cameras desactivees ignorees, cameras hors ligne ignorees en direct, serveur d'enregistrement lent ignore apres 3 echecs, progression affichee.
+- Les cameras sont identifiees par leur **identifiant** (deux cameras de meme nom ne se melangent plus). Les fichiers de capture sont nommes `Nom_<id court>`.
+- Un serveur d'enregistrement injoignable ne vide plus les details de toutes les cameras.
+
+### Interface
+- Parametres et dialogues (choix des colonnes, alarmes) au **style clair** ; textes d'aide plus lisibles (contraste 4,5:1).
+- **Fenetres de confirmation** maison : boutons explicites ("Creer les 12 groupes" / "Annuler"), Annuler par defaut pour les actions qui modifient le serveur, toujours devant la fenetre principale, "Voir les details" pour les erreurs.
+- **Textes francais accentues** et vocabulaire harmonise, une phrase d'aide sous chaque titre de page.
+- La fenetre **memorise** sa taille, sa position et la derniere page.
+- Raccourcis **F5** (analyser), **Ctrl+F** (rechercher), **Ctrl+,** (parametres) ; noms accessibles traduits.
+- Le bouton de la barre des taches **clignote** a la fin d'une tache si la fenetre n'est pas active.
+- Section **A propos** dans les parametres ; demarrage et page Cameras adaptes aux petits ecrans.
+
+### Methode
+- Formulaires GitHub de signalement de bug (avec pack diagnostic) et de suggestion.
+- 136 tests supplementaires (376 au total) ; avertissements de l'analyse du code affiches dans la CI.
+
 ## v5.1.0
 > Nouvelle interface (style Windows 11), une seule fenetre de demarrage avec connexion integree, actions en arriere-plan (la fenetre ne se fige plus), analyse de sante a la demande.
 

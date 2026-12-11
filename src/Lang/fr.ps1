@@ -716,3 +716,4 @@ $script:T['SC_AppUpdateNoHash']     = "Mise à jour refusée : les notes de la r
 $script:T['SC_AppUpdateBadLayout']  = "Mise à jour refusée : l'archive ne contient pas les fichiers attendus de Milestone Toolkit ({0})."
 $script:T['SC_AppUpdateCancelled']  = 'Fermeture annulée : la mise à jour préparée est abandonnee.'
 $script:T['LN_ModuleOutOfRange']    = '{0} (version non testée, attendu {1})'
+$script:T['Err_ExportCsv']          = 'ERREUR : échec de l''export CSV : {0}'

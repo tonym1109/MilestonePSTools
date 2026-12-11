@@ -84,7 +84,8 @@ function Show-AlarmBuilderDialog {
     }
 
     $script:_AL_Existing = @()
-    try { $script:_AL_Existing = @(Get-VmsAlarmDefinition | Sort-Object Name) } catch {}
+    try { $script:_AL_Existing = @(Get-VmsAlarmDefinition | Sort-Object Name) }
+    catch { Write-ActivityLog "Alarmes existantes illisibles : $($_.Exception.Message)" -Level DEBUG }
 
     $script:_AL_EventMap    = @{}
     $script:_AL_SelCameras  = @()
@@ -474,7 +475,7 @@ function New-BulkAlarm {
                 try { Remove-VmsAlarmDefinition -AlarmDefinition $_ -ErrorAction Stop }
                 catch { $_ | Remove-VmsAlarmDefinition -ErrorAction SilentlyContinue }
             }
-        } catch {}
+        } catch { Write-ActivityLog "Nettoyage de l'alarme de test impossible : $($_.Exception.Message)" -Level DEBUG }
     }
 
     # --- Creation, a partir du plan calcule plus haut
