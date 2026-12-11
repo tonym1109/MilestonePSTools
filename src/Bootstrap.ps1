@@ -56,37 +56,44 @@ if ($PSVersionTable.PSVersion.Major -ge 6 -and -not $IsWindows) {
 }
 
 try {
-    . (Join-Path $AppRoot 'src/Core/RequiredModules.ps1')
-    . (Join-Path $AppRoot 'src/Core/Show-LanguagePicker.ps1')
-    . (Join-Path $AppRoot 'src/Core/Show-StartupCheck.ps1')
+    foreach ($core in @('RequiredModules', 'Initialize-Modules', 'ModuleSetup', 'UpdateCheck', 'ServerConnection',
+                        'Settings', 'UiHelpers', 'Show-Launcher')) {
+        . (Join-Path $AppRoot "src/Core/$core.ps1")
+    }
 
     # Parametres utilisateur (UserData/settings.json, migres depuis l'ancien config.json)
-    . (Join-Path $AppRoot 'src/Core/Settings.ps1')
     $script:Settings = Read-ToolkitSettings -AppRoot $AppRoot
-    $script:Lang     = $script:Settings.language
 
-    # Premier lancement : choix de la langue, memorise pour les demarrages suivants
-    if (-not $script:Lang) {
-        $script:Lang = Show-LanguagePicker
-        $script:Settings.language = $script:Lang
+    # Premier lancement : langue deduite de celle de Windows (modifiable dans la fenetre
+    # de demarrage), memorisee pour les demarrages suivants. Plus de fenetre de choix.
+    if (-not $script:Settings.language) {
+        $script:Settings.language = Resolve-DefaultLanguage
         try { $script:Settings = Save-ToolkitSettings -AppRoot $AppRoot -Settings $script:Settings }
         catch { Write-Verbose "Langue non memorisee : $_" }
     }
-
+    $script:Lang = $script:Settings.language
     . (Join-Path $AppRoot "src/Lang/$script:Lang.ps1")
 
-    $shouldContinue = Show-StartupCheck -AppRoot $AppRoot -Settings $script:Settings
+    # UNE seule fenetre : verifications, mise a jour (en fond) puis connexion.
+    # Au retour, les modules sont charges et la connexion est etablie.
+    $launch = Show-Launcher -AppRoot $AppRoot -Settings $script:Settings
 }
 catch {
-    Write-ToolkitErrorLog $_ -Context 'Demarrage (verifications, langue)'
+    Write-ToolkitErrorLog $_ -Context 'Demarrage (fenetre de demarrage)'
     Show-FatalError "Startup error: $_`n`nLogs: $script:ToolkitLogDirectory"
     exit 1
 }
 
-if (-not $shouldContinue) { exit 0 }
+# Fenetre fermee sans connexion : ce n'est pas une erreur
+if ($launch.Result -ne 'connected') { exit 0 }
+$script:Lang          = $launch.Lang
+$script:PendingUpdate = $launch.PendingUpdate
 
 try {
-    & (Join-Path $AppRoot 'src/App.ps1') -RootPath $AppRoot -Lang $script:Lang
+    # -Preconnected : modules deja charges et serveur deja connecte par le Launcher.
+    # -PendingUpdate : mise a jour detectee en arriere-plan, proposee dans la fenetre principale.
+    & (Join-Path $AppRoot 'src/App.ps1') -RootPath $AppRoot -Lang $script:Lang `
+        -Preconnected -PendingUpdate $script:PendingUpdate
 }
 catch {
     Write-ToolkitErrorLog $_ -Context 'Erreur fatale (application)'

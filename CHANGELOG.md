@@ -1,5 +1,23 @@
 ﻿# Release Notes
 
+## Non publie
+> Une seule fenetre de demarrage : verifications automatiques puis connexion au serveur.
+
+### Nouveautes
+- **Fenetre de demarrage unique** (Launcher) : remplace le choix de langue, l'ecran de verification des dependances et le dialogue de connexion Milestone. Les modules sont verifies et installes automatiquement (si Internet), sans clic sur "Lancer".
+- **Connexion integree** : serveur (liste des 10 derniers serveurs, saisie libre, "srv01" devient "http://srv01"), compte Windows courant, autre compte Windows ou utilisateur Milestone, option "se connecter automatiquement la prochaine fois" (compte Windows courant uniquement, annulable pendant 3 secondes). Les erreurs restent affichees sous le bouton, avec nouvelle tentative possible. Le dialogue de connexion Milestone reste accessible par un lien.
+- **Mise a jour non bloquante** : la recherche se fait en arriere-plan ; la mise a jour est proposee dans la fenetre principale, une fois connecte.
+- **Langue** : selecteur dans le pied de la fenetre (changement immediat) ; au premier lancement, langue de Windows (fr, sinon en).
+- **Options de demarrage** : preparation du cache hors ligne, nouvelle verification.
+- Lancement sans fenetre console quand rien ne doit etre extrait.
+
+### Parametres
+- Nouveaux : `recentServers`, `lastServer`, `authMode`, `lastUser` (jamais de mot de passe), `autoConnect` (remplace `autoLogin`, migre automatiquement).
+
+### Interne
+- Suppression de `Show-StartupCheck.ps1` et `Show-LanguagePicker.ps1` ; logique decoupee en `ModuleSetup.ps1`, `UpdateCheck.ps1`, `ServerConnection.ps1` (testees) et `Show-Launcher.ps1` (interface). Styles clairs du Launcher dans `Theme.xaml` (cles `L*`).
+- `App.ps1` : parametres `-Preconnected` et `-PendingUpdate` ; `Connect-Toolkit` conserve pour le bouton "Changer de serveur".
+
 ## v5.0.0
 > Refonte : tableau de bord sante, parametres dans l'interface, prereglages d'export, mode simulation.
 

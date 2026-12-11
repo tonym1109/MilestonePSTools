@@ -290,4 +290,195 @@
         <Setter Property="Padding" Value="0"/>
         <Setter Property="ItemContainerStyle" Value="{StaticResource FlatTab}"/>
     </Style>
+
+    <!-- ============================================================
+         FENETRE DE DEMARRAGE (Launcher.xaml) : style clair Windows 11.
+         Cles prefixees L pour ne pas toucher au theme sombre de la fenetre principale.
+         ============================================================ -->
+    <SolidColorBrush x:Key="LBg"          Color="#F3F4F6"/>
+    <SolidColorBrush x:Key="LCard"        Color="#FFFFFF"/>
+    <SolidColorBrush x:Key="LBorder"      Color="#E1E4E8"/>
+    <SolidColorBrush x:Key="LFieldBorder" Color="#D5D9DE"/>
+    <SolidColorBrush x:Key="LFooter"      Color="#FAFBFC"/>
+    <SolidColorBrush x:Key="LAccent"      Color="#005FB8"/>
+    <SolidColorBrush x:Key="LAccentHover" Color="#0A6ACB"/>
+    <SolidColorBrush x:Key="LAccentDown"  Color="#004F9A"/>
+    <SolidColorBrush x:Key="LText"        Color="#1B1F24"/>
+    <SolidColorBrush x:Key="LTextSoft"    Color="#3A3F47"/>
+    <SolidColorBrush x:Key="LTextMuted"   Color="#5C6370"/>
+    <SolidColorBrush x:Key="LOk"          Color="#0F7B0F"/>
+    <SolidColorBrush x:Key="LError"       Color="#B3261E"/>
+    <SolidColorBrush x:Key="LErrorBg"     Color="#FDECEA"/>
+    <SolidColorBrush x:Key="LInfoBg"      Color="#E8F1FB"/>
+    <SolidColorBrush x:Key="LInfoText"    Color="#12385E"/>
+    <SolidColorBrush x:Key="LWarnBg"      Color="#FFF4DC"/>
+    <SolidColorBrush x:Key="LWarnText"    Color="#6B4200"/>
+
+    <Style x:Key="LLabel" TargetType="TextBlock">
+        <Setter Property="FontFamily" Value="Segoe UI Variable, Segoe UI"/>
+        <Setter Property="FontSize"   Value="14"/>
+        <Setter Property="Foreground" Value="{DynamicResource LText}"/>
+        <Setter Property="TextWrapping" Value="Wrap"/>
+    </Style>
+
+    <!-- Carte blanche (rayon 8) -->
+    <Style x:Key="LCardBorder" TargetType="Border">
+        <Setter Property="Background" Value="{DynamicResource LCard}"/>
+        <Setter Property="BorderBrush" Value="{DynamicResource LBorder}"/>
+        <Setter Property="BorderThickness" Value="1"/>
+        <Setter Property="CornerRadius" Value="8"/>
+        <Setter Property="Padding" Value="16,6"/>
+    </Style>
+
+    <!-- Bouton principal bleu (rayon 4) -->
+    <Style x:Key="LPrimaryButton" TargetType="Button">
+        <Setter Property="Background" Value="{DynamicResource LAccent}"/>
+        <Setter Property="Foreground" Value="#FFFFFF"/>
+        <Setter Property="FontFamily" Value="Segoe UI Variable, Segoe UI"/>
+        <Setter Property="FontSize" Value="14"/>
+        <Setter Property="FontWeight" Value="SemiBold"/>
+        <Setter Property="Padding" Value="22,0"/>
+        <Setter Property="MinHeight" Value="40"/>
+        <Setter Property="Cursor" Value="Hand"/>
+        <Setter Property="BorderThickness" Value="0"/>
+        <Setter Property="Template">
+            <Setter.Value>
+                <ControlTemplate TargetType="Button">
+                    <Border x:Name="bd" Background="{TemplateBinding Background}" CornerRadius="4"
+                            Padding="{TemplateBinding Padding}">
+                        <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                    </Border>
+                    <ControlTemplate.Triggers>
+                        <Trigger Property="IsMouseOver" Value="True">
+                            <Setter TargetName="bd" Property="Background" Value="{DynamicResource LAccentHover}"/>
+                        </Trigger>
+                        <Trigger Property="IsPressed" Value="True">
+                            <Setter TargetName="bd" Property="Background" Value="{DynamicResource LAccentDown}"/>
+                        </Trigger>
+                        <Trigger Property="IsEnabled" Value="False">
+                            <Setter Property="Opacity" Value="0.45"/>
+                        </Trigger>
+                    </ControlTemplate.Triggers>
+                </ControlTemplate>
+            </Setter.Value>
+        </Setter>
+    </Style>
+
+    <!-- Bouton secondaire (contour gris, rayon 4) -->
+    <Style x:Key="LSecondaryButton" TargetType="Button">
+        <Setter Property="Background" Value="{DynamicResource LCard}"/>
+        <Setter Property="Foreground" Value="{DynamicResource LText}"/>
+        <Setter Property="BorderBrush" Value="{DynamicResource LFieldBorder}"/>
+        <Setter Property="BorderThickness" Value="1"/>
+        <Setter Property="FontFamily" Value="Segoe UI Variable, Segoe UI"/>
+        <Setter Property="FontSize" Value="13"/>
+        <Setter Property="Padding" Value="16,0"/>
+        <Setter Property="MinHeight" Value="32"/>
+        <Setter Property="Cursor" Value="Hand"/>
+        <Setter Property="Template">
+            <Setter.Value>
+                <ControlTemplate TargetType="Button">
+                    <Border x:Name="bd" Background="{TemplateBinding Background}"
+                            BorderBrush="{TemplateBinding BorderBrush}"
+                            BorderThickness="{TemplateBinding BorderThickness}" CornerRadius="4"
+                            Padding="{TemplateBinding Padding}">
+                        <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                    </Border>
+                    <ControlTemplate.Triggers>
+                        <Trigger Property="IsMouseOver" Value="True">
+                            <Setter TargetName="bd" Property="Background" Value="{DynamicResource LBg}"/>
+                        </Trigger>
+                        <Trigger Property="IsEnabled" Value="False">
+                            <Setter Property="Opacity" Value="0.45"/>
+                        </Trigger>
+                    </ControlTemplate.Triggers>
+                </ControlTemplate>
+            </Setter.Value>
+        </Setter>
+    </Style>
+
+    <!-- Lien cliquable (bouton sans cadre, texte bleu souligne au survol) -->
+    <Style x:Key="LLinkButton" TargetType="Button">
+        <Setter Property="Foreground" Value="{DynamicResource LAccent}"/>
+        <Setter Property="FontFamily" Value="Segoe UI Variable, Segoe UI"/>
+        <Setter Property="FontSize" Value="13"/>
+        <Setter Property="Cursor" Value="Hand"/>
+        <Setter Property="Background" Value="Transparent"/>
+        <Setter Property="BorderThickness" Value="0"/>
+        <Setter Property="Template">
+            <Setter.Value>
+                <ControlTemplate TargetType="Button">
+                    <TextBlock x:Name="tb" Foreground="{TemplateBinding Foreground}" TextWrapping="Wrap">
+                        <ContentPresenter RecognizesAccessKey="False"/>
+                    </TextBlock>
+                    <ControlTemplate.Triggers>
+                        <Trigger Property="IsMouseOver" Value="True">
+                            <Setter TargetName="tb" Property="TextDecorations" Value="Underline"/>
+                        </Trigger>
+                        <Trigger Property="IsEnabled" Value="False">
+                            <Setter Property="Opacity" Value="0.45"/>
+                        </Trigger>
+                    </ControlTemplate.Triggers>
+                </ControlTemplate>
+            </Setter.Value>
+        </Setter>
+    </Style>
+
+    <!-- Champs de saisie : fond blanc, filet bleu en bas au focus -->
+    <Style x:Key="LTextBox" TargetType="TextBox">
+        <Setter Property="Background" Value="{DynamicResource LCard}"/>
+        <Setter Property="Foreground" Value="{DynamicResource LText}"/>
+        <Setter Property="BorderBrush" Value="{DynamicResource LFieldBorder}"/>
+        <Setter Property="FontFamily" Value="Segoe UI Variable, Segoe UI"/>
+        <Setter Property="FontSize" Value="14"/>
+        <Setter Property="MinHeight" Value="34"/>
+        <Setter Property="Padding" Value="8,0"/>
+        <Setter Property="VerticalContentAlignment" Value="Center"/>
+        <Style.Triggers>
+            <Trigger Property="IsKeyboardFocused" Value="True">
+                <Setter Property="BorderBrush" Value="{DynamicResource LAccent}"/>
+            </Trigger>
+        </Style.Triggers>
+    </Style>
+
+    <Style x:Key="LPasswordBox" TargetType="PasswordBox">
+        <Setter Property="Background" Value="{DynamicResource LCard}"/>
+        <Setter Property="Foreground" Value="{DynamicResource LText}"/>
+        <Setter Property="BorderBrush" Value="{DynamicResource LFieldBorder}"/>
+        <Setter Property="FontFamily" Value="Segoe UI Variable, Segoe UI"/>
+        <Setter Property="FontSize" Value="14"/>
+        <Setter Property="MinHeight" Value="34"/>
+        <Setter Property="Padding" Value="8,0"/>
+        <Setter Property="VerticalContentAlignment" Value="Center"/>
+        <Style.Triggers>
+            <Trigger Property="IsKeyboardFocused" Value="True">
+                <Setter Property="BorderBrush" Value="{DynamicResource LAccent}"/>
+            </Trigger>
+        </Style.Triggers>
+    </Style>
+
+    <Style x:Key="LComboBox" TargetType="ComboBox">
+        <Setter Property="Foreground" Value="{DynamicResource LText}"/>
+        <Setter Property="Background" Value="{DynamicResource LCard}"/>
+        <Setter Property="BorderBrush" Value="{DynamicResource LFieldBorder}"/>
+        <Setter Property="FontFamily" Value="Segoe UI Variable, Segoe UI"/>
+        <Setter Property="FontSize" Value="14"/>
+        <Setter Property="MinHeight" Value="34"/>
+        <Setter Property="VerticalContentAlignment" Value="Center"/>
+    </Style>
+
+    <Style x:Key="LRadioButton" TargetType="RadioButton">
+        <Setter Property="Foreground" Value="{DynamicResource LText}"/>
+        <Setter Property="FontFamily" Value="Segoe UI Variable, Segoe UI"/>
+        <Setter Property="FontSize" Value="14"/>
+        <Setter Property="Margin" Value="0,4"/>
+        <Setter Property="VerticalContentAlignment" Value="Center"/>
+    </Style>
+
+    <Style x:Key="LCheckBox" TargetType="CheckBox">
+        <Setter Property="Foreground" Value="{DynamicResource LText}"/>
+        <Setter Property="FontFamily" Value="Segoe UI Variable, Segoe UI"/>
+        <Setter Property="FontSize" Value="14"/>
+        <Setter Property="VerticalContentAlignment" Value="Center"/>
+    </Style>
 </ResourceDictionary>

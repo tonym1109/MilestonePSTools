@@ -1,7 +1,7 @@
 ﻿<#
 .SYNOPSIS
     Applique une mise a jour de Milestone Toolkit apres que le processus principal a quitte.
-    Appele par le bouton de mise a jour dans Show-StartupCheck — ne pas executer directement.
+    Appele par le bouton de mise a jour dans Show-Launcher/UpdateCheck — ne pas executer directement.
 .PARAMETER Target
     Dossier racine de l'installation a mettre a jour.
 .PARAMETER Source

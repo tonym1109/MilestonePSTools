@@ -23,6 +23,8 @@ $script:SettingsSchemaVersion = 1
 $script:AllowedLanguages     = @('fr', 'en')
 $script:AllowedCsvDelimiters = @(';', ',', "`t", '|')
 $script:AllowedCsvEncodings  = @('UTF8', 'Unicode', 'Default', 'ASCII')
+$script:AllowedAuthModes     = @('windows', 'windowsOther', 'basic')
+$script:MaxRecentServers     = 10
 
 function Get-DefaultSettings {
     <#
@@ -41,7 +43,11 @@ function Get-DefaultSettings {
         snapshotQuality = 95
         csvDelimiter    = ';'
         csvEncoding     = 'UTF8'
-        autoLogin       = $false
+        autoConnect     = $false          # Reconnexion automatique au dernier serveur (remplace autoLogin)
+        authMode        = 'windows'       # windows | windowsOther | basic
+        lastServer      = ''
+        recentServers   = @()             # 10 max, le plus recent en premier
+        lastUser        = ''              # Jamais de mot de passe memorise
         simulationMode  = $false          # Actions qui modifient le serveur : simulees seulement
         debugLogging    = $false          # Journal detaille (diagnostic) : plus verbeux, a activer sur demande
         autoUpdate      = [ordered]@{ enabled = $true }
@@ -137,6 +143,68 @@ function ConvertTo-SafeBool {
     return $Default
 }
 
+function ConvertTo-RecentServerList {
+    <#
+    .SYNOPSIS
+        Nettoie une liste de serveurs lue dans le JSON : textes non vides, sans doublon
+        (casse ignoree), 10 au maximum. Accepte aussi un simple texte (fichier edite a la main).
+    #>
+    param($Servers)
+    $out = [System.Collections.Generic.List[string]]::new()
+    foreach ($item in @($Servers)) {
+        $name = "$item".Trim()
+        if ($name.Length -eq 0 -or $name.Length -gt 255) { continue }
+        if ($out | Where-Object { $_ -ieq $name }) { continue }
+        if ($out.Count -ge $script:MaxRecentServers) { break }
+        $out.Add($name)
+    }
+    # Pas de virgule : l'appelant entoure l'appel de @() (sinon tableau imbrique)
+    return $out.ToArray()
+}
+
+function Add-RecentServer {
+    <#
+    .SYNOPSIS
+        Place $Server en tete de la liste des serveurs recents (sans doublon, casse ignoree,
+        10 au maximum). Retourne la nouvelle liste ; l'originale n'est pas modifiee.
+    #>
+    param(
+        $Recent,
+        [string]$Server
+    )
+    $name = "$Server".Trim()
+    if ($name.Length -eq 0) { return @(ConvertTo-RecentServerList -Servers $Recent) }
+    $all = @($name) + @($Recent)
+    return @(ConvertTo-RecentServerList -Servers $all)
+}
+
+function ConvertTo-ServerUri {
+    <#
+    .SYNOPSIS
+        Normalise une adresse saisie par l'utilisateur : "srv01" devient "http://srv01".
+        Retourne $null si l'adresse est vide ou invalide. Seuls http et https sont acceptes.
+    #>
+    param([string]$Address)
+    $a = "$Address".Trim()
+    if ($a.Length -eq 0 -or $a -match '\s') { return $null }
+    if ($a -notmatch '^[A-Za-z][A-Za-z0-9+.-]*://') { $a = "http://$a" }
+    $uri = $null
+    if (-not [System.Uri]::TryCreate($a, [System.UriKind]::Absolute, [ref]$uri)) { return $null }
+    if ($uri.Scheme -notin @('http', 'https') -or [string]::IsNullOrEmpty($uri.Host)) { return $null }
+    return $a.TrimEnd('/')
+}
+
+function Resolve-DefaultLanguage {
+    <#
+    .SYNOPSIS
+        Langue par defaut au premier lancement : fr si la langue de Windows est le francais,
+        sinon en.
+    #>
+    param([string]$CultureName = [System.Globalization.CultureInfo]::CurrentUICulture.Name)
+    if ("$CultureName" -match '^(?i)fr') { return 'fr' }
+    return 'en'
+}
+
 function Test-ToolkitSettings {
     <#
     .SYNOPSIS
@@ -146,6 +214,14 @@ function Test-ToolkitSettings {
     param([Parameter(Mandatory)] [System.Collections.IDictionary]$Settings)
 
     $d = Get-DefaultSettings
+
+    # Migration : l'ancien reglage 'autoLogin' devient 'autoConnect'
+    if ($Settings.Contains('autoLogin') -and -not $Settings.Contains('autoConnect')) {
+        $copy = [ordered]@{}
+        foreach ($k in $Settings.Keys) { $copy[$k] = $Settings[$k] }
+        $copy['autoConnect'] = $Settings['autoLogin']
+        $Settings = $copy
+    }
     $s = Merge-Settings -Base $d -Override $Settings
 
     $s.schemaVersion   = $script:SettingsSchemaVersion
@@ -156,7 +232,11 @@ function Test-ToolkitSettings {
     $s.snapshotQuality = ConvertTo-SafeInt  $s.snapshotQuality $d.snapshotQuality 1 100
     $s.csvDelimiter    = if ("$($s.csvDelimiter)" -cin $script:AllowedCsvDelimiters) { "$($s.csvDelimiter)" } else { $d.csvDelimiter }
     $s.csvEncoding     = if ("$($s.csvEncoding)" -in $script:AllowedCsvEncodings) { "$($s.csvEncoding)" } else { $d.csvEncoding }
-    $s.autoLogin       = ConvertTo-SafeBool $s.autoLogin      $d.autoLogin
+    $s.autoConnect     = ConvertTo-SafeBool $s.autoConnect    $d.autoConnect
+    $s.authMode        = if ("$($s.authMode)" -in $script:AllowedAuthModes) { "$($s.authMode)" } else { $d.authMode }
+    $s.lastServer      = "$($s.lastServer)".Trim()
+    $s.lastUser        = "$($s.lastUser)".Trim()
+    $s.recentServers   = @(ConvertTo-RecentServerList -Servers $s.recentServers)
     $s.simulationMode  = ConvertTo-SafeBool $s.simulationMode $d.simulationMode
     $s.debugLogging    = ConvertTo-SafeBool $s.debugLogging   $d.debugLogging
 

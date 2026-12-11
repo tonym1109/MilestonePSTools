@@ -94,3 +94,99 @@ Describe 'New-OutputFilePath' {
         [System.IO.Path]::GetFileName($p) | Should -Be 'Etat.csv'
     }
 }
+
+Describe 'Reglages de connexion (demarrage)' {
+    It 'a des valeurs par defaut sures' {
+        $s = Get-DefaultSettings
+        $s.autoConnect | Should -BeFalse
+        $s.authMode    | Should -Be 'windows'
+        @($s.recentServers).Count | Should -Be 0
+        $s.lastServer  | Should -Be ''
+    }
+    It 'migre autoLogin vers autoConnect' {
+        (Test-ToolkitSettings @{ autoLogin = $true }).autoConnect | Should -BeTrue
+        (Test-ToolkitSettings @{ autoLogin = $true; autoConnect = $false }).autoConnect | Should -BeFalse
+    }
+    It 'rejette un mode d authentification inconnu' {
+        (Test-ToolkitSettings @{ authMode = 'ntlm' }).authMode  | Should -Be 'windows'
+        (Test-ToolkitSettings @{ authMode = 'basic' }).authMode | Should -Be 'basic'
+    }
+    It 'nettoie la liste des serveurs recents (vides, doublons, limite de 10)' {
+        $in = @('a', ' ', 'A', 'b') + (1..20 | ForEach-Object { "srv$_" })
+        $r = (Test-ToolkitSettings @{ recentServers = $in }).recentServers
+        @($r).Count | Should -Be 10
+        $r[0] | Should -Be 'a'
+        $r[1] | Should -Be 'b'
+    }
+    It 'accepte un serveur recent ecrit comme simple texte' {
+        @((Test-ToolkitSettings @{ recentServers = 'srv01' }).recentServers) | Should -Be @('srv01')
+    }
+    It 'conserve serveurs et utilisateur apres sauvegarde / lecture' {
+        $root = Join-Path ([System.IO.Path]::GetTempPath()) ("mt_" + [guid]::NewGuid().ToString('N'))
+        try {
+            $s = Get-DefaultSettings
+            $s.recentServers = @('srv01'); $s.lastServer = 'srv01'; $s.lastUser = 'DOM\tech'; $s.authMode = 'basic'
+            Save-ToolkitSettings -AppRoot $root -Settings $s | Out-Null
+            $r = Read-ToolkitSettings -AppRoot $root
+            @($r.recentServers) | Should -Be @('srv01')
+            $r.lastServer | Should -Be 'srv01'
+            $r.lastUser   | Should -Be 'DOM\tech'
+            $r.authMode   | Should -Be 'basic'
+            # Jamais de mot de passe dans le fichier
+            (Get-Content (Get-SettingsPath -AppRoot $root) -Raw) | Should -Not -Match -RegularExpression '(?i)password|motdepasse'
+        }
+        finally { Remove-Item $root -Recurse -Force -ErrorAction SilentlyContinue }
+    }
+}
+
+Describe 'Add-RecentServer' {
+    It 'place le serveur en tete' {
+        Add-RecentServer -Recent @('a', 'b') -Server 'c' | Should -Be @('c', 'a', 'b')
+    }
+    It 'deduplique sans tenir compte de la casse (le plus recent gagne)' {
+        $r = Add-RecentServer -Recent @('Srv01', 'b') -Server 'srv01'
+        $r | Should -Be @('srv01', 'b')
+    }
+    It 'limite a 10 elements' {
+        $r = Add-RecentServer -Recent (1..10 | ForEach-Object { "s$_" }) -Server 'nouveau'
+        @($r).Count | Should -Be 10
+        $r[0]  | Should -Be 'nouveau'
+        $r[-1] | Should -Be 's9'
+    }
+    It 'ignore un serveur vide et gere une liste vide' {
+        @(Add-RecentServer -Recent @('a') -Server '  ') | Should -Be @('a')
+        @(Add-RecentServer -Recent @() -Server 'a')     | Should -Be @('a')
+        @(Add-RecentServer -Recent $null -Server 'a')   | Should -Be @('a')
+    }
+}
+
+Describe 'ConvertTo-ServerUri' {
+    It 'ajoute http:// a un nom court' {
+        ConvertTo-ServerUri 'srv01' | Should -Be 'http://srv01'
+        ConvertTo-ServerUri ' srv01.exemple.local ' | Should -Be 'http://srv01.exemple.local'
+    }
+    It 'conserve http et https et retire le / final' {
+        ConvertTo-ServerUri 'https://srv01/' | Should -Be 'https://srv01'
+        ConvertTo-ServerUri 'http://srv01:8080' | Should -Be 'http://srv01:8080'
+    }
+    It 'accepte un nom avec port et une adresse IP' {
+        ConvertTo-ServerUri 'srv01:81' | Should -Be 'http://srv01:81'
+        ConvertTo-ServerUri '192.168.1.10' | Should -Be 'http://192.168.1.10'
+    }
+    It 'refuse vide, espaces internes et autres schemas' {
+        ConvertTo-ServerUri '' | Should -BeNullOrEmpty
+        ConvertTo-ServerUri '   ' | Should -BeNullOrEmpty
+        ConvertTo-ServerUri 'srv 01' | Should -BeNullOrEmpty
+        ConvertTo-ServerUri 'ftp://srv01' | Should -BeNullOrEmpty
+    }
+}
+
+Describe 'Resolve-DefaultLanguage' {
+    It 'choisit le francais pour une culture fr-*, sinon l anglais' {
+        Resolve-DefaultLanguage -CultureName 'fr-FR' | Should -Be 'fr'
+        Resolve-DefaultLanguage -CultureName 'fr-CA' | Should -Be 'fr'
+        Resolve-DefaultLanguage -CultureName 'en-US' | Should -Be 'en'
+        Resolve-DefaultLanguage -CultureName 'de-DE' | Should -Be 'en'
+        Resolve-DefaultLanguage -CultureName ''      | Should -Be 'en'
+    }
+}

@@ -82,7 +82,7 @@ function Show-SettingsWindow {
         & $selectByTag $c.CboDelimiter $s.csvDelimiter
         & $selectByTag $c.CboEncoding  $s.csvEncoding
         $c.ChkSimulation.IsChecked = $s.simulationMode
-        $c.ChkAutoLogin.IsChecked  = $s.autoLogin
+        $c.ChkAutoLogin.IsChecked  = $s.autoConnect
         $c.ChkDebugLog.IsChecked   = $s.debugLogging
         $c.ChkDbRefresh.IsChecked  = $s.dashboard.refreshOnStart
         $c.ChkDbRetention.IsChecked = $s.dashboard.includeRetention
@@ -146,7 +146,7 @@ function Show-SettingsWindow {
         $new.csvDelimiter    = "$($c.CboDelimiter.SelectedItem.Tag)"
         $new.csvEncoding     = "$($c.CboEncoding.SelectedItem.Tag)"
         $new.simulationMode  = [bool]$c.ChkSimulation.IsChecked
-        $new.autoLogin       = [bool]$c.ChkAutoLogin.IsChecked
+        $new.autoConnect     = [bool]$c.ChkAutoLogin.IsChecked
         $new.debugLogging    = [bool]$c.ChkDebugLog.IsChecked
         $new.dashboard.refreshOnStart       = [bool]$c.ChkDbRefresh.IsChecked
         $new.dashboard.includeRetention     = [bool]$c.ChkDbRetention.IsChecked

@@ -40,8 +40,11 @@ ni d'export exploitable de sa configuration. Milestone Toolkit comble ce manque 
 2. Décompresser l'archive
 3. Double-cliquer sur **`Demarrer Milestone Toolkit.bat`**
 
-Au premier lancement, l'écran de démarrage vérifie les dépendances et les installe
-automatiquement si Internet est disponible.
+Une **seule fenêtre** de démarrage : elle vérifie (et installe au besoin) les modules, cherche une
+mise à jour en arrière-plan, puis affiche le formulaire de connexion (serveur, compte Windows
+courant / autre compte Windows / utilisateur Milestone, reconnexion automatique). La langue se
+change en bas de la fenêtre (par défaut : celle de Windows). Les options hors ligne sont sous
+« Options de démarrage ». Une mise à jour éventuelle est proposée une fois connecté.
 
 > 💡 **Première utilisation sur un système en production ?** Activez le **mode simulation**
 > (⚙ Paramètres → Sécurité) : les actions qui modifient le serveur afficheront ce qu'elles
@@ -143,7 +146,7 @@ Les modules **MilestonePSTools** et **ImportExcel** sont installés automatiquem
 
 ## 🌐 Utilisation hors ligne
 
-1. Sur une machine **avec** Internet, cliquer **Préparer offline** dans l'écran de démarrage
+1. Sur une machine **avec** Internet, ouvrir **Options de démarrage → Préparer le cache hors ligne** dans la fenêtre de démarrage
    (ou lancer `Save-Dependencies.ps1`)
 2. Copier le dossier complet (avec `Dependencies/`) sur la machine cible
 3. Lancer normalement : le mode hors ligne s'active quand **tous** les modules sont en cache
@@ -152,8 +155,8 @@ Les modules **MilestonePSTools** et **ImportExcel** sont installés automatiquem
 
 ## 🔄 Mises à jour
 
-Au démarrage, l'outil vérifie la dernière release de ce dépôt et propose la mise à jour en un
-clic. L'archive est **vérifiée** (dépôt figé dans le code + empreinte **SHA256** publiée
+Au démarrage, l'outil vérifie en arrière-plan la dernière release de ce dépôt et, une fois
+connecté, propose la mise à jour en un clic. L'archive est **vérifiée** (dépôt figé dans le code + empreinte **SHA256** publiée
 automatiquement dans les notes de release), l'ancienne version est **sauvegardée** et
 **restaurée automatiquement** en cas d'échec.
 
@@ -168,10 +171,11 @@ Milestone Toolkit/
 ├── UserData/                        # Réglages et préréglages de l'utilisateur (auto)
 ├── Output/  Logs/  Dependencies/    # Résultats, journaux, cache hors ligne (auto)
 ├── src/
-│   ├── Bootstrap.ps1                # Démarrage : langue, dépendances, mise à jour
+│   ├── Bootstrap.ps1                # Démarrage : ouvre la fenêtre unique (Launcher)
 │   ├── App.ps1                      # Fenêtre principale : connexion, actions, tableau de bord
 │   ├── Version.ps1                  # Numéro de version (source unique)
 │   ├── Core/                        # Services réutilisables
+│   │   ├── Show-Launcher.ps1        #   fenêtre de démarrage : vérifications puis connexion
 │   │   ├── Settings.ps1             #   paramètres (validation, migration, sauvegarde)
 │   │   ├── ExportPresets.ps1        #   préréglages d'export
 │   │   ├── HealthSummary.ps1        #   analyse de santé + rapport HTML

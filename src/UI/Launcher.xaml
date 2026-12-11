@@ -1,0 +1,186 @@
+<!--
+    Fenetre unique de demarrage : verifications automatiques puis connexion au serveur.
+    Style clair Windows 11 (cles L* de Theme.xaml). Les textes sont renseignes par
+    Show-Launcher.ps1 depuis src/Lang. Ne pas mettre de deux tirets dans un commentaire.
+-->
+<Window xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="Milestone Toolkit"
+        Width="720" Height="560"
+        ResizeMode="CanMinimize"
+        WindowStartupLocation="CenterScreen"
+        Background="{DynamicResource LBg}"
+        FontFamily="Segoe UI Variable, Segoe UI" FontSize="14">
+    <Grid>
+        <Grid.RowDefinitions>
+            <RowDefinition Height="*"/>
+            <RowDefinition Height="Auto"/>
+        </Grid.RowDefinitions>
+
+        <!-- ================= ETAT 1 : VERIFICATIONS ================= -->
+        <StackPanel x:Name="PanelChecks" Grid.Row="0" VerticalAlignment="Center"
+                    HorizontalAlignment="Center" Width="420" Margin="0,8,0,8">
+            <Border Width="72" Height="72" CornerRadius="18" Background="{DynamicResource LAccent}"
+                    HorizontalAlignment="Center">
+                <Border.Effect>
+                    <DropShadowEffect Color="#005FB8" Opacity="0.25" BlurRadius="20" ShadowDepth="6" Direction="270"/>
+                </Border.Effect>
+                <Path Stroke="#FFFFFF" StrokeThickness="2" Width="38" Height="38" Stretch="Uniform"
+                      Data="M3,7 L15,7 L15,17 L3,17 Z M15,10 L21,7 L21,17 L15,14"
+                      HorizontalAlignment="Center" VerticalAlignment="Center"/>
+            </Border>
+            <TextBlock Text="Milestone Toolkit" FontSize="28" FontWeight="SemiBold" Margin="0,16,0,0"
+                       HorizontalAlignment="Center" Foreground="{DynamicResource LText}"/>
+            <TextBlock x:Name="TxtVersion" Text="" Style="{DynamicResource LLabel}" FontSize="14" Margin="0,2,0,16"
+                       HorizontalAlignment="Center" Foreground="{DynamicResource LTextMuted}"/>
+
+            <Border Style="{DynamicResource LCardBorder}">
+                <StackPanel x:Name="ChecksList"/>
+            </Border>
+
+            <StackPanel Margin="0,16,0,0">
+                <ProgressBar x:Name="ProgressChecks" Height="4" IsIndeterminate="True" BorderThickness="0"
+                             Background="{DynamicResource LBorder}" Foreground="{DynamicResource LAccent}"/>
+                <TextBlock x:Name="TxtCheckStatus" Text="" Style="{DynamicResource LLabel}" FontSize="13"
+                           Foreground="{DynamicResource LTextMuted}" TextAlignment="Center" Margin="0,8,0,0"/>
+            </StackPanel>
+
+            <!-- Erreur : toujours visible dans la fenetre, avec Reessayer -->
+            <Border x:Name="BrdCheckError" Visibility="Collapsed" Margin="0,12,0,0" Padding="14,10"
+                    CornerRadius="8" Background="{DynamicResource LErrorBg}">
+                <StackPanel>
+                    <TextBlock x:Name="TxtCheckError" Text="" Style="{DynamicResource LLabel}" FontSize="13"
+                               Foreground="{DynamicResource LError}"/>
+                    <Button x:Name="BtnRetry" Content="" Style="{DynamicResource LSecondaryButton}"
+                            HorizontalAlignment="Left" Margin="0,10,0,0"/>
+                </StackPanel>
+            </Border>
+
+            <!-- Options de demarrage (cache hors ligne) -->
+            <Border x:Name="BrdOptions" Visibility="Collapsed" Margin="0,12,0,0"
+                    Style="{DynamicResource LCardBorder}" Padding="16,12">
+                <StackPanel>
+                    <TextBlock x:Name="TxtOptionsInfo" Text="" Style="{DynamicResource LLabel}" FontSize="13"
+                               Foreground="{DynamicResource LTextSoft}"/>
+                    <StackPanel Orientation="Horizontal" Margin="0,10,0,0">
+                        <Button x:Name="BtnPrepareCache" Content="" Style="{DynamicResource LSecondaryButton}"
+                                Margin="0,0,10,0"/>
+                        <Button x:Name="BtnRecheck" Content="" Style="{DynamicResource LSecondaryButton}"/>
+                    </StackPanel>
+                </StackPanel>
+            </Border>
+        </StackPanel>
+
+        <!-- ================= ETAT 2 : CONNEXION ================= -->
+        <Grid x:Name="PanelConnect" Grid.Row="0" Visibility="Collapsed" Margin="32,14,32,12">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="*"/>
+                <ColumnDefinition Width="28"/>
+                <ColumnDefinition Width="210"/>
+            </Grid.ColumnDefinitions>
+
+            <StackPanel Grid.Column="0">
+                <TextBlock x:Name="TxtConnectTitle" Text="" FontSize="24" FontWeight="SemiBold"
+                           Foreground="{DynamicResource LText}" Margin="0,0,0,8"/>
+
+                <TextBlock x:Name="LblServer" Text="" FontWeight="SemiBold" Style="{DynamicResource LLabel}" Margin="0,0,0,4"/>
+                <ComboBox x:Name="CboServer" IsEditable="True" Style="{DynamicResource LComboBox}"/>
+
+                <TextBlock x:Name="LblAuth" Text="" FontWeight="SemiBold" Style="{DynamicResource LLabel}" Margin="0,10,0,4"/>
+                <RadioButton x:Name="RbWindows" GroupName="auth" IsChecked="True" Style="{DynamicResource LRadioButton}"/>
+                <RadioButton x:Name="RbWindowsOther" GroupName="auth" Style="{DynamicResource LRadioButton}"/>
+                <RadioButton x:Name="RbBasic" GroupName="auth" Style="{DynamicResource LRadioButton}"/>
+
+                <Grid Margin="0,6,0,0">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*"/>
+                        <ColumnDefinition Width="10"/>
+                        <ColumnDefinition Width="*"/>
+                    </Grid.ColumnDefinitions>
+                    <StackPanel Grid.Column="0">
+                        <TextBlock x:Name="LblUser" Text="" Style="{DynamicResource LLabel}" FontSize="13" Margin="0,0,0,3"/>
+                        <TextBox x:Name="TxtUser" Style="{DynamicResource LTextBox}" IsEnabled="False"/>
+                    </StackPanel>
+                    <StackPanel Grid.Column="2">
+                        <TextBlock x:Name="LblPassword" Text="" Style="{DynamicResource LLabel}" FontSize="13" Margin="0,0,0,3"/>
+                        <PasswordBox x:Name="PwdPassword" Style="{DynamicResource LPasswordBox}" IsEnabled="False"/>
+                    </StackPanel>
+                </Grid>
+
+                <CheckBox x:Name="ChkAutoConnect" Style="{DynamicResource LCheckBox}" Margin="0,10,0,0"/>
+
+                <!-- Erreur de connexion affichee sous le bouton -->
+                <StackPanel Orientation="Horizontal" Margin="0,12,0,0">
+                    <Button x:Name="BtnConnect" Content="" Style="{DynamicResource LPrimaryButton}" Margin="0,0,14,0"/>
+                    <Button x:Name="BtnMilestoneDialog" Content="" Style="{DynamicResource LLinkButton}"
+                            VerticalAlignment="Center" MaxWidth="260"/>
+                </StackPanel>
+                <ProgressBar x:Name="ProgressConnect" Height="3" IsIndeterminate="True" BorderThickness="0"
+                             Margin="0,8,0,0" Visibility="Collapsed"
+                             Background="{DynamicResource LBorder}" Foreground="{DynamicResource LAccent}"/>
+                <Border x:Name="BrdAutoConnect" Visibility="Collapsed" Margin="0,8,0,0" Padding="12,8"
+                        CornerRadius="4" Background="{DynamicResource LInfoBg}">
+                    <StackPanel Orientation="Horizontal">
+                        <TextBlock x:Name="TxtAutoConnect" Text="" Style="{DynamicResource LLabel}" FontSize="13"
+                                   Foreground="{DynamicResource LInfoText}" VerticalAlignment="Center" Margin="0,0,12,0"/>
+                        <Button x:Name="BtnAutoCancel" Content="" Style="{DynamicResource LSecondaryButton}"/>
+                    </StackPanel>
+                </Border>
+                <Border x:Name="BrdConnectError" Visibility="Collapsed" Margin="0,8,0,0" Padding="12,8"
+                        CornerRadius="4" Background="{DynamicResource LErrorBg}">
+                    <TextBlock x:Name="TxtConnectError" Text="" Style="{DynamicResource LLabel}" FontSize="13"
+                               Foreground="{DynamicResource LError}"/>
+                </Border>
+            </StackPanel>
+
+            <StackPanel Grid.Column="2" Margin="0,40,0,0">
+                <Border CornerRadius="8" Padding="14" Background="{DynamicResource LInfoBg}">
+                    <StackPanel>
+                        <TextBlock x:Name="TxtInfoTitle" Text="" FontWeight="Bold" Style="{DynamicResource LLabel}"
+                                   Foreground="{DynamicResource LInfoText}" Margin="0,0,0,4"/>
+                        <TextBlock x:Name="TxtInfoBody" Text="" FontSize="13" Style="{DynamicResource LLabel}"
+                                   Foreground="{DynamicResource LInfoText}"/>
+                    </StackPanel>
+                </Border>
+                <Border x:Name="CardSimulation" CornerRadius="8" Padding="14" Margin="0,12,0,0"
+                        Background="{DynamicResource LWarnBg}" Visibility="Collapsed">
+                    <StackPanel>
+                        <TextBlock x:Name="TxtSimTitle" Text="" FontWeight="Bold" Style="{DynamicResource LLabel}"
+                                   Foreground="{DynamicResource LWarnText}" Margin="0,0,0,4"/>
+                        <TextBlock x:Name="TxtSimBody" Text="" FontSize="13" Style="{DynamicResource LLabel}"
+                                   Foreground="{DynamicResource LWarnText}"/>
+                    </StackPanel>
+                </Border>
+            </StackPanel>
+        </Grid>
+
+        <!-- ================= PIED DE FENETRE ================= -->
+        <Border Grid.Row="1" Background="{DynamicResource LFooter}" BorderBrush="{DynamicResource LBorder}"
+                BorderThickness="0,1,0,0" Padding="20,10">
+            <Grid>
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="Auto"/>
+                    <ColumnDefinition Width="*"/>
+                    <ColumnDefinition Width="Auto"/>
+                </Grid.ColumnDefinitions>
+                <StackPanel Grid.Column="0" Orientation="Horizontal" VerticalAlignment="Center">
+                    <TextBlock x:Name="LblLanguage" Text="" Style="{DynamicResource LLabel}" FontSize="13"
+                               Foreground="{DynamicResource LTextSoft}" VerticalAlignment="Center" Margin="0,0,8,0"/>
+                    <ComboBox x:Name="CboLanguage" Style="{DynamicResource LComboBox}" MinHeight="30" FontSize="13"
+                              MinWidth="110" DisplayMemberPath="Label" SelectedValuePath="Code"/>
+                </StackPanel>
+                <TextBlock x:Name="TxtFooterStatus" Grid.Column="1" Text="" Style="{DynamicResource LLabel}" FontSize="13"
+                           Foreground="{DynamicResource LTextSoft}" VerticalAlignment="Center" Margin="16,0,16,0"
+                           TextTrimming="CharacterEllipsis"/>
+                <StackPanel Grid.Column="2" Orientation="Horizontal" VerticalAlignment="Center">
+                    <Border x:Name="ChipUpdate" Visibility="Collapsed" CornerRadius="12" Padding="10,3"
+                            Background="{DynamicResource LInfoBg}" Margin="0,0,12,0">
+                        <TextBlock x:Name="TxtChipUpdate" Text="" Style="{DynamicResource LLabel}" FontSize="13"
+                                   Foreground="{DynamicResource LInfoText}"/>
+                    </Border>
+                    <Button x:Name="BtnOptions" Content="" Style="{DynamicResource LLinkButton}"/>
+                </StackPanel>
+            </Grid>
+        </Border>
+    </Grid>
+</Window>

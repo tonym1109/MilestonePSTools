@@ -61,7 +61,7 @@ Describe 'Traductions' {
         $missing | Should -BeNullOrEmpty
     }
     It 'chaque cle citee entre apostrophes (TT_, Act_, MW_, EP_...) existe' {
-        $quoted = [regex]::Matches($script:AllCode, "'((?:TT|Act|MW|EP|HS|DB|ST|SF|CN)_[A-Za-z0-9_]+)'") |
+        $quoted = [regex]::Matches($script:AllCode, "'((?:TT|Act|MW|EP|HS|DB|ST|SF|CN|LN|SC)_[A-Za-z0-9_]+)'") |
             ForEach-Object { $_.Groups[1].Value }
         $missing = @($quoted | Select-Object -Unique | Where-Object { $_ -notin $script:FrKeys })
         $missing | Should -BeNullOrEmpty
@@ -115,8 +115,27 @@ Describe 'Fenetres XAML' {
         $missing | Should -BeNullOrEmpty
     }
 
+    It 'Show-Launcher : chaque controle $c.Xxx / $c[Xxx] existe dans Launcher.xaml' {
+        $names = Get-XamlControlNames -Xaml (Get-Content (Join-Path $script:Src 'UI/Launcher.xaml') -Raw)
+        $code  = Get-Content (Join-Path $script:Src 'Core/Show-Launcher.ps1') -Raw
+        $used  = [regex]::Matches($code, '\$c\.([A-Za-z0-9_]+)') | ForEach-Object { $_.Groups[1].Value }
+        $used += [regex]::Matches($code, "'((?:Cbo|Rb|Chk|Btn|Txt|Brd|Panel)[A-Za-z0-9_]*)'") | ForEach-Object { $_.Groups[1].Value }
+        $missing = @($used | Select-Object -Unique | Where-Object { $_ -cnotin $names })
+        $missing | Should -BeNullOrEmpty
+    }
+    It 'Show-Launcher : chaque brosse L* utilisee existe dans Theme.xaml' {
+        $code = Get-Content (Join-Path $script:Src 'Core/Show-Launcher.ps1') -Raw
+        $used = [regex]::Matches($code, "Get-LauncherBrush '([A-Za-z]+)'") | ForEach-Object { $_.Groups[1].Value }
+        $missing = @($used | Select-Object -Unique | Where-Object { $_ -notin $script:ThemeKeys })
+        $missing | Should -BeNullOrEmpty
+    }
+    It 'les cles du theme sont uniques (un doublon x:Key fait echouer le chargement WPF)' {
+        $dups = @($script:ThemeKeys | Group-Object | Where-Object Count -gt 1 | ForEach-Object Name)
+        $dups | Should -BeNullOrEmpty
+    }
+
     Context 'Chargement reel par WPF (Windows uniquement)' -Skip:(-not $script:IsWin) {
-        It '<_> se charge avec le theme' -ForEach @('MainWindow', 'SettingsWindow') {
+        It '<_> se charge avec le theme' -ForEach @('MainWindow', 'SettingsWindow', 'Launcher') {
             $ui = Import-ToolkitWindow -Name $_
             $ui.Window | Should -Not -BeNullOrEmpty
             foreach ($k in $ui.Controls.Keys) { ($null -ne $ui.Controls[$k]) | Should -BeTrue -Because $k }

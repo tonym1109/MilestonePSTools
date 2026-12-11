@@ -16,12 +16,17 @@
 
 param(
     [Parameter()] [string]$RootPath,
-    [Parameter()] [string]$Lang = 'fr'
+    [Parameter()] [string]$Lang = 'fr',
+    # Lance par Bootstrap apres Show-Launcher : modules deja charges et serveur deja connecte
+    [Parameter()] [switch]$Preconnected,
+    # Mise a jour detectee en arriere-plan par le Launcher (proposee apres la connexion)
+    [Parameter()] $PendingUpdate
 )
 
 $script:AppRoot = $RootPath
 $script:SrcPath = Join-Path $AppRoot 'src'
 $script:Lang    = $Lang
+$script:PendingUpdate = $PendingUpdate
 
 # ============================================================
 # 1. CHARGEMENT DES SCRIPTS
@@ -32,7 +37,7 @@ $script:Lang    = $Lang
 
 foreach ($core in @(
     'ConsoleWindow', 'RequiredModules', 'Initialize-Modules', 'Write-ActivityLog', 'Diagnostics', 'Invoke-PtzPreset',
-    'Settings', 'ExportPresets', 'HealthSummary', 'UiHelpers', 'Show-SettingsWindow'
+    'Settings', 'ExportPresets', 'HealthSummary', 'UiHelpers', 'Show-SettingsWindow', 'ServerConnection', 'UpdateCheck'
 )) { . (Join-Path $script:SrcPath "Core/$core.ps1") }
 
 foreach ($action in @(
@@ -116,12 +121,15 @@ Set-DebugLogging -Enabled ([bool]$script:Settings.debugLogging)
 # ============================================================
 
 $script:DependenciesPath = Join-Path $script:AppRoot 'Dependencies'
-$cache = Get-OfflineCacheState -DependenciesPath $script:DependenciesPath
-# Mode hors ligne uniquement si TOUS les modules sont dans le cache local
-$installMode = if ($cache.IsComplete) { 'Offline' } else { 'Online' }
-Write-ActivityLog "Modules : mode $installMode (cache local complet : $($cache.IsComplete))" -Level 'DEBUG'
-Initialize-RequiredModules -InstallMode $installMode -DependenciesPath $script:DependenciesPath `
-    -Log { param($Message) Write-ActivityLog "Modules : $Message" -Level 'DEBUG' }
+# Avec -Preconnected, le Launcher a deja verifie et charge les modules
+if (-not $Preconnected) {
+    $cache = Get-OfflineCacheState -DependenciesPath $script:DependenciesPath
+    # Mode hors ligne uniquement si TOUS les modules sont dans le cache local
+    $installMode = if ($cache.IsComplete) { 'Offline' } else { 'Online' }
+    Write-ActivityLog "Modules : mode $installMode (cache local complet : $($cache.IsComplete))" -Level 'DEBUG'
+    Initialize-RequiredModules -InstallMode $installMode -DependenciesPath $script:DependenciesPath `
+        -Log { param($Message) Write-ActivityLog "Modules : $Message" -Level 'DEBUG' }
+}
 
 Add-Type -AssemblyName PresentationFramework, PresentationCore, WindowsBase, System.Windows.Forms
 
@@ -136,7 +144,7 @@ function Connect-Toolkit {
     $params = @{ ShowDialog = $true; AcceptEula = $true; Force = $true }
     # Auto-login desactive par defaut : un ancien serveur memorise et injoignable
     # bloquerait le demarrage sans laisser choisir un autre serveur.
-    if (-not $script:Settings.autoLogin) { $params.DisableAutoLogin = $true }
+    if (-not $script:Settings.autoConnect) { $params.DisableAutoLogin = $true }
     try {
         Connect-ManagementServer @params -ErrorAction Stop
         $script:IsConnected = $true
@@ -164,7 +172,16 @@ function Connect-Toolkit {
 # Premiere connexion : sans serveur, l'application n'a pas d'utilite.
 # exit 0 (et non 1) : l'utilisateur a choisi de ne pas reessayer, ce n'est pas une
 # erreur. Un code d'erreur ferait attendre le .bat sur une console masquee (invisible).
-if (-not (Connect-Toolkit)) { exit 0 }
+if ($Preconnected) {
+    # Connexion deja faite dans le Launcher : on relit seulement le nom et la version du serveur
+    $script:IsConnected = $true
+    try {
+        $ms = Get-VmsManagementServer -ErrorAction Stop
+        $script:ServerName = "$($ms.Name)"
+    }
+    catch { Write-ToolkitErrorLog $_ -Context 'Lecture du serveur de gestion' -Level 'WARN' }
+}
+elseif (-not (Connect-Toolkit)) { exit 0 }
 
 Hide-Console
 
@@ -714,6 +731,26 @@ $script:Window.Add_Closing({
     Show-Console
 })
 
+function Invoke-PendingUpdatePrompt {
+    # Propose la mise a jour trouvee par le Launcher ; "Non" la repousse au prochain lancement
+    $upd = $script:PendingUpdate
+    $script:PendingUpdate = $null
+    if (-not $upd) { return }
+    $answer = Show-ToolkitMessage -Text ($script:T.SC_AppUpdateConfirm -f $upd.Version) `
+        -Title $script:T.SC_AppUpdateTitle -Buttons YesNo -Icon Question
+    if ("$answer" -ne 'Yes') { return }
+    try {
+        Start-ToolkitUpdate -AppRoot $script:AppRoot -Update $upd
+        # Updater.ps1 remplace les fichiers apres la fermeture de l'application
+        $script:Window.Close()
+    }
+    catch {
+        Write-ToolkitErrorLog $_ -Context 'Mise a jour de l application'
+        Show-ToolkitMessage -Text ($script:T.SC_AppUpdateErr -f $_.Exception.Message) `
+            -Title $script:T.SC_AppUpdateTitle -Icon Error | Out-Null
+    }
+}
+
 # ============================================================
 # AFFICHAGE
 # ============================================================
@@ -723,6 +760,12 @@ Write-UILog ($script:T.App_OutputDir -f $script:Config.outputDirectory)
 
 $script:Window.Add_Loaded({
     $script:Window.Activate()
+    # Mise a jour detectee au demarrage : proposee maintenant que l'utilisateur est connecte
+    if ($script:PendingUpdate) {
+        $script:Window.Dispatcher.BeginInvoke(
+            [System.Windows.Threading.DispatcherPriority]::ContextIdle,
+            [Action]{ Invoke-PendingUpdatePrompt }) | Out-Null
+    }
     if ($script:Settings.dashboard.refreshOnStart) {
         # Differe : la fenetre s'affiche d'abord, l'analyse demarre ensuite
         $script:Window.Dispatcher.BeginInvoke(
