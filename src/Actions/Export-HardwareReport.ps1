@@ -417,9 +417,11 @@ function Export-HardwareReport {
     # Valeurs des colonnes d'une camera — SOURCE UNIQUE partagee entre le chemin
     # ImportExcel et le chemin COM (evite toute divergence entre les deux exports).
     function Get-CameraRowValues {
-        param($cam, [hashtable]$StreamLookup, [hashtable]$RetentionLookup, [bool]$IncludePassword)
+        param($cam, [hashtable]$StreamLookup, [hashtable]$RetentionLookup, [bool]$IncludePassword, [string]$Key)
         $ip = if ($cam.Address -match '([0-9]{1,3}(?:\.[0-9]{1,3}){3})') { $Matches[1] } else { $cam.Address }
-        $si         = $StreamLookup[$cam.Name]
+        # Recherche par Id (Guid) : deux cameras homonymes ne se melangent pas
+        $key        = if ($Key) { $Key } else { Get-CameraKey $cam }
+        $si         = $StreamLookup[$key]
         $recStream  = if ($si) { $si.Rec  } else { $null }
         $liveStream = if ($si) { $si.Live } else { $null }
         $extraCount = if ($si) { $si.Extra } else { 0 }
@@ -427,7 +429,7 @@ function Export-HardwareReport {
         # les memes valeurs (les colonnes live restent vides).
         $sameStream = $recStream -and $liveStream -and
                       ($recStream.StreamReferenceId -eq $liveStream.StreamReferenceId)
-        $ret        = if ($RetentionLookup.ContainsKey($cam.Name)) { $RetentionLookup[$cam.Name] } else { 'N/A' }
+        $ret        = if ($RetentionLookup.ContainsKey($key)) { $RetentionLookup[$key] } else { 'N/A' }
         @{
             'Nom'             = $cam.Name
             'Fabricant'       = $cam.DriverFamily
@@ -515,12 +517,12 @@ function Export-HardwareReport {
 
     & $Log $script:T.EH_LogLoadCams
     $vmsCameras   = @(Get-VmsCamera)
-    $vmsCamByName = @{}
+    # Index par Id (Guid) et non par nom : sur un site multi-serveurs, deux cameras
+    # peuvent porter le meme nom (l'une ecrasait l'autre).
+    $camResolver  = New-CameraKeyResolver -Cameras $vmsCameras
+    $vmsCamById   = $camResolver.ById
     $vmsCamByPath = @{}
-    foreach ($c in $vmsCameras) {
-        $vmsCamByName[$c.Name] = $c
-        $vmsCamByPath[$c.Path] = $c.Name
-    }
+    foreach ($c in $vmsCameras) { $vmsCamByPath[$c.Path] = Get-CameraKey $c }
 
     $streamLookup = @{}
     if ($needStreams) {
@@ -535,7 +537,7 @@ function Export-HardwareReport {
             # laissait le live vide.
             $streamsByCam = @{}
             foreach ($s in $allStreams) {
-                $name = $s.Camera.Name
+                $name = Get-CameraKey $s.Camera
                 if (-not $streamsByCam.ContainsKey($name)) {
                     $streamsByCam[$name] = [System.Collections.Generic.List[object]]::new()
                 }
@@ -592,213 +594,225 @@ function Export-HardwareReport {
         catch { & $Log ($script:T.EH_LogPlaybackErr -f $_) }
     }
 
-    $tempDir    = $null
-    $tempDirJ7  = $null
-    $snapPaths  = @{}
+    # Dossier temporaire DEDIE a cet export (images + fichiers du sous-processus Excel,
+    # qui peuvent contenir les mots de passe des cameras) : supprime dans le finally.
+    $workDir     = New-ToolkitTempFolder
+    $snapPaths   = @{}
     $snapJ7Paths = @{}
-
-    if ($includeSnapshots) {
-        & $Log $script:T.EH_LogSnaps
-        $quality  = $Config.snapshotQuality
-        $tempDir  = Join-Path $env:TEMP "MilestoneHW_$(Get-Random)"
-        New-Item $tempDir -ItemType Directory -Force | Out-Null
-
-        $received = 0
-        $snapTotal = $camReport.Count
-
-        foreach ($cam in $camReport) {
-            if (& $Cancel) { break }
-            $vmsCamera = $vmsCamByName[$cam.Name]
-            if (-not $vmsCamera) { continue }
-
-            $safeName = $cam.Name -replace '[\\/:*?"<>|]', '_'
-            $filePath = Join-Path $tempDir "$safeName.jpg"
-
-            try {
-                $snap = $vmsCamera | Get-Snapshot -Behavior GetEnd -Quality $quality -ErrorAction Stop
-                if ($snap -and $snap.Bytes -and $snap.Bytes.Length -gt 0) {
-                    [System.IO.File]::WriteAllBytes($filePath, $snap.Bytes)
-                    $snapPaths[$cam.Name] = $filePath
-                    $received++
-                    & $Log ($script:T.EH_LogSnapOk -f $received, $snapTotal, $cam.Name)
-                } else {
-                    & $Log ($script:T.EH_LogSnapEmpty -f $cam.Name)
-                }
-            } catch {
-                & $Log ($script:T.EH_LogSnapErr -f $cam.Name, $_)
-            }
-
-            & $ReportProgress $received $snapTotal
-        }
-
-        & $Log ($script:T.EH_LogSnapsDone -f $snapPaths.Count, $snapTotal)
-    }
-
-    if ($includeSnapshotsJ7) {
-        $j7Time   = [datetime]::Now.AddDays(-7)
-        $quality  = $Config.snapshotQuality
-        & $Log ($script:T.EH_LogSnapsJ7 -f $j7Time.ToString('dd/MM/yyyy HH:mm'))
-        $tempDirJ7 = Join-Path $env:TEMP "MilestoneHW_J7_$(Get-Random)"
-        New-Item $tempDirJ7 -ItemType Directory -Force | Out-Null
-
-        $j7Total = $camReport.Count ; $j7Recv = 0
-        foreach ($cam in $camReport) {
-            if (& $Cancel) { break }
-            $vmsCamera = $vmsCamByName[$cam.Name]
-            if (-not $vmsCamera) { continue }
-            $safeName = $cam.Name -replace '[\\/:*?"<>|]', '_'
-            $filePath = Join-Path $tempDirJ7 "$safeName.jpg"
-            try {
-                $snap = $vmsCamera | Get-Snapshot -Behavior GetNearest -Time $j7Time -Quality $quality -ErrorAction Stop
-                if ($snap -and $snap.Bytes -and $snap.Bytes.Length -gt 0) {
-                    [System.IO.File]::WriteAllBytes($filePath, $snap.Bytes)
-                    $snapJ7Paths[$cam.Name] = $filePath
-                    $j7Recv++
-                    & $Log ($script:T.EH_LogSnapOk -f $j7Recv, $j7Total, $cam.Name)
-                } else { & $Log ($script:T.EH_LogSnapEmpty -f $cam.Name) }
-            } catch { & $Log ($script:T.EH_LogSnapErr -f $cam.Name, $_) }
-        }
-        & $Log ($script:T.EH_LogSnapsDone -f $snapJ7Paths.Count, $j7Total)
-    }
-
     $refImgPaths = @{}
-    if ($includeRefImages -and $refImagesFolder -and (Test-Path $refImagesFolder)) {
-        & $Log ($script:T.EH_LogRefImages -f $refImagesFolder)
-        $refExtensions = @('.jpg', '.jpeg', '.png', '.bmp', '.gif')
-        $refFiles = @(Get-ChildItem -Path $refImagesFolder -File -ErrorAction SilentlyContinue |
-            Where-Object { $refExtensions -contains $_.Extension.ToLowerInvariant() })
-        $refTotal = $camReport.Count
-        foreach ($cam in $camReport) {
-            if (& $Cancel) { break }
-            $safeName = $cam.Name -replace '[\\/:*?"<>|]', '_'
-            # Correspond a "NomCamera.ext" ou "NomCamera_<suffixe>.ext" (ex. snapshots horodates)
-            $match = $refFiles | Where-Object {
-                $_.BaseName -eq $safeName -or $_.BaseName.StartsWith("${safeName}_", [System.StringComparison]::OrdinalIgnoreCase)
-            } | Sort-Object LastWriteTime -Descending | Select-Object -First 1
-            if ($match) {
-                $refImgPaths[$cam.Name] = $match.FullName
-                & $Log ($script:T.EH_LogSnapOk -f $refImgPaths.Count, $refTotal, $cam.Name)
-            } else {
-                & $Log ($script:T.EH_LogRefImgMissing -f $cam.Name)
+    try {
+        # Capture une image par camera dans $Folder et remplit $Paths (Id -> fichier).
+        # (Table passee en parametre plutot que retournee : une sortie parasite d'un appel
+        # ne peut pas la corrompre.)
+        # Ignore les cameras desactivees (et hors ligne pour le live), applique un delai par
+        # camera, saute les serveurs d'enregistrement qui ne repondent plus, verifie
+        # l'annulation entre chaque camera et fait avancer la barre de progression.
+        $captureAll = {
+            param([string]$Folder, [nullable[datetime]]$At, [hashtable]$Paths)
+            New-Item -Path $Folder -ItemType Directory -Force | Out-Null
+            $live       = -not $At
+            $stateById  = if ($live) { Get-CameraStateMap } else { $null }
+            $timeoutPrm = Get-SnapshotTimeoutParameter -Parameters (Get-Command Get-Snapshot -ErrorAction SilentlyContinue).Parameters
+            $tracker    = New-SnapshotRecorderTracker
+            $snapTotal  = $camReport.Count
+            $done = 0; $recv = 0
+            foreach ($cam in $camReport) {
+                if (& $Cancel) { & $Log ($script:T.EH_LogSnapCancelled -f $done, $snapTotal); break }
+                $done++
+                & $ReportProgress $done $snapTotal
+                $key       = Resolve-CameraKey -Resolver $camResolver -Camera $cam
+                $vmsCamera = $vmsCamById[$key]
+                # Get-VmsCamera ne renvoie que les cameras actives : absente = desactivee
+                $skip = if (-not $vmsCamera) { 'Disabled' } else { Get-SnapshotSkipReason -Camera $vmsCamera -StateById $stateById -SkipOffline:$live }
+                $recorder = "$($cam.RecorderName)"
+                if (-not $skip -and (Test-SnapshotRecorderBlocked -Tracker $tracker -Recorder $recorder)) { $skip = 'Recorder' }
+                if ($skip) {
+                    $why = switch ($skip) { 'Offline' { $script:T.SNAP_Offline } 'Recorder' { $script:T.SNAP_RecorderDown } default { $script:T.SNAP_Disabled } }
+                    & $Log ($script:T.SNAP_LogSkipped -f $cam.Name, $why)
+                    continue
+                }
+
+                $filePath = Join-Path $Folder (Get-CameraFileName -Name $cam.Name -Id $key)
+                $sw = [System.Diagnostics.Stopwatch]::StartNew()
+                $ok = $false
+                try {
+                    $snap = if ($live) { $vmsCamera | Get-Snapshot -Behavior GetEnd -Quality $quality @timeoutPrm -ErrorAction Stop }
+                            else       { $vmsCamera | Get-Snapshot -Behavior GetNearest -Time $At -Quality $quality @timeoutPrm -ErrorAction Stop }
+                    if ($snap -and $snap.Bytes -and $snap.Bytes.Length -gt 0) {
+                        [System.IO.File]::WriteAllBytes($filePath, $snap.Bytes)
+                        $Paths[$key] = $filePath
+                        $recv++; $ok = $true
+                        & $Log ($script:T.EH_LogSnapOk -f $recv, $snapTotal, $cam.Name)
+                    } else {
+                        & $Log ($script:T.EH_LogSnapEmpty -f $cam.Name)
+                    }
+                } catch {
+                    & $Log ($script:T.EH_LogSnapErr -f $cam.Name, $_)
+                }
+                if (Add-SnapshotRecorderResult -Tracker $tracker -Recorder $recorder -ElapsedSeconds $sw.Elapsed.TotalSeconds -Success $ok) {
+                    & $Log ($script:T.SNAP_LogRecorderDown -f $recorder, $tracker.MaxSlow)
+                }
             }
-        }
-        & $Log ($script:T.EH_LogRefImagesDone -f $refImgPaths.Count, $refTotal)
-    }
-
-    $xlsxPath = New-OutputFilePath -Directory $Config.outputDirectory `
-        -FileName $script:T.XL_FileName -Timestamp:([bool]$Config.timestampFiles)
-
-    # Couleurs des groupes de colonnes — partagees entre le chemin COM et ImportExcel
-    # Format COM : BGR (0xBBGGRR) — extrait en RGB pour System.Drawing / EPPlus
-    $groupColors = @{
-        'base'   = @{ Bg = 0x44413D; Fg = 0xF4D6CD }
-        'stream' = @{ Bg = 0x1D3557; Fg = 0xA8DADC }
-        'ret'    = @{ Bg = 0x1B4332; Fg = 0xA6E3A1 }
-        'snap'   = @{ Bg = 0x2D2B55; Fg = 0xCBA6F7 }
-    }
-
-    function Get-ImportExcelModule {
-        # Module already imported in this session (e.g. loaded from Dependencies/ at startup)
-        if (Get-Module -Name ImportExcel) {
-            return $true
+            & $Log ($script:T.EH_LogSnapsDone -f $Paths.Count, $snapTotal)
         }
 
-        if (Get-Module -ListAvailable -Name ImportExcel) {
+        $quality = $Config.snapshotQuality
+        if ($includeSnapshots) {
+            & $Log $script:T.EH_LogSnaps
+            & $captureAll (Join-Path $workDir 'live') $null $snapPaths | Out-Null
+        }
+
+        if ($includeSnapshotsJ7 -and -not (& $Cancel)) {
+            $j7Time = [datetime]::Now.AddDays(-7)
+            & $Log ($script:T.EH_LogSnapsJ7 -f $j7Time.ToString('dd/MM/yyyy HH:mm'))
+            & $captureAll (Join-Path $workDir 'j7') $j7Time $snapJ7Paths | Out-Null
+        }
+
+        if ($includeRefImages -and $refImagesFolder -and (Test-Path $refImagesFolder)) {
+            & $Log ($script:T.EH_LogRefImages -f $refImagesFolder)
+            $refExtensions = @('.jpg', '.jpeg', '.png', '.bmp', '.gif')
+            $refFiles = @(Get-ChildItem -Path $refImagesFolder -File -ErrorAction SilentlyContinue |
+                Where-Object { $refExtensions -contains $_.Extension.ToLowerInvariant() })
+            $refTotal = $camReport.Count
+            foreach ($cam in $camReport) {
+                if (& $Cancel) { break }
+                $key      = Resolve-CameraKey -Resolver $camResolver -Camera $cam
+                $safeName = ConvertTo-SafeFileName $cam.Name
+                $withId   = [System.IO.Path]::GetFileNameWithoutExtension((Get-CameraFileName -Name $cam.Name -Id $key))
+                # 1. "Nom_<id court>..." (captures de cet outil, sans ambiguite entre homonymes)
+                # 2. sinon "NomCamera.ext" ou "NomCamera_<suffixe>.ext" (anciens fichiers)
+                $match = $refFiles | Where-Object {
+                    $_.BaseName -eq $withId -or $_.BaseName.StartsWith("${withId}_", [System.StringComparison]::OrdinalIgnoreCase)
+                } | Sort-Object LastWriteTime -Descending | Select-Object -First 1
+                if (-not $match) {
+                    $match = $refFiles | Where-Object {
+                        $_.BaseName -eq $safeName -or $_.BaseName.StartsWith("${safeName}_", [System.StringComparison]::OrdinalIgnoreCase)
+                    } | Sort-Object LastWriteTime -Descending | Select-Object -First 1
+                }
+                if ($match) {
+                    $refImgPaths[$key] = $match.FullName
+                    & $Log ($script:T.EH_LogSnapOk -f $refImgPaths.Count, $refTotal, $cam.Name)
+                } else {
+                    & $Log ($script:T.EH_LogRefImgMissing -f $cam.Name)
+                }
+            }
+            & $Log ($script:T.EH_LogRefImagesDone -f $refImgPaths.Count, $refTotal)
+        }
+
+        $xlsxPath = New-OutputFilePath -Directory $Config.outputDirectory `
+            -FileName $script:T.XL_FileName -Timestamp:([bool]$Config.timestampFiles)
+
+        # Couleurs des groupes de colonnes — partagees entre le chemin COM et ImportExcel
+        # Format COM : BGR (0xBBGGRR) — extrait en RGB pour System.Drawing / EPPlus
+        $groupColors = @{
+            'base'   = @{ Bg = 0x44413D; Fg = 0xF4D6CD }
+            'stream' = @{ Bg = 0x1D3557; Fg = 0xA8DADC }
+            'ret'    = @{ Bg = 0x1B4332; Fg = 0xA6E3A1 }
+            'snap'   = @{ Bg = 0x2D2B55; Fg = 0xCBA6F7 }
+        }
+
+        function Get-ImportExcelModule {
+            # Module already imported in this session (e.g. loaded from Dependencies/ at startup)
+            if (Get-Module -Name ImportExcel) {
+                return $true
+            }
+
+            if (Get-Module -ListAvailable -Name ImportExcel) {
+                try {
+                    Import-Module ImportExcel -Force -ErrorAction Stop
+                    return $true
+                }
+                catch { Write-ActivityLog "Import de ImportExcel impossible : $($_.Exception.Message)" -Level 'DEBUG' }
+            }
+
+            # Mode Offline (dossier Dependencies/ present) : ne jamais telecharger
+            # depuis Internet en pleine action — le module doit venir du cache local.
+            if ((Get-OfflineCacheState -DependenciesPath $script:DependenciesPath).IsComplete) {
+                return $false
+            }
+
+            # Annonce le telechargement au lieu d'installer silencieusement
+            & $Log $script:T.EH_LogInstallExcel
             try {
+                Install-Module -Name ImportExcel -Force -Scope CurrentUser -ErrorAction Stop
                 Import-Module ImportExcel -Force -ErrorAction Stop
                 return $true
             }
-            catch {}
+            catch {
+                return $false
+            }
         }
 
-        # Mode Offline (dossier Dependencies/ present) : ne jamais telecharger
-        # depuis Internet en pleine action — le module doit venir du cache local.
-        if ((Get-OfflineCacheState -DependenciesPath $script:DependenciesPath).IsComplete) {
-            return $false
-        }
-
-        # Annonce le telechargement au lieu d'installer silencieusement
-        & $Log $script:T.EH_LogInstallExcel
-        try {
-            Install-Module -Name ImportExcel -Force -Scope CurrentUser -ErrorAction Stop
-            Import-Module ImportExcel -Force -ErrorAction Stop
-            return $true
-        }
-        catch {
-            return $false
-        }
-    }
-
-    # Tenter Excel COM — echec silencieux, on bascule sur ImportExcel si absent
-    $excel = $null
-    try { $excel = New-Object -ComObject Excel.Application -ErrorAction Stop }
-    catch { & $Log $script:T.EH_LogNoExcel }
-
-    # ---------------------------------------------------------------
-    # CHEMIN IMPORTEXCEL — hors du catch pour eviter les anomalies de
-    # propagation d'erreur de PowerShell 5.1 dans un bloc catch WPF.
-    # ---------------------------------------------------------------
-    if (-not $excel) {
-        if (-not (Get-ImportExcelModule)) {
-            & $Log $script:T.EH_LogNoExcelNoData
-            if ($tempDir -and (Test-Path $tempDir)) { Remove-Item $tempDir -Recurse -Force -ErrorAction SilentlyContinue }
-            return
-        }
-        & $Log $script:T.EH_LogExcelFallback
-
-        if ($activeColumns.Count -eq 0) {
-            & $Log $script:T.EH_LogNoExcelNoData
-            if ($tempDir -and (Test-Path $tempDir)) { Remove-Item $tempDir -Recurse -Force -ErrorAction SilentlyContinue }
-            return
-        }
+        # Tenter Excel COM — echec silencieux, on bascule sur ImportExcel si absent
+        $excel = $null
+        try { $excel = New-Object -ComObject Excel.Application -ErrorAction Stop }
+        catch { & $Log $script:T.EH_LogNoExcel }
 
         # ---------------------------------------------------------------
-        # CHEMIN IMPORTEXCEL : tout est delegue au subprocess (EPPlus propre).
-        # Export-Excel depuis le contexte WPF+MilestonePSTools provoque des
-        # erreurs EPPlus internes. Le subprocess cree le xlsx de zero.
+        # CHEMIN IMPORTEXCEL — hors du catch pour eviter les anomalies de
+        # propagation d'erreur de PowerShell 5.1 dans un bloc catch WPF.
         # ---------------------------------------------------------------
-        & $Log $script:T.EH_LogSubproc
-
-        # Calculer les valeurs de chaque camera (stream/retention deja en memoire)
-        $camValues = [System.Collections.Generic.List[pscustomobject]]::new()
-        foreach ($cam in $camReport) {
-            $epRow  = [ordered]@{}
-            $values = Get-CameraRowValues $cam $streamLookup $retentionLookup $includePassword
-            foreach ($col in $activeColumns) {
-                $v = $values[$col.Name]
-                $epRow[$col.Name] = if ($null -ne $v) { $v } else { '' }
+        if (-not $excel) {
+            if (-not (Get-ImportExcelModule)) {
+                & $Log $script:T.EH_LogNoExcelNoData
+                return   # le dossier temporaire est supprime par le finally
             }
-            $epRow['__Snap']   = if ($snapColIndex   -gt 0 -and $snapPaths.ContainsKey($cam.Name))   { $snapPaths[$cam.Name]   } else { '' }
-            $epRow['__SnapJ7'] = if ($snapJ7ColIndex -gt 0 -and $snapJ7Paths.ContainsKey($cam.Name)) { $snapJ7Paths[$cam.Name] } else { '' }
-            $epRow['__RefImg'] = if ($refImgColIndex -gt 0 -and $refImgPaths.ContainsKey($cam.Name)) { $refImgPaths[$cam.Name] } else { '' }
-            $camValues.Add([pscustomobject]$epRow)
-        }
+            & $Log $script:T.EH_LogExcelFallback
 
-        # Tout le reste (creation xlsx, couleurs, bordures, snapshots) est fait
-        # dans un subprocess PowerShell propre — aucun appel EPPlus dans ce process.
-        $spPayload = [ordered]@{
-            XlsxPath    = $xlsxPath
-            ImExPath    = (Get-Module ImportExcel).ModuleBase
-            SheetBase   = $script:T.XL_SheetName
-            RowsPerPage = $rowsPerPage
-            SnapCol     = $snapColIndex
-            SnapJ7Col   = $snapJ7ColIndex
-            RefImgCol   = $refImgColIndex
-            GroupColors = @{
-                base   = @{ Bg = $groupColors.base.Bg;   Fg = $groupColors.base.Fg }
-                stream = @{ Bg = $groupColors.stream.Bg; Fg = $groupColors.stream.Fg }
-                ret    = @{ Bg = $groupColors.ret.Bg;    Fg = $groupColors.ret.Fg }
-                snap   = @{ Bg = $groupColors.snap.Bg;   Fg = $groupColors.snap.Fg }
+            if ($activeColumns.Count -eq 0) {
+                & $Log $script:T.EH_LogNoExcelNoData
+                return   # le dossier temporaire est supprime par le finally
             }
-            Columns     = @($activeColumns | ForEach-Object { [ordered]@{ Name=$_.Name; Group=$_.Group; Header=$_.Header } })
-            Cameras     = $camValues
-        } | ConvertTo-Json -Depth 5
 
-        $spJson = Join-Path $env:TEMP "MHW_$(Get-Random).json"
-        $spPs1  = Join-Path $env:TEMP "MHW_$(Get-Random).ps1"
-        Set-Content -Path $spJson -Value $spPayload -Encoding UTF8
+            # ---------------------------------------------------------------
+            # CHEMIN IMPORTEXCEL : tout est delegue au subprocess (EPPlus propre).
+            # Export-Excel depuis le contexte WPF+MilestonePSTools provoque des
+            # erreurs EPPlus internes. Le subprocess cree le xlsx de zero.
+            # ---------------------------------------------------------------
+            & $Log $script:T.EH_LogSubproc
 
-        $spScript = @'
+            # Calculer les valeurs de chaque camera (stream/retention deja en memoire)
+            $camValues = [System.Collections.Generic.List[pscustomobject]]::new()
+            foreach ($cam in $camReport) {
+                $epRow  = [ordered]@{}
+                $values = Get-CameraRowValues $cam $streamLookup $retentionLookup $includePassword (Resolve-CameraKey -Resolver $camResolver -Camera $cam)
+                foreach ($col in $activeColumns) {
+                    $v = $values[$col.Name]
+                    $epRow[$col.Name] = if ($null -ne $v) { $v } else { '' }
+                }
+                $key = Resolve-CameraKey -Resolver $camResolver -Camera $cam
+                $epRow['__Snap']   = if ($snapColIndex   -gt 0 -and $snapPaths.ContainsKey($key))   { $snapPaths[$key]   } else { '' }
+                $epRow['__SnapJ7'] = if ($snapJ7ColIndex -gt 0 -and $snapJ7Paths.ContainsKey($key)) { $snapJ7Paths[$key] } else { '' }
+                $epRow['__RefImg'] = if ($refImgColIndex -gt 0 -and $refImgPaths.ContainsKey($key)) { $refImgPaths[$key] } else { '' }
+                $camValues.Add([pscustomobject]$epRow)
+            }
+
+            # Tout le reste (creation xlsx, couleurs, bordures, snapshots) est fait
+            # dans un subprocess PowerShell propre — aucun appel EPPlus dans ce process.
+            $spPayload = [ordered]@{
+                XlsxPath    = $xlsxPath
+                ImExPath    = (Get-Module ImportExcel).ModuleBase
+                SheetBase   = $script:T.XL_SheetName
+                RowsPerPage = $rowsPerPage
+                SnapCol     = $snapColIndex
+                SnapJ7Col   = $snapJ7ColIndex
+                RefImgCol   = $refImgColIndex
+                GroupColors = @{
+                    base   = @{ Bg = $groupColors.base.Bg;   Fg = $groupColors.base.Fg }
+                    stream = @{ Bg = $groupColors.stream.Bg; Fg = $groupColors.stream.Fg }
+                    ret    = @{ Bg = $groupColors.ret.Bg;    Fg = $groupColors.ret.Fg }
+                    snap   = @{ Bg = $groupColors.snap.Bg;   Fg = $groupColors.snap.Fg }
+                }
+                Columns     = @($activeColumns | ForEach-Object { [ordered]@{ Name=$_.Name; Group=$_.Group; Header=$_.Header } })
+                Cameras     = $camValues
+            } | ConvertTo-Json -Depth 5
+
+            # Dans le dossier dedie : le JSON peut contenir les mots de passe des cameras
+            $spJson = Join-Path $workDir 'excel-data.json'
+            $spPs1  = Join-Path $workDir 'excel-build.ps1'
+            Set-Content -Path $spJson -Value $spPayload -Encoding UTF8
+
+            $spScript = @'
 param([string]$J)
 try {
     $d = Get-Content $J -Raw | ConvertFrom-Json
@@ -849,7 +863,7 @@ try {
             $bgC=[System.Drawing.Color]::FromArgb($bgH -band 0xFF,($bgH -shr 8) -band 0xFF,($bgH -shr 16) -band 0xFF)
             $fgC=[System.Drawing.Color]::FromArgb($fgH -band 0xFF,($fgH -shr 8) -band 0xFF,($fgH -shr 16) -band 0xFF)
             $a = "$(cc ($ci+1))1"
-            try { Set-ExcelRange -Worksheet $ws -Range $ws.Cells[$a] -BackgroundColor $bgC -FontColor $fgC } catch {}
+            try { Set-ExcelRange -Worksheet $ws -Range $ws.Cells[$a] -BackgroundColor $bgC -FontColor $fgC } catch { Write-Verbose "En-tete $a : $_" }
         }
 
         # Lignes alternees
@@ -886,7 +900,7 @@ try {
                             $pic.SetPosition($wsRow-1, 2, $ec, 2)
                             $pic.SetSize(190, 114)
                             $img.Dispose()
-                        } catch {}
+                        } catch { Write-Verbose "Image $sf : $_" }
                     }
                 }
             }
@@ -896,182 +910,181 @@ try {
     if ($null -ne $pkg) { $pkg.Save(); $pkg.Dispose() }
 } finally { Remove-Item $J -Force -ErrorAction SilentlyContinue }
 '@
-        Set-Content -Path $spPs1 -Value $spScript -Encoding UTF8
+            Set-Content -Path $spPs1 -Value $spScript -Encoding UTF8
 
-        if (Test-Path $xlsxPath) {
-            try   { Remove-Item $xlsxPath -Force -ErrorAction Stop }
-            catch { & $Log $script:T.EH_LogExcelLocked }
+            if (Test-Path $xlsxPath) {
+                try   { Remove-Item $xlsxPath -Force -ErrorAction Stop }
+                catch { & $Log $script:T.EH_LogExcelLocked }
+            }
+
+            try {
+                # Chemins entre guillemets : Start-Process colle les arguments avec des espaces,
+                # un %TEMP% contenant un espace (C:\Users\Jean Dupont\...) cassait l'appel.
+                $proc = Start-Process -FilePath 'powershell.exe' `
+                    -ArgumentList '-ExecutionPolicy', 'Bypass', '-NonInteractive', '-File', "`"$spPs1`"", "`"$spJson`"" `
+                    -Wait -PassThru -WindowStyle Hidden
+                if ($proc.ExitCode -eq 0) { & $Log ($script:T.EH_LogSaved -f $xlsxPath); Register-ActionOutput -Path $xlsxPath }
+                else { & $Log ("AVERTISSEMENT: Sous-processus Excel code $($proc.ExitCode).") }
+            } catch {
+                & $Log ("AVERTISSEMENT: Sous-processus Excel : $_")
+            }
+            return   # le dossier temporaire (JSON, script, images) est supprime par le finally
+        }
+
+        # ---------------------------------------------------------------
+        # CHEMIN COM EXCEL
+        # ---------------------------------------------------------------
+        $excel.Visible       = $false
+        $excel.DisplayAlerts = $false
+
+        # Scriptblock : applique les en-tetes colores sur une feuille COM
+        $addComHeaders = {
+            param([object]$sh)
+            for ($c = 0; $c -lt $activeColumns.Count; $c++) {
+                $col  = $activeColumns[$c]
+                $cell = $sh.Cells.Item(1, $c + 1)
+                $cell.Value2              = $col.Header
+                $cell.Font.Bold           = $true
+                $cell.Font.Size           = 11
+                $cell.HorizontalAlignment = -4108
+                $cell.Interior.Color      = $groupColors[$col.Group].Bg
+                $cell.Font.Color          = $groupColors[$col.Group].Fg
+            }
+            $sh.Rows.Item(2).Select() | Out-Null
+            $sh.Application.ActiveWindow.FreezePanes = $true
+        }
+
+        # Scriptblock : finalise une feuille COM (largeurs, bordures)
+        $finishComSheet = {
+            param([object]$sh, [int]$lastRow)
+            if ($snapColIndex   -gt 0) { $sh.Columns.Item($snapColIndex).ColumnWidth   = 28 }
+            if ($snapJ7ColIndex -gt 0) { $sh.Columns.Item($snapJ7ColIndex).ColumnWidth = 28 }
+            if ($refImgColIndex -gt 0) { $sh.Columns.Item($refImgColIndex).ColumnWidth = 28 }
+            for ($c = 1; $c -le $activeColumns.Count; $c++) {
+                if ($c -ne $snapColIndex -and $c -ne $snapJ7ColIndex -and $c -ne $refImgColIndex) { $sh.Columns.Item($c).AutoFit() | Out-Null }
+            }
+            if ($lastRow -ge 2) {
+                $rng = $sh.Range($sh.Cells.Item(1, 1), $sh.Cells.Item($lastRow, $activeColumns.Count))
+                $rng.Borders.LineStyle = 1
+                $rng.Borders.Weight    = 2
+            }
+        }
+
+        # Calcule le nom de feuille avec la plage de cameras : "Cameras 1-5"
+        $getSheetName = {
+            param([int]$from, [int]$rpp, [int]$totalCams)
+            if ($rpp -le 0) { return $script:T.XL_SheetName }
+            $camFrom = ($from - 1) * $rpp + 1
+            $camTo   = [Math]::Min($from * $rpp, $totalCams)
+            return "$($script:T.XL_SheetName) $camFrom-$camTo"
         }
 
         try {
-            $proc = Start-Process -FilePath 'powershell.exe' `
-                -ArgumentList '-ExecutionPolicy','Bypass','-NonInteractive','-File',$spPs1,$spJson `
-                -Wait -PassThru -WindowStyle Hidden
-            if ($proc.ExitCode -eq 0) { & $Log ($script:T.EH_LogSaved -f $xlsxPath); Register-ActionOutput -Path $xlsxPath }
-            else { & $Log ("AVERTISSEMENT: Sous-processus Excel code $($proc.ExitCode).") }
-        } catch {
-            & $Log ("AVERTISSEMENT: Sous-processus Excel : $_")
-        } finally {
-            Remove-Item $spPs1 -Force -ErrorAction SilentlyContinue
-        }
+            $workbook   = $excel.Workbooks.Add()
+            $sheetNum   = 1
+            $camOnSheet = 0
+            $sheet      = $workbook.Sheets.Item(1)
+            $sheet.Name = & $getSheetName 1 $rowsPerPage $total
+            & $addComHeaders $sheet
 
+            $row   = 2
+            $count = 0
+            & $Log $script:T.EH_LogBuilding
 
-        if ($tempDir   -and (Test-Path $tempDir))   { Remove-Item $tempDir   -Recurse -Force -ErrorAction SilentlyContinue }
-        if ($tempDirJ7 -and (Test-Path $tempDirJ7)) { Remove-Item $tempDirJ7 -Recurse -Force -ErrorAction SilentlyContinue }
-        return
-    }
+            foreach ($cam in $camReport) {
+                if (& $Cancel) {
+                    & $Log ($script:T.EH_LogCancelled -f $count, $total)
+                    break
+                }
 
-    # ---------------------------------------------------------------
-    # CHEMIN COM EXCEL
-    # ---------------------------------------------------------------
-    $excel.Visible       = $false
-    $excel.DisplayAlerts = $false
+                # Nouvelle feuille si le quota de cameras est atteint
+                if ($rowsPerPage -gt 0 -and $camOnSheet -ge $rowsPerPage) {
+                    & $finishComSheet $sheet ($row - 1)
+                    $sheetNum++
+                    $newSheet = $workbook.Sheets.Add([Type]::Missing, $workbook.Sheets.Item($workbook.Sheets.Count))
+                    $newSheet.Name = & $getSheetName $sheetNum $rowsPerPage $total
+                    $sheet = $newSheet
+                    & $addComHeaders $sheet
+                    $row        = 2
+                    $camOnSheet = 0
+                }
 
-    # Scriptblock : applique les en-tetes colores sur une feuille COM
-    $addComHeaders = {
-        param([object]$sh)
-        for ($c = 0; $c -lt $activeColumns.Count; $c++) {
-            $col  = $activeColumns[$c]
-            $cell = $sh.Cells.Item(1, $c + 1)
-            $cell.Value2              = $col.Header
-            $cell.Font.Bold           = $true
-            $cell.Font.Size           = 11
-            $cell.HorizontalAlignment = -4108
-            $cell.Interior.Color      = $groupColors[$col.Group].Bg
-            $cell.Font.Color          = $groupColors[$col.Group].Fg
-        }
-        $sh.Rows.Item(2).Select() | Out-Null
-        $sh.Application.ActiveWindow.FreezePanes = $true
-    }
+                $count++
+                $camOnSheet++
+                & $ReportProgress $count $total
+                & $Log ($script:T.EH_LogCamRow -f $count, $total, $cam.Name)
 
-    # Scriptblock : finalise une feuille COM (largeurs, bordures)
-    $finishComSheet = {
-        param([object]$sh, [int]$lastRow)
-        if ($snapColIndex   -gt 0) { $sh.Columns.Item($snapColIndex).ColumnWidth   = 28 }
-        if ($snapJ7ColIndex -gt 0) { $sh.Columns.Item($snapJ7ColIndex).ColumnWidth = 28 }
-        if ($refImgColIndex -gt 0) { $sh.Columns.Item($refImgColIndex).ColumnWidth = 28 }
-        for ($c = 1; $c -le $activeColumns.Count; $c++) {
-            if ($c -ne $snapColIndex -and $c -ne $snapJ7ColIndex -and $c -ne $refImgColIndex) { $sh.Columns.Item($c).AutoFit() | Out-Null }
-        }
-        if ($lastRow -ge 2) {
-            $rng = $sh.Range($sh.Cells.Item(1, 1), $sh.Cells.Item($lastRow, $activeColumns.Count))
-            $rng.Borders.LineStyle = 1
-            $rng.Borders.Weight    = 2
-        }
-    }
+                $values = Get-CameraRowValues $cam $streamLookup $retentionLookup $includePassword (Resolve-CameraKey -Resolver $camResolver -Camera $cam)
 
-    # Calcule le nom de feuille avec la plage de cameras : "Cameras 1-5"
-    $getSheetName = {
-        param([int]$from, [int]$rpp, [int]$totalCams)
-        if ($rpp -le 0) { return $script:T.XL_SheetName }
-        $camFrom = ($from - 1) * $rpp + 1
-        $camTo   = [Math]::Min($from * $rpp, $totalCams)
-        return "$($script:T.XL_SheetName) $camFrom-$camTo"
-    }
+                for ($c = 0; $c -lt $activeColumns.Count; $c++) {
+                    $colName = $activeColumns[$c].Name
+                    if ($colName -in 'Snapshot','SnapshotJ7','ImagesRef') { continue }
+                    $sheet.Cells.Item($row, $c + 1) = $values[$colName]
+                }
 
-    try {
-        $workbook   = $excel.Workbooks.Add()
-        $sheetNum   = 1
-        $camOnSheet = 0
-        $sheet      = $workbook.Sheets.Item(1)
-        $sheet.Name = & $getSheetName 1 $rowsPerPage $total
-        & $addComHeaders $sheet
+                # Lignes alternees (couleurs resetees a chaque feuille car $row repart de 2)
+                $rowBg = if ($row % 2 -eq 0) { 0xF7EBDD } else { 0xEED7BD }
+                $sheet.Range(
+                    $sheet.Cells.Item($row, 1),
+                    $sheet.Cells.Item($row, $activeColumns.Count)
+                ).Interior.Color = $rowBg
 
-        $row   = 2
-        $count = 0
-        & $Log $script:T.EH_LogBuilding
-
-        foreach ($cam in $camReport) {
-            if (& $Cancel) {
-                & $Log ($script:T.EH_LogCancelled -f $count, $total)
-                break
-            }
-
-            # Nouvelle feuille si le quota de cameras est atteint
-            if ($rowsPerPage -gt 0 -and $camOnSheet -ge $rowsPerPage) {
-                & $finishComSheet $sheet ($row - 1)
-                $sheetNum++
-                $newSheet = $workbook.Sheets.Add([Type]::Missing, $workbook.Sheets.Item($workbook.Sheets.Count))
-                $newSheet.Name = & $getSheetName $sheetNum $rowsPerPage $total
-                $sheet = $newSheet
-                & $addComHeaders $sheet
-                $row        = 2
-                $camOnSheet = 0
-            }
-
-            $count++
-            $camOnSheet++
-            & $ReportProgress $count $total
-            & $Log ($script:T.EH_LogCamRow -f $count, $total, $cam.Name)
-
-            $values = Get-CameraRowValues $cam $streamLookup $retentionLookup $includePassword
-
-            for ($c = 0; $c -lt $activeColumns.Count; $c++) {
-                $colName = $activeColumns[$c].Name
-                if ($colName -in 'Snapshot','SnapshotJ7','ImagesRef') { continue }
-                $sheet.Cells.Item($row, $c + 1) = $values[$colName]
-            }
-
-            # Lignes alternees (couleurs resetees a chaque feuille car $row repart de 2)
-            $rowBg = if ($row % 2 -eq 0) { 0xF7EBDD } else { 0xEED7BD }
-            $sheet.Range(
-                $sheet.Cells.Item($row, 1),
-                $sheet.Cells.Item($row, $activeColumns.Count)
-            ).Interior.Color = $rowBg
-
-            # Images : reference, puis J-7, puis Live
-            if ($snapColIndex -gt 0 -or $snapJ7ColIndex -gt 0 -or $refImgColIndex -gt 0) {
-                $sheet.Rows.Item($row).RowHeight = 90
-            }
-            foreach ($snapDef in @(
-                @{ Idx = $refImgColIndex; Paths = $refImgPaths }
-                @{ Idx = $snapJ7ColIndex; Paths = $snapJ7Paths }
-                @{ Idx = $snapColIndex;   Paths = $snapPaths   }
-            )) {
-                if ($snapDef.Idx -gt 0) {
-                    $sf = $snapDef.Paths[$cam.Name]
-                    if ($sf -and (Test-Path $sf)) {
-                        try {
-                            $cell  = $sheet.Cells.Item($row, $snapDef.Idx)
-                            $shape = $sheet.Shapes.AddPicture(
-                                $sf, 0, -1,
-                                [double]$cell.Left, [double]$cell.Top,
-                                [double]$cell.Width, [double]$cell.Height
-                            )
-                            $shape.Placement = 1
-                        } catch { & $Log ($script:T.EH_LogImgErr -f $cam.Name, $_) }
+                # Images : reference, puis J-7, puis Live
+                if ($snapColIndex -gt 0 -or $snapJ7ColIndex -gt 0 -or $refImgColIndex -gt 0) {
+                    $sheet.Rows.Item($row).RowHeight = 90
+                }
+                foreach ($snapDef in @(
+                    @{ Idx = $refImgColIndex; Paths = $refImgPaths }
+                    @{ Idx = $snapJ7ColIndex; Paths = $snapJ7Paths }
+                    @{ Idx = $snapColIndex;   Paths = $snapPaths   }
+                )) {
+                    if ($snapDef.Idx -gt 0) {
+                        $sf = $snapDef.Paths[(Resolve-CameraKey -Resolver $camResolver -Camera $cam)]
+                        if ($sf -and (Test-Path $sf)) {
+                            try {
+                                $cell  = $sheet.Cells.Item($row, $snapDef.Idx)
+                                $shape = $sheet.Shapes.AddPicture(
+                                    $sf, 0, -1,
+                                    [double]$cell.Left, [double]$cell.Top,
+                                    [double]$cell.Width, [double]$cell.Height
+                                )
+                                $shape.Placement = 1
+                            } catch { & $Log ($script:T.EH_LogImgErr -f $cam.Name, $_) }
+                        }
                     }
                 }
+
+                $row++
             }
 
-            $row++
+            # Finaliser la derniere feuille
+            & $finishComSheet $sheet ($row - 1)
+
+            $workbook.SaveAs($xlsxPath, 51)
+            & $Log ($script:T.EH_LogSaved -f $xlsxPath); Register-ActionOutput -Path $xlsxPath
         }
-
-        # Finaliser la derniere feuille
-        & $finishComSheet $sheet ($row - 1)
-
-        $workbook.SaveAs($xlsxPath, 51)
-        & $Log ($script:T.EH_LogSaved -f $xlsxPath); Register-ActionOutput -Path $xlsxPath
+        finally {
+            try { $workbook.Close($false) } catch { Write-ActivityLog "Fermeture du classeur Excel : $($_.Exception.Message)" -Level 'DEBUG' }
+            try { $excel.Quit() }           catch { Write-ActivityLog "Fermeture d'Excel : $($_.Exception.Message)" -Level 'DEBUG' }
+            # Liberer TOUS les objets COM references (sheet + workbook + excel), puis
+            # forcer le GC : sinon les RCW restants gardent un Excel.exe zombie en memoire.
+            foreach ($com in @($sheet, $workbook, $excel)) {
+                if ($com) {
+                    try { [System.Runtime.InteropServices.Marshal]::ReleaseComObject($com) | Out-Null }
+                    catch { Write-ActivityLog "Liberation d'un objet COM : $($_.Exception.Message)" -Level 'DEBUG' }
+                }
+            }
+            $sheet = $null ; $workbook = $null ; $excel = $null
+            [GC]::Collect()
+            [GC]::WaitForPendingFinalizers()
+            [GC]::Collect()
+        }
     }
     finally {
-        try { $workbook.Close($false) } catch {}
-        try { $excel.Quit() }           catch {}
-        # Liberer TOUS les objets COM references (sheet + workbook + excel), puis
-        # forcer le GC : sinon les RCW restants gardent un Excel.exe zombie en memoire.
-        foreach ($com in @($sheet, $workbook, $excel)) {
-            if ($com) {
-                try { [System.Runtime.InteropServices.Marshal]::ReleaseComObject($com) | Out-Null } catch {}
-            }
-        }
-        $sheet = $null ; $workbook = $null ; $excel = $null
-        [GC]::Collect()
-        [GC]::WaitForPendingFinalizers()
-        [GC]::Collect()
-        if ($tempDirJ7 -and (Test-Path $tempDirJ7)) {
-            Remove-Item $tempDirJ7 -Recurse -Force -ErrorAction SilentlyContinue
-        }
-        if ($tempDir -and (Test-Path $tempDir)) {
-            Remove-Item $tempDir -Recurse -Force -ErrorAction SilentlyContinue
+        # Toujours execute (succes, erreur, annulation, arret force) : images et JSON
+        # (mots de passe eventuels) ne doivent pas rester dans %TEMP%.
+        if (-not (Remove-ToolkitTempFolder -Path $workDir)) {
+            & $Log ($script:T.EH_LogTempLeft -f $workDir)
         }
     }
 }

@@ -653,4 +653,16 @@ $script:T = @{
     TK_StateFailed     = 'Failed'
     TK_BtnOpen         = 'Open'
     TK_BtnHide         = 'Hide finished tasks'
+    # --- Lot 3 ---
+    TK_TimeoutCancel     = 'WARNING: Maximum action duration reached ({0} min): stop requested.'
+    TK_TimeoutFailed     = 'Maximum duration exceeded ({0} min): action stopped. This limit is set in the settings (taskTimeoutMinutes, 0 = unlimited).'
+    TK_HardStop          = "WARNING: '{0}' did not respond to cancellation for {1} s: forced stop. The next actions continue."
+    SNAP_LogSkipped      = "  Skipped: '{0}' ({1})"
+    SNAP_LogSkippedTotal = '{0} camera(s) skipped (disabled or offline).'
+    SNAP_Disabled        = 'disabled'
+    SNAP_Offline         = 'offline'
+    SNAP_RecorderDown    = 'recording server not responding'
+    SNAP_LogRecorderDown = "WARNING: Recording server '{0}' no longer responds ({1} cameras in a row without image): its other cameras are skipped."
+    EH_LogSnapCancelled  = 'WARNING: Snapshots cancelled ({0}/{1} cameras processed).'
+    EH_LogTempLeft       = 'WARNING: The temporary folder could not be deleted: {0}. Delete it manually (it may contain passwords).'
 }

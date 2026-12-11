@@ -26,15 +26,20 @@
     if ($SnapshotTime) { & $Log ($script:T.SS_LogHistorique -f $SnapshotTime.ToString('dd/MM/yyyy HH:mm')) }
     & $Log ($script:T.SS_LogCapturing -f $camera.Name)
 
+    # Nom + Id court + horodatage : pas d'ecrasement entre homonymes ni entre captures
+    $stamp = '_' + $(if ($SnapshotTime) { $SnapshotTime } else { Get-Date }).ToString('yyyy-MM-dd_HH-mm-ss')
+    $snapParams = @{
+        Behavior = if ($SnapshotTime) { 'GetNearest' } else { 'GetEnd' }
+        Quality  = $Config.snapshotQuality
+        Save     = $true
+        Path     = $snapshotDir
+        FileName = (Get-CameraFileName -Name $camera.Name -Id "$($camera.Id)" -Suffix $stamp)
+    }
+    if ($SnapshotTime) { $snapParams['Time'] = $SnapshotTime }
+    $timeoutParams = Get-SnapshotTimeoutParameter -Parameters (Get-Command Get-Snapshot -ErrorAction SilentlyContinue).Parameters
+
     try {
-        if ($SnapshotTime) {
-            $camera | Get-Snapshot -UseFriendlyName -Behavior GetNearest `
-                -Time $SnapshotTime -Quality $Config.snapshotQuality -Save -Path $snapshotDir
-        }
-        else {
-            $camera | Get-Snapshot -UseFriendlyName -Behavior GetEnd `
-                -Quality $Config.snapshotQuality -Save -Path $snapshotDir
-        }
+        $camera | Get-Snapshot @snapParams @timeoutParams -ErrorAction Stop | Out-Null
         & $Log ($script:T.SS_LogSaved -f $snapshotDir)
     }
     catch {

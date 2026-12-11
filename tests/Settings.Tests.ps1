@@ -49,6 +49,14 @@ Describe 'Test-ToolkitSettings' {
         (Test-ToolkitSettings @{ backgroundTasks = 'false' }).backgroundTasks | Should -BeFalse
         (Test-ToolkitSettings @{ backgroundTasks = 'n/importe' }).backgroundTasks | Should -BeTrue
     }
+    It 'borne le delai maximal des taches (0 = illimite)' {
+        (Get-DefaultSettings).taskTimeoutMinutes | Should -Be 60
+        (Test-ToolkitSettings @{ taskTimeoutMinutes = 0 }).taskTimeoutMinutes | Should -Be 0
+        (Test-ToolkitSettings @{ taskTimeoutMinutes = '15' }).taskTimeoutMinutes | Should -Be 15
+        (Test-ToolkitSettings @{ taskTimeoutMinutes = -5 }).taskTimeoutMinutes | Should -Be 0
+        (Test-ToolkitSettings @{ taskTimeoutMinutes = 99999 }).taskTimeoutMinutes | Should -Be 1440
+        (Test-ToolkitSettings @{ taskTimeoutMinutes = 'abc' }).taskTimeoutMinutes | Should -Be 60
+    }
     It 'tronque un nom de societe trop long' {
         (Test-ToolkitSettings @{ branding = @{ companyName = ('x' * 100) } }).branding.companyName.Length | Should -Be 60
     }
