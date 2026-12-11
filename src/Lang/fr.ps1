@@ -68,7 +68,7 @@ $script:T = @{
     MW_LblOutputDir      = 'DOSSIER DE SORTIE'
     MW_BtnOutputDir      = 'Changer'
     MW_AppTitle          = "Milestone Toolkit $ver"
-    MW_Version           = "v$ver  $em  Made by Vincent Le Bonhomme"
+    MW_Version           = "v$ver"
     MW_LblModeCapture    = 'MODE CAPTURE'
     MW_CbiLive           = 'Live (derniere image)'
     MW_CbiHistorique     = 'Image historique'
@@ -388,4 +388,157 @@ $script:T = @{
     LI_LogDetailHeader = '--- Detail des canaux ---'
     LI_LogDetail       = '  {0,-20}: {1} actives, {2} en grace, {3} non licencies'
     LI_LogError        = 'ERREUR: Get-LicensedProducts : {0}'
+
+    # ================================================================
+    # V5 - CONNEXION, NAVIGATION, AIDE CONTEXTUELLE
+    # ================================================================
+    MW_TabDashboard      = 'Tableau de bord'
+    MW_TabJournal        = "Journal d'activite"
+    MW_BtnSettings       = 'Parametres'
+    MW_BtnOpenOutput     = 'Ouvrir'
+    MW_BtnChangeServer   = 'Changer de serveur'
+    MW_BtnOpenResult     = 'Ouvrir le resultat'
+    MW_StatusDisconnected = 'Non connecte'
+    MW_SimulationBanner  = 'MODE SIMULATION ACTIF  -  aucune modification ne sera envoyee au serveur (Parametres > Securite).'
+    MW_BadgeWrite        = 'MODIFIE'
+    TT_SnapshotSel  = 'Capture une image de la camera choisie dans le selecteur Milestone. Lecture seule.'
+    TT_SnapshotAll  = 'Capture une image de chaque camera du systeme (live ou a la date choisie). Lecture seule.'
+    TT_Ptz          = 'Deplace les cameras PTZ choisies sur chacun de leurs presets et capture une image a chaque position.'
+    TT_ExportHW     = 'Genere un classeur Excel du materiel : colonnes au choix, prereglages, snapshots. Lecture seule.'
+    TT_GroupModel   = 'Cree dans le serveur des groupes de cameras classes par modele. MODIFIE la configuration (confirmation demandee).'
+    TT_Alarms       = 'Cree des definitions d''alarme en masse. MODIFIE la configuration (confirmation demandee).'
+    TT_CamStatus    = 'Etat temps reel de chaque camera (en ligne / hors ligne). Export CSV. Lecture seule.'
+    TT_Playback     = 'Premier et dernier enregistrement disponibles par camera. Export CSV. Lecture seule.'
+    TT_RecStats     = 'Statistiques d''enregistrement et de mouvement sur 7 jours (FPS, debit, resolution). Export CSV. Lecture seule.'
+    TT_License      = 'Produits licencies, dates d''expiration et canaux utilises. Lecture seule.'
+    CN_Changing     = 'Changement de serveur...'
+    CN_Connected    = 'Connecte a {0}'
+    CN_Disconnected = 'Deconnecte du serveur.'
+    App_OpenFailed  = "Impossible d'ouvrir : {0}"
+    App_ResultReady = 'Resultat : {0}'
+
+    # ================================================================
+    # V5 - TABLEAU DE BORD SANTE
+    # ================================================================
+    Act_Dashboard      = 'Analyse de sante du parc'
+    DB_Title           = 'Sante du parc video'
+    DB_BtnRefresh      = 'Actualiser'
+    DB_BtnReport       = 'Rapport HTML'
+    DB_ChkRetention    = "Inclure l'analyse de retention (plus long)"
+    DB_NotLoaded       = "Cliquez sur 'Actualiser' pour analyser l'etat du parc."
+    DB_Loading         = 'Analyse en cours...'
+    DB_LastRefresh     = 'Derniere analyse : {0}'
+    DB_LogStep         = 'Collecte : {0}...'
+    DB_LogSectionErr   = "AVERTISSEMENT: {0} indisponible : {1}"
+    DB_LogDone         = "Analyse terminee : {0} point(s) d'attention."
+    DB_ReportSaved     = 'Rapport de sante enregistre : {0}'
+    DB_ReportFileName  = 'Rapport_Sante.html'
+    DB_NoData          = "Lancez d'abord une analyse (bouton 'Actualiser')."
+    DB_SectionCameras  = 'Cameras'
+    DB_SectionStates   = 'Etat temps reel'
+    DB_SectionServers  = "Serveurs d'enregistrement"
+    DB_SectionLicenses = 'Licences'
+    DB_SectionRetention = 'Retention'
+    HS_CamNotResponding  = 'Ne repond pas (etat : {0})'
+    HS_LicExpired        = 'Licence expiree depuis le {0}'
+    HS_LicExpiresSoon    = 'Expire le {0} (dans {1} jour(s))'
+    HS_LicNotLicensed    = '{0} equipement(s) sans licence'
+    HS_LicInGrace        = '{0} equipement(s) en periode de grace'
+    HS_RetNoRecording    = 'Aucun enregistrement disponible'
+    HS_RetShort          = 'Retention de {0} jour(s), inferieure au seuil de {1} jour(s)'
+    HS_RetStale          = 'Dernier enregistrement il y a {0} h'
+    HS_SectionUnavailable = 'Donnees indisponibles : {0}'
+    HS_StatusOK          = 'Tout est en ordre'
+    HS_StatusWarning     = 'Points a surveiller'
+    HS_StatusCritical    = 'Action requise'
+    HS_SevCritical       = 'Critique'
+    HS_SevWarning        = 'Attention'
+    HS_SevInfo           = 'Info'
+    HS_CatCamera         = 'Camera'
+    HS_CatLicense        = 'Licence'
+    HS_CatRetention      = 'Retention'
+    HS_CatCollect        = 'Collecte'
+    HS_CardCameras       = 'Cameras en ligne'
+    HS_CardCamerasSub    = '{0} desactivee(s)'
+    HS_CardOffline       = 'Hors ligne'
+    HS_CardOfflineSub    = '{0} etat inconnu'
+    HS_CardServers       = "Serveurs d'enregistrement"
+    HS_CardLicenses      = 'Alertes licence'
+    HS_CardLicensesSub   = 'expirees ou proches'
+    HS_CardRetention     = 'Retention minimale'
+    HS_CardRetentionSub  = 'moyenne : {0} j'
+    HS_ReportTitle       = 'Rapport de sante du systeme video'
+    HS_IssuesTitle       = "Points d'attention"
+    HS_NoIssues          = "Aucun point d'attention."
+    HS_ColSeverity       = 'Gravite'
+    HS_ColCategory       = 'Categorie'
+    HS_ColSubject        = 'Element'
+    HS_ColDetail         = 'Detail'
+
+    # ================================================================
+    # V5 - PARAMETRES
+    # ================================================================
+    ST_Title          = 'Parametres'
+    ST_SecGeneral     = 'GENERAL'
+    ST_Language       = 'Langue (appliquee au prochain demarrage)'
+    ST_Company        = 'Nom de la societe (affiche dans les rapports et le titre)'
+    ST_SecOutput      = 'FICHIERS DE SORTIE'
+    ST_OutputDir      = 'Dossier de sortie'
+    ST_Browse         = 'Parcourir...'
+    ST_Timestamp      = "Ajouter la date et l'heure au nom des fichiers (conserve l'historique)"
+    ST_OpenAfter      = 'Ouvrir automatiquement le resultat apres un export'
+    ST_Quality        = 'Qualite des snapshots JPEG : {0}'
+    ST_CsvDelimiter   = 'Separateur CSV'
+    ST_CsvEncoding    = 'Encodage CSV'
+    ST_DelimTab       = 'Tabulation'
+    ST_SecSafety      = 'SECURITE'
+    ST_Simulation     = 'Mode simulation : les actions qui modifient le serveur sont seulement simulees'
+    ST_SimulationHint = "Recommande pour decouvrir l'outil sur une installation en production."
+    ST_AutoLogin      = 'Connexion automatique au dernier serveur utilise'
+    ST_SecDashboard   = 'TABLEAU DE BORD'
+    ST_DbRefresh      = 'Analyser automatiquement a la connexion'
+    ST_DbRetention    = "Inclure l'analyse de retention (plus long sur les gros parcs)"
+    ST_DbLicDays      = 'Alerte licence : jours avant expiration'
+    ST_DbRetDays      = 'Alerte retention : nombre de jours minimum'
+    ST_SecUpdate      = 'MISES A JOUR'
+    ST_AutoUpdate     = 'Verifier les mises a jour au demarrage'
+    ST_BtnDefaults    = 'Valeurs par defaut'
+    ST_BtnCancel      = 'Annuler'
+    ST_BtnSave        = 'Enregistrer'
+    ST_Saved          = 'Parametres enregistres.'
+    ST_LangChanged    = 'La nouvelle langue sera appliquee au prochain demarrage.'
+    ST_InvalidNumber  = 'Valeur invalide pour : {0}'
+    ST_SaveError      = "Impossible d'enregistrer les parametres : {0}"
+    ST_DefaultsConfirm = 'Remettre tous les parametres a leur valeur par defaut ?'
+
+    # ================================================================
+    # V5 - PREREGLAGES D'EXPORT
+    # ================================================================
+    EP_Label           = 'Prereglage'
+    EP_PresetStandard  = 'Standard'
+    EP_PresetInventory = 'Inventaire materiel'
+    EP_PresetStreams   = 'Flux video'
+    EP_PresetFull      = 'Audit complet'
+    EP_Custom          = '(personnalise)'
+    EP_UserSuffix      = '  (perso)'
+    EP_BtnSave         = 'Enregistrer...'
+    EP_BtnDelete       = 'Supprimer'
+    EP_PromptName      = 'Nom du prereglage :'
+    EP_PromptTitle     = 'Enregistrer le prereglage'
+    EP_Saved           = 'Prereglage "{0}" enregistre.'
+    EP_DeleteConfirm   = 'Supprimer le prereglage "{0}" ?'
+    EP_PasswordNote    = "Le mot de passe n'est jamais enregistre dans un prereglage."
+    EP_SaveError       = "Impossible d'enregistrer le prereglage : {0}"
+
+    # ================================================================
+    # V5 - SECURITE DES ACTIONS QUI MODIFIENT LE SERVEUR
+    # ================================================================
+    SF_ConfirmTitle  = 'Confirmer la modification du serveur'
+    SF_GroupConfirm  = "Cette action va creer ou completer des groupes de cameras dans le dossier '{0}' du serveur :`n`n  - {1} modele(s)`n  - {2} camera(s)`n`nContinuer ?"
+    SF_AlarmConfirm  = "{0} definition(s) d'alarme vont etre creee(s) sur le serveur.`n`nContinuer ?"
+    SF_Simulated     = '[SIMULATION] {0}'
+    SF_SimGroup      = "Groupe '{0}' : {1} camera(s) a ajouter"
+    SF_SimAlarm      = "Alarme '{0}' serait creee"
+    SF_SimDone       = 'Simulation terminee : aucune modification envoyee au serveur.'
+    SF_UserCancelled = "Operation annulee par l'utilisateur."
 }
