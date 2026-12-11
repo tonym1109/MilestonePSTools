@@ -52,7 +52,15 @@ function Write-ActivityLog {
             }
             $logFile   = Join-Path $LogDirectory ("MilestoneToolkit_{0}.log" -f (Get-Date -Format 'yyyy-MM-dd'))
             $utf8NoBom = [System.Text.UTF8Encoding]::new($false)
-            [System.IO.File]::AppendAllText($logFile, "$logLine`r`n", $utf8NoBom)
+            # Deux fils (fenetre + taches en arriere-plan) ecrivent dans le meme fichier :
+            # si l'autre fil l'a ouvert a cet instant, on reessaie brievement.
+            for ($try = 1; $try -le 5; $try++) {
+                try { [System.IO.File]::AppendAllText($logFile, "$logLine`r`n", $utf8NoBom); break }
+                catch [System.IO.IOException] {
+                    if ($try -eq 5) { throw }
+                    Start-Sleep -Milliseconds (10 * $try)
+                }
+            }
         }
         catch {
             # Le journal ne doit jamais faire planter l'application (disque plein, droits...)

@@ -1,0 +1,329 @@
+﻿# Tests du moteur d'arriere-plan (src/Core/BackgroundTask.ps1).
+# La file d'attente et l'objet partage sont testes directement ; le runspace est teste
+# avec des scripts factices (pas de WPF ni de serveur Milestone).
+
+BeforeAll {
+    . (Join-Path $PSScriptRoot '..\src\Core\Write-ActivityLog.ps1')
+    . (Join-Path $PSScriptRoot '..\src\Core\BackgroundTask.ps1')
+    $script:CorePath = (Resolve-Path (Join-Path $PSScriptRoot '..\src\Core')).Path
+
+    # Attend la fin de l'init ou de la tache (10 s max)
+    function Wait-Engine($Engine) {
+        $sw = [System.Diagnostics.Stopwatch]::StartNew()
+        while ($sw.Elapsed.TotalSeconds -lt 10) {
+            $r = Receive-ToolkitTaskEngine -Engine $Engine
+            if ($r) { return $r }
+            Start-Sleep -Milliseconds 20
+        }
+        throw 'Delai depasse'
+    }
+    # Init factice : charge les fonctions du moteur et du journal, comme l'application
+    function New-TestEngine {
+        $init = "param([string]`$Core) . (Join-Path `$Core 'Write-ActivityLog.ps1'); . (Join-Path `$Core 'BackgroundTask.ps1'); `$script:T = @{ Hello = 'bonjour' }"
+        Start-ToolkitTaskEngine -InitScript $init -InitParameters @{ Core = $script:CorePath } -Variables @{ ToolkitLogDirectory = $null }
+    }
+}
+
+Describe 'File d attente des taches' {
+    It 'ajoute les taches en attente avec un identifiant croissant' {
+        $q = New-ToolkitTaskQueue
+        $a = Add-ToolkitTask -Queue $q -Name 'A' -Script { 1 }
+        $b = Add-ToolkitTask -Queue $q -Name 'B' -Script { 2 } -Kind 'Dashboard'
+        $a.Id | Should -Be 1
+        $b.Id | Should -Be 2
+        $a.Status | Should -Be 'Queued'
+        $b.Kind | Should -Be 'Dashboard'
+    }
+    It 'sert les taches dans l ordre d arrivee (FIFO)' {
+        $q = New-ToolkitTaskQueue
+        $a = Add-ToolkitTask -Queue $q -Name 'A' -Script { 1 }
+        Add-ToolkitTask -Queue $q -Name 'B' -Script { 2 } | Out-Null
+        (Get-NextToolkitTask -Queue $q).Name | Should -Be 'A'
+        Set-ToolkitTaskStatus -Task $a -Status Running
+        Set-ToolkitTaskStatus -Task $a -Status Done
+        (Get-NextToolkitTask -Queue $q).Name | Should -Be 'B'
+    }
+    It 'ne sert rien tant qu une tache tourne' {
+        $q = New-ToolkitTaskQueue
+        $a = Add-ToolkitTask -Queue $q -Name 'A' -Script { 1 }
+        Add-ToolkitTask -Queue $q -Name 'B' -Script { 2 } | Out-Null
+        Set-ToolkitTaskStatus -Task $a -Status Running
+        Get-NextToolkitTask -Queue $q | Should -BeNullOrEmpty
+        (Get-RunningToolkitTask -Queue $q).Name | Should -Be 'A'
+        Get-QueuedToolkitTaskCount -Queue $q | Should -Be 1
+    }
+    It 'retourne $null quand la file est vide' {
+        Get-NextToolkitTask -Queue (New-ToolkitTaskQueue) | Should -BeNullOrEmpty
+    }
+    It 'refuse une transition illogique' {
+        $q = New-ToolkitTaskQueue
+        $a = Add-ToolkitTask -Queue $q -Name 'A' -Script { 1 }
+        { Set-ToolkitTaskStatus -Task $a -Status Done } | Should -Throw
+        Set-ToolkitTaskStatus -Task $a -Status Running
+        $a.StartedAt | Should -Not -BeNullOrEmpty
+        Set-ToolkitTaskStatus -Task $a -Status Failed
+        $a.EndedAt | Should -Not -BeNullOrEmpty
+        { Set-ToolkitTaskStatus -Task $a -Status Running } | Should -Throw
+    }
+    It 'indique si une tache d une categorie attend ou tourne' {
+        $q = New-ToolkitTaskQueue
+        Test-ToolkitTaskPending -Queue $q | Should -BeFalse
+        $d = Add-ToolkitTask -Queue $q -Name 'D' -Script { 1 } -Kind 'Dashboard'
+        Test-ToolkitTaskPending -Queue $q -Kind 'Dashboard' | Should -BeTrue
+        Test-ToolkitTaskPending -Queue $q -Kind 'Action' | Should -BeFalse
+        Set-ToolkitTaskStatus -Task $d -Status Running
+        Set-ToolkitTaskStatus -Task $d -Status Done
+        Test-ToolkitTaskPending -Queue $q | Should -BeFalse
+    }
+    It 'borne l historique des taches terminees' {
+        $q = New-ToolkitTaskQueue
+        foreach ($i in 1..5) {
+            $t = Add-ToolkitTask -Queue $q -Name "T$i" -Script { 1 }
+            Set-ToolkitTaskStatus -Task $t -Status Running
+            Set-ToolkitTaskStatus -Task $t -Status Done
+        }
+        Add-ToolkitTask -Queue $q -Name 'Attente' -Script { 1 } | Out-Null
+        Remove-FinishedToolkitTask -Queue $q -Keep 2
+        @($q.Items.Name) | Should -Be @('T4', 'T5', 'Attente')
+    }
+    It 'expose l etat des taches sans le code' {
+        $q = New-ToolkitTaskQueue
+        $t = Add-ToolkitTask -Queue $q -Name 'Export' -Script { 1 }
+        $t.OutputPath = 'C:\x.xlsx'
+        $state = Get-ToolkitTaskState -Queue $q
+        $state[0].Name | Should -Be 'Export'
+        $state[0].Status | Should -Be 'Queued'
+        $state[0].OutputPath | Should -Be 'C:\x.xlsx'
+        $state[0].PSObject.Properties.Name | Should -Not -Contain 'Script'
+    }
+}
+
+Describe 'Objet partage' {
+    It 'est synchronise et initialise' {
+        $s = New-ToolkitTaskSync
+        $s.IsSynchronized | Should -BeTrue
+        $s.CancelRequested | Should -BeFalse
+        $s.Status | Should -Be 'Idle'
+    }
+    It 'transmet les messages dans l ordre et les retire' {
+        $s = New-ToolkitTaskSync
+        Add-ToolkitTaskMessage -Sync $s -Message 'un'
+        Add-ToolkitTaskMessage -Sync $s -Message 'deux' -Level 'WARN'
+        $m = Get-ToolkitTaskMessage -Sync $s
+        $m.Count | Should -Be 2
+        $m[0].Text | Should -Be 'un'
+        $m[1].Level | Should -Be 'WARN'
+        (Get-ToolkitTaskMessage -Sync $s).Count | Should -Be 0
+    }
+    It 'limite le nombre de messages lus d un coup' {
+        $s = New-ToolkitTaskSync
+        foreach ($i in 1..10) { Add-ToolkitTaskMessage -Sync $s -Message "m$i" }
+        (Get-ToolkitTaskMessage -Sync $s -Max 4).Count | Should -Be 4
+        (Get-ToolkitTaskMessage -Sync $s).Count | Should -Be 6
+    }
+    It 'remet a zero sans perdre les messages non lus' {
+        $s = New-ToolkitTaskSync
+        $s.CancelRequested = $true; $s.ProgressTotal = 9; $s.LastActionOutput = 'x'
+        Add-ToolkitTaskMessage -Sync $s -Message 'garde'
+        Reset-ToolkitTaskSync -Sync $s
+        $s.CancelRequested | Should -BeFalse
+        $s.ProgressTotal | Should -Be 0
+        $s.LastActionOutput | Should -BeNullOrEmpty
+        (Get-ToolkitTaskMessage -Sync $s).Count | Should -Be 1
+    }
+    It 'deduit le niveau d un message de son prefixe' -ForEach @(
+        @{ M = 'ERREUR: x'; L = 'ERROR' }
+        @{ M = '  ERROR x'; L = 'ERROR' }
+        @{ M = 'AVERTISSEMENT : x'; L = 'WARN' }
+        @{ M = 'WARNING x'; L = 'WARN' }
+        @{ M = '[SIMULATION] groupe'; L = 'WARN' }
+        @{ M = 'Camera 1 ok'; L = 'INFO' }
+        @{ M = ''; L = 'INFO' }
+    ) {
+        Get-ToolkitMessageLevel $M | Should -Be $L
+    }
+    It 'copie la configuration sans les blocs de code' {
+        $cfg = @{ a = 1; outputDirectory = 'C:\o'; onPresetUsed = { 'x' } }
+        $copy = ConvertTo-ToolkitTaskConfig -Config $cfg
+        $copy.a | Should -Be 1
+        $copy.Contains('onPresetUsed') | Should -BeFalse
+        $cfg.Contains('onPresetUsed') | Should -BeTrue
+    }
+}
+
+Describe 'Moteur (runspace)' {
+    It 'signale une initialisation reussie' {
+        $e = New-TestEngine
+        try {
+            $r = Wait-Engine $e
+            $r.Phase | Should -Be 'Init'
+            $r.Status | Should -Be 'Ready'
+            $e.Phase | Should -Be 'Ready'
+        }
+        finally { Stop-ToolkitTaskEngine -Engine $e }
+    }
+    It 'signale une initialisation en echec avec le message d origine' {
+        $e = Start-ToolkitTaskEngine -InitScript '$ErrorActionPreference = "Stop"; throw "non connecte"'
+        try {
+            $r = Wait-Engine $e
+            $r.Status | Should -Be 'Failed'
+            $r.ErrorMessage | Should -Match 'non connecte'
+            $e.Phase | Should -Be 'Failed'
+            { Start-ToolkitEngineTask -Engine $e -Task ([pscustomobject]@{ Script = { 1 }; Arguments = @{} }) } | Should -Throw
+        }
+        finally { Stop-ToolkitTaskEngine -Engine $e }
+    }
+    It 'execute une tache : messages, progression, resultat, fichier produit' {
+        $e = New-TestEngine
+        try {
+            Wait-Engine $e | Out-Null
+            $q = New-ToolkitTaskQueue
+            $t = Add-ToolkitTask -Queue $q -Name 'Test' -Arguments @{ N = 3 } -Script {
+                & $logCallback "$($script:T.Hello) $($TaskArgs.N)"
+                & $logCallback 'ERREUR: exemple'
+                & $script:ReportProgress 2 $TaskArgs.N
+                $script:TaskSync.LastActionOutput = $script:Config.outputDirectory
+                & $script:Config.onPresetUsed 'preset-1'
+                [pscustomobject]@{ Value = 42 }
+            }
+            Start-ToolkitEngineTask -Engine $e -Task $t -Config @{ outputDirectory = 'C:\out'; onPresetUsed = { throw 'ne doit pas passer' } }
+            $e.Phase | Should -Be 'Running'
+            $r = Wait-Engine $e
+            $r.Phase | Should -Be 'Task'
+            $r.Status | Should -Be 'Done'
+            $r.Result.Value | Should -Be 42
+            $r.OutputPath | Should -Be 'C:\out'
+            $r.PresetUsed | Should -Be 'preset-1'
+            $e.Sync.ProgressCurrent | Should -Be 2
+            $e.Sync.ProgressTotal | Should -Be 3
+            $m = Get-ToolkitTaskMessage -Sync $e.Sync
+            $m[0].Text | Should -Be 'bonjour 3'
+            $m[1].Level | Should -Be 'ERROR'
+            $e.Phase | Should -Be 'Ready'
+        }
+        finally { Stop-ToolkitTaskEngine -Engine $e }
+    }
+    It 'reutilise le meme fil pour toutes les taches (fenetres WPF liees au fil)' {
+        $e = New-TestEngine
+        try {
+            Wait-Engine $e | Out-Null
+            $q = New-ToolkitTaskQueue
+            $ids = foreach ($i in 1..2) {
+                $t = Add-ToolkitTask -Queue $q -Name "T$i" -Script { [System.Threading.Thread]::CurrentThread.ManagedThreadId }
+                Start-ToolkitEngineTask -Engine $e -Task $t
+                (Wait-Engine $e).Result
+            }
+            $ids[0] | Should -Be $ids[1]
+            $ids[0] | Should -Not -Be ([System.Threading.Thread]::CurrentThread.ManagedThreadId)
+        }
+        finally { Stop-ToolkitTaskEngine -Engine $e }
+    }
+    It 'annule une tache qui consulte $script:IsCancelled' {
+        $e = New-TestEngine
+        try {
+            Wait-Engine $e | Out-Null
+            $q = New-ToolkitTaskQueue
+            $t = Add-ToolkitTask -Queue $q -Name 'Longue' -Script {
+                foreach ($i in 1..500) { if (& $script:IsCancelled) { return }; Start-Sleep -Milliseconds 10 }
+            }
+            Start-ToolkitEngineTask -Engine $e -Task $t
+            Start-Sleep -Milliseconds 100
+            $e.Sync.CancelRequested = $true
+            (Wait-Engine $e).Status | Should -Be 'Cancelled'
+        }
+        finally { Stop-ToolkitTaskEngine -Engine $e }
+    }
+    It 'traite le refus d une confirmation comme une annulation' {
+        $e = New-TestEngine
+        try {
+            Wait-Engine $e | Out-Null
+            $q = New-ToolkitTaskQueue
+            $t = Add-ToolkitTask -Queue $q -Name 'Refus' -Script { throw [System.OperationCanceledException]::new('refuse') }
+            Start-ToolkitEngineTask -Engine $e -Task $t
+            $r = Wait-Engine $e
+            $r.Status | Should -Be 'Cancelled'
+            $r.CancelMessage | Should -Be 'refuse'
+        }
+        finally { Stop-ToolkitTaskEngine -Engine $e }
+    }
+    It 'remonte une erreur avec son detail technique, puis reste utilisable' {
+        $e = New-TestEngine
+        try {
+            Wait-Engine $e | Out-Null
+            $q = New-ToolkitTaskQueue
+            $t = Add-ToolkitTask -Queue $q -Name 'Erreur' -Script { throw 'panne disque' }
+            Start-ToolkitEngineTask -Engine $e -Task $t
+            $r = Wait-Engine $e
+            $r.Status | Should -Be 'Failed'
+            $r.ErrorMessage | Should -Be 'panne disque'
+            $r.Error | Should -Match 'Exception'
+            $t2 = Add-ToolkitTask -Queue $q -Name 'Apres' -Script { 'ok' }
+            Start-ToolkitEngineTask -Engine $e -Task $t2
+            (Wait-Engine $e).Result | Should -Be 'ok'
+        }
+        finally { Stop-ToolkitTaskEngine -Engine $e }
+    }
+    It 's arrete sans bloquer pendant une tache' {
+        $e = New-TestEngine
+        Wait-Engine $e | Out-Null
+        $q = New-ToolkitTaskQueue
+        $t = Add-ToolkitTask -Queue $q -Name 'Bloquee' -Script { Start-Sleep -Seconds 30 }
+        Start-ToolkitEngineTask -Engine $e -Task $t
+        $sw = [System.Diagnostics.Stopwatch]::StartNew()
+        Stop-ToolkitTaskEngine -Engine $e
+        $sw.Elapsed.TotalSeconds | Should -BeLessThan 5
+        $e.Phase | Should -Be 'Stopped'
+    }
+}
+
+Describe 'Script d initialisation de l application' {
+    It 'est syntaxiquement valide' {
+        $errors = $null
+        [System.Management.Automation.Language.Parser]::ParseInput((Get-ToolkitTaskInitScript), [ref]$null, [ref]$errors) | Out-Null
+        $errors | Should -BeNullOrEmpty
+    }
+    It 'charge les vrais scripts de l application dans le runspace (sans module ni sonde)' {
+        $src = (Resolve-Path (Join-Path $PSScriptRoot '..\src')).Path
+        $logDir = Join-Path ([System.IO.Path]::GetTempPath()) ("mt_bg_" + [guid]::NewGuid().ToString('N'))
+        $params = @{
+            SrcPath = $src; LangName = 'fr'; ModulePaths = @(); DependenciesPath = ''; Probe = $false
+            CoreFiles   = @('RequiredModules', 'Initialize-Modules', 'Write-ActivityLog', 'Diagnostics', 'Invoke-PtzPreset',
+                            'Settings', 'ExportPresets', 'HealthSummary', 'UiHelpers', 'BackgroundTask')
+            ActionFiles = @('Get-SnapshotSelected', 'Get-SnapshotAll', 'Get-PtzPresetSnapshot', 'Export-HardwareReport',
+                            'Set-CameraGroupByModel', 'New-BulkAlarm', 'Get-RecordingStats', 'Get-LicenseInfo',
+                            'Get-CameraStatus', 'Get-PlaybackReport', 'Get-DashboardData')
+        }
+        $e = Start-ToolkitTaskEngine -InitScript (Get-ToolkitTaskInitScript) -InitParameters $params `
+            -Variables @{ ToolkitLogDirectory = $logDir; LogSessionId = 'test01'; LogDebugEnabled = $false; Lang = 'fr' }
+        try {
+            $init = Wait-Engine $e
+            $init.ErrorMessage | Should -BeNullOrEmpty
+            $init.Status | Should -Be 'Ready'
+            $q = New-ToolkitTaskQueue
+            $t = Add-ToolkitTask -Queue $q -Name 'Integration' -Script {
+                & $logCallback 'AVERTISSEMENT : message de test'
+                Register-ActionOutput -Path 'C:\resultat.xlsx'
+                $null -ne (Get-Command Export-HardwareReport -ErrorAction SilentlyContinue)
+                $script:T.App_ActionDone
+            }
+            Start-ToolkitEngineTask -Engine $e -Task $t -Config @{ outputDirectory = $logDir }
+            $r = Wait-Engine $e
+            $r.Status | Should -Be 'Done'
+            $r.OutputPath | Should -Be 'C:\resultat.xlsx'
+            $r.Result[0] | Should -BeTrue
+            $r.Result[1] | Should -Not -BeNullOrEmpty
+            (Get-ToolkitTaskMessage -Sync $e.Sync)[0].Level | Should -Be 'WARN'
+            # Le fil d'arriere-plan ecrit lui-meme le fichier journal, avec l'identifiant de session
+            $log = Get-ChildItem $logDir -Filter 'MilestoneToolkit_*.log' | Get-Content -Raw
+            $log | Should -Match '\[test01\] AVERTISSEMENT : message de test'
+        }
+        finally {
+            Stop-ToolkitTaskEngine -Engine $e
+            Remove-Item $logDir -Recurse -Force -ErrorAction SilentlyContinue
+        }
+    }
+    It 'conserve le nom d un module non charge (import par nom)' {
+        $p = Get-ToolkitModuleImportPath -Name 'ModuleInexistantXyz'
+        $p | Should -Be @('ModuleInexistantXyz')
+    }
+}

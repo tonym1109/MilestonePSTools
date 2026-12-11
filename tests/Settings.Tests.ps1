@@ -38,7 +38,16 @@ Describe 'Test-ToolkitSettings' {
     It 'complete un sous-objet partiel avec les valeurs par defaut' {
         $s = Test-ToolkitSettings @{ dashboard = @{ licenseWarningDays = 60 } }
         $s.dashboard.licenseWarningDays | Should -Be 60
-        $s.dashboard.refreshOnStart     | Should -BeTrue
+        $s.dashboard.refreshOnStart     | Should -BeFalse
+    }
+    It 'n analyse plus le parc automatiquement par defaut' {
+        (Get-DefaultSettings).dashboard.refreshOnStart | Should -BeFalse
+        (Test-ToolkitSettings @{ dashboard = @{ refreshOnStart = 'true' } }).dashboard.refreshOnStart | Should -BeTrue
+    }
+    It 'active les taches en arriere-plan par defaut et accepte de les desactiver' {
+        (Get-DefaultSettings).backgroundTasks | Should -BeTrue
+        (Test-ToolkitSettings @{ backgroundTasks = 'false' }).backgroundTasks | Should -BeFalse
+        (Test-ToolkitSettings @{ backgroundTasks = 'n/importe' }).backgroundTasks | Should -BeTrue
     }
     It 'tronque un nom de societe trop long' {
         (Test-ToolkitSettings @{ branding = @{ companyName = ('x' * 100) } }).branding.companyName.Length | Should -Be 60

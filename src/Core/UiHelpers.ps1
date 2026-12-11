@@ -93,9 +93,13 @@ function Register-ActionOutput {
     .SYNOPSIS
         Memorise le fichier ou dossier produit par l'action en cours. A la fin de
         l'action, le bouton "Ouvrir le resultat" de la barre de statut l'ouvrira.
+    .DESCRIPTION
+        Fonctionne dans les deux fils : dans le runspace d'arriere-plan, $script:TaskSync
+        (objet partage) existe et la fenetre y relira le chemin a la fin de la tache.
     #>
     param([Parameter(Mandatory)] [string]$Path)
     $script:LastActionOutput = $Path
+    if ($script:TaskSync) { $script:TaskSync.LastActionOutput = $Path }
 }
 
 function Confirm-ServerChange {
@@ -130,8 +134,9 @@ function Update-UiNow {
     <#
     .SYNOPSIS
         Laisse WPF redessiner l'interface et traiter les clics en attente.
-        Les actions tournent sur le fil de l'interface : sans cet appel regulier,
-        la fenetre semblerait figee et le bouton Annuler ne reagirait pas.
+        Utile seulement en mode classique (actions sur le fil de l'interface) : sans
+        cet appel regulier, la fenetre semblerait figee et Annuler ne reagirait pas.
+        Appele depuis le fil d'arriere-plan, il ne fait rien d'utile ni de nuisible.
     #>
     [System.Windows.Threading.Dispatcher]::CurrentDispatcher.Invoke(
         [System.Windows.Threading.DispatcherPriority]::Background, [Action]{})

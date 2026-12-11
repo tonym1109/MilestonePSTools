@@ -50,9 +50,10 @@ function Get-DefaultSettings {
         lastUser        = ''              # Jamais de mot de passe memorise
         simulationMode  = $false          # Actions qui modifient le serveur : simulees seulement
         debugLogging    = $false          # Journal detaille (diagnostic) : plus verbeux, a activer sur demande
+        backgroundTasks = $true           # Actions en arriere-plan (fenetre jamais figee) ; $false = mode classique
         autoUpdate      = [ordered]@{ enabled = $true }
         dashboard       = [ordered]@{
-            refreshOnStart       = $true
+            refreshOnStart       = $false  # L'analyse de sante se lance a la demande (bouton Actualiser)
             includeRetention     = $false  # Analyse de retention (plus lente sur gros parcs)
             licenseWarningDays   = 30
             retentionWarningDays = 7
@@ -239,6 +240,7 @@ function Test-ToolkitSettings {
     $s.recentServers   = @(ConvertTo-RecentServerList -Servers $s.recentServers)
     $s.simulationMode  = ConvertTo-SafeBool $s.simulationMode $d.simulationMode
     $s.debugLogging    = ConvertTo-SafeBool $s.debugLogging   $d.debugLogging
+    $s.backgroundTasks = ConvertTo-SafeBool $s.backgroundTasks $d.backgroundTasks
 
     $s.autoUpdate.enabled = ConvertTo-SafeBool $s.autoUpdate.enabled $d.autoUpdate.enabled
 

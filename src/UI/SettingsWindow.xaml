@@ -94,6 +94,9 @@
                         <CheckBox x:Name="ChkDebugLog" Content="Journal detaille" Style="{DynamicResource DarkCheckBox}"/>
                         <TextBlock x:Name="LblDebugLogHint" Text="" FontSize="11" Foreground="{DynamicResource TextDim}"
                                    Margin="20,0,0,8" TextWrapping="Wrap"/>
+                        <CheckBox x:Name="ChkBackgroundTasks" Content="Actions en arriere-plan" Style="{DynamicResource DarkCheckBox}"/>
+                        <TextBlock x:Name="LblBackgroundTasksHint" Text="" FontSize="11" Foreground="{DynamicResource TextDim}"
+                                   Margin="20,0,0,8" TextWrapping="Wrap"/>
                         <Button x:Name="BtnOpenLogs" Content="Ouvrir le dossier des journaux" HorizontalAlignment="Left"
                                 Style="{DynamicResource SmallButton}"/>
                     </StackPanel>
