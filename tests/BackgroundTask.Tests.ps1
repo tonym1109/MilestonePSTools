@@ -276,6 +276,125 @@ Describe 'Moteur (runspace)' {
     }
 }
 
+Describe 'Delai maximal et arret force' {
+    It 'decide l action de surveillance' -ForEach @(
+        @{ E = 10;   M = 60; C = $null; G = 30; R = 'None' }
+        @{ E = 3600; M = 60; C = $null; G = 30; R = 'Timeout' }
+        @{ E = 9999; M = 0;  C = $null; G = 30; R = 'None' }       # 0 = illimite
+        @{ E = 3700; M = 60; C = 5;     G = 30; R = 'None' }       # annulation en cours : on attend
+        @{ E = 10;   M = 60; C = 30;    G = 30; R = 'HardStop' }   # annulation ignoree
+        @{ E = 10;   M = 0;  C = 45;    G = 30; R = 'HardStop' }
+    ) {
+        Get-ToolkitTaskWatchdogAction -ElapsedSeconds $E -TimeoutMinutes $M -CancelElapsedSeconds $C -GraceSeconds $G |
+            Should -Be $R
+    }
+    It 'arrete poliment une tache qui depasse le delai (echec, pas annulation)' {
+        $e = New-TestEngine
+        try {
+            Wait-Engine $e | Out-Null
+            $q = New-ToolkitTaskQueue
+            $t = Add-ToolkitTask -Queue $q -Name 'Longue' -Script {
+                foreach ($i in 1..500) { if (& $script:IsCancelled) { return }; Start-Sleep -Milliseconds 10 }
+            }
+            Start-ToolkitEngineTask -Engine $e -Task $t
+            Start-Sleep -Milliseconds 150
+            $wd = Invoke-ToolkitTaskWatchdog -Engine $e -TimeoutMinutes 0.001 -TimeoutMessage 'trop long'
+            $wd.Action | Should -Be 'Timeout'
+            $e.Sync.CancelRequested | Should -BeTrue
+            $r = Wait-Engine $e
+            $r.Status | Should -Be 'Failed'
+            $r.TimedOut | Should -BeTrue
+            $r.ErrorMessage | Should -Be 'trop long'
+            $e.Phase | Should -Be 'Ready'
+        }
+        finally { Stop-ToolkitTaskEngine -Engine $e }
+    }
+    It 'arrete de force une tache qui ignore l annulation, puis reutilise le runspace' {
+        $e = New-TestEngine
+        try {
+            Wait-Engine $e | Out-Null
+            $q = New-ToolkitTaskQueue
+            $t = Add-ToolkitTask -Queue $q -Name 'Sourde' -Script { Start-Sleep -Seconds 30 }
+            Start-ToolkitEngineTask -Engine $e -Task $t
+            Start-Sleep -Milliseconds 100
+            Request-ToolkitEngineCancel -Engine $e
+            Invoke-ToolkitTaskWatchdog -Engine $e -GraceSeconds 5 | Should -BeNullOrEmpty   # encore dans le delai de grace
+            $wd = Invoke-ToolkitTaskWatchdog -Engine $e -GraceSeconds 0 -StopWaitMilliseconds 3000
+            $wd.Action | Should -Be 'HardStop'
+            $wd.Report.HardStopped | Should -BeTrue
+            $wd.Report.Recycled | Should -BeFalse
+            $wd.Report.Status | Should -Be 'Cancelled'
+            $wd.Report.Task.Name | Should -Be 'Sourde'
+            $e.Phase | Should -Be 'Ready'
+            $t2 = Add-ToolkitTask -Queue $q -Name 'Suivante' -Script { 'ok' }
+            Start-ToolkitEngineTask -Engine $e -Task $t2
+            (Wait-Engine $e).Result | Should -Be 'ok'
+        }
+        finally { Stop-ToolkitTaskEngine -Engine $e }
+    }
+    It 'abandonne un runspace bloque dans un appel .NET et le libere plus tard' {
+        $e = New-TestEngine
+        Wait-Engine $e | Out-Null
+        $q = New-ToolkitTaskQueue
+        $t = Add-ToolkitTask -Queue $q -Name 'Bloquee' -Script { [System.Threading.Thread]::Sleep(2500) }
+        Start-ToolkitEngineTask -Engine $e -Task $t
+        Start-Sleep -Milliseconds 100
+        $before = $script:ToolkitRetiredEngines.Count
+        $r = Stop-ToolkitEngineTask -Engine $e -WaitMilliseconds 200
+        $r.Recycled | Should -BeTrue
+        $e.Phase | Should -Be 'Stopped'
+        $script:ToolkitRetiredEngines.Count | Should -Be ($before + 1)
+        $sw = [System.Diagnostics.Stopwatch]::StartNew()
+        while ((Remove-RetiredToolkitEngine) -gt 0 -and $sw.Elapsed.TotalSeconds -lt 10) { Start-Sleep -Milliseconds 100 }
+        $script:ToolkitRetiredEngines.Count | Should -Be 0
+    }
+    It 'vide $Error au debut de chaque tache' {
+        $e = New-TestEngine
+        try {
+            Wait-Engine $e | Out-Null
+            $q = New-ToolkitTaskQueue
+            $t = Add-ToolkitTask -Queue $q -Name 'Erreurs' -Script { Write-Error 'ancienne' -ErrorAction SilentlyContinue; $global:Error.Count }
+            Start-ToolkitEngineTask -Engine $e -Task $t
+            (Wait-Engine $e).Result | Should -BeGreaterThan 0
+            $t2 = Add-ToolkitTask -Queue $q -Name 'Propre' -Script { $global:Error.Count }
+            Start-ToolkitEngineTask -Engine $e -Task $t2
+            (Wait-Engine $e).Result | Should -Be 0
+        }
+        finally { Stop-ToolkitTaskEngine -Engine $e }
+    }
+    It 'attend l arret de la tache avant de rendre la main (fermeture puis deconnexion)' {
+        $e = New-TestEngine
+        Wait-Engine $e | Out-Null
+        $q = New-ToolkitTaskQueue
+        $t = Add-ToolkitTask -Queue $q -Name 'Polie' -Script {
+            foreach ($i in 1..1000) { if (& $script:IsCancelled) { return }; Start-Sleep -Milliseconds 10 }
+        }
+        Start-ToolkitEngineTask -Engine $e -Task $t
+        Start-Sleep -Milliseconds 100
+        Stop-ToolkitTaskEngine -Engine $e -WaitSeconds 5
+        $e.StopOutcome | Should -Be 'Stopped'
+        $e.Phase | Should -Be 'Stopped'
+    }
+    It 'signale un moteur inactif comme Idle' {
+        $e = New-TestEngine
+        Wait-Engine $e | Out-Null
+        Stop-ToolkitTaskEngine -Engine $e -WaitSeconds 5
+        $e.StopOutcome | Should -Be 'Idle'
+    }
+    It 'ne bloque pas au-dela du delai si le fil reste bloque' {
+        $e = New-TestEngine
+        Wait-Engine $e | Out-Null
+        $q = New-ToolkitTaskQueue
+        $t = Add-ToolkitTask -Queue $q -Name 'Bloquee' -Script { [System.Threading.Thread]::Sleep(4000) }
+        Start-ToolkitEngineTask -Engine $e -Task $t
+        Start-Sleep -Milliseconds 100
+        $sw = [System.Diagnostics.Stopwatch]::StartNew()
+        Stop-ToolkitTaskEngine -Engine $e -WaitSeconds 1
+        $sw.Elapsed.TotalSeconds | Should -BeLessThan 3
+        $e.StopOutcome | Should -Be 'Abandoned'
+    }
+}
+
 Describe 'Script d initialisation de l application' {
     It 'est syntaxiquement valide' {
         $errors = $null

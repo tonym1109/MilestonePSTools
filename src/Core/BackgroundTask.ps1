@@ -274,6 +274,10 @@ $script:ToolkitTaskRunner = @'
 param([string]$TaskScript, $TaskArgs, $TaskConfig, $TaskSettings, [bool]$DebugEnabled)
 
 $script:LogDebugEnabled = $DebugEnabled
+# Le runspace est reutilise d'une tache a l'autre : on vide la liste des erreurs pour
+# que le detail journalise ("Derniere erreur PowerShell") appartienne a CETTE tache.
+$global:Error.Clear()
+$script:LastLoggedError = $null
 if ($null -ne $TaskSettings) { $script:Settings = $TaskSettings }
 $script:Config = $TaskConfig
 # L'export Hardware memorise son prereglage : la sauvegarde se fera cote fenetre
@@ -367,6 +371,11 @@ function Start-ToolkitTaskEngine {
         Handle   = $null
         Task     = $null
         InitError = $null
+        Clock       = $null    # chronometre de la tache en cours (delai maximal)
+        CancelClock = $null    # chronometre depuis la demande d'annulation (arret force)
+        TimedOut    = $false   # la tache a depasse le delai maximal
+        TimeoutMessage = $null
+        StopOutcome = $null    # resultat de Stop-ToolkitTaskEngine : Idle / Stopped / Abandoned
     }
     $ps = [powershell]::Create()
     $ps.Runspace = $rs
@@ -403,6 +412,10 @@ function Start-ToolkitEngineTask {
     $Engine.Ps     = $ps
     $Engine.Task   = $Task
     $Engine.Phase  = 'Running'
+    $Engine.Clock       = [System.Diagnostics.Stopwatch]::StartNew()
+    $Engine.CancelClock = $null
+    $Engine.TimedOut    = $false
+    $Engine.TimeoutMessage = $null
     $Engine.Handle = $ps.BeginInvoke()
 }
 
@@ -471,6 +484,8 @@ function Receive-ToolkitTaskEngine {
         PresetUsed    = $sync.PresetUsed
         Verbose       = $verbose
         Warnings      = $warnings
+        TimedOut      = [bool]$Engine.TimedOut
+        HardStopped   = $false
     }
     if ($invokeError -or $status -notin 'Done', 'Cancelled', 'Failed') {
         # Le script lui-meme a ete interrompu (arret force, runspace casse...)
@@ -479,24 +494,235 @@ function Receive-ToolkitTaskEngine {
             $report.ErrorMessage = if ($invokeError) { "$($invokeError.Exception.Message)" } else { "Tache interrompue (etat : $status)" }
         }
     }
+    if ($Engine.TimedOut) {
+        # Arretee par le delai maximal : c'est un echec, pas une annulation de l'utilisateur
+        $report.Status       = 'Failed'
+        $report.ErrorMessage = $Engine.TimeoutMessage
+    }
+    $Engine.Clock = $null; $Engine.CancelClock = $null; $Engine.TimedOut = $false
     return $report
+}
+
+# ============================================================
+# 4. DELAI MAXIMAL ET ARRET FORCE
+# ============================================================
+# Pourquoi : sur un grand site, une action peut rester bloquee sur un serveur qui ne
+# repond plus (appel reseau sans fin). Elle bloquerait alors toute la file d'attente.
+#   1. delai maximal depasse -> annulation "polie" (l'action s'arrete entre deux cameras) ;
+#   2. si l'action n'a pas obei apres $ToolkitTaskCancelGraceSeconds -> arret force :
+#      PowerShell.Stop(), et si le fil reste bloque (appel .NET qui ne rend pas la main),
+#      le runspace est abandonne et un nouveau est cree. La file continue.
+# Le meme arret force s'applique quand l'utilisateur clique "Annuler" et que l'action
+# n'en tient pas compte.
+
+$script:ToolkitTaskCancelGraceSeconds   = 30     # delai laisse a l'action pour s'arreter seule
+$script:ToolkitTaskStopWaitMilliseconds = 2000   # attente de PowerShell.Stop() avant d'abandonner le fil
+$script:ToolkitRetiredEngines = [System.Collections.Generic.List[object]]::new()
+
+function Get-ToolkitTaskWatchdogAction {
+    <#
+    .SYNOPSIS
+        Decide (sans rien modifier) ce que la surveillance doit faire pour la tache en cours.
+    .PARAMETER ElapsedSeconds
+        Duree d'execution de la tache.
+    .PARAMETER TimeoutMinutes
+        Delai maximal (parametre taskTimeoutMinutes) ; 0 = illimite.
+    .PARAMETER CancelElapsedSeconds
+        Secondes ecoulees depuis la demande d'annulation ; $null = pas d'annulation demandee.
+    .OUTPUTS
+        'None' (rien a faire), 'Timeout' (demander l'annulation), 'HardStop' (arreter de force).
+    #>
+    param(
+        [double]$ElapsedSeconds,
+        [double]$TimeoutMinutes,
+        [AllowNull()] [Nullable[double]]$CancelElapsedSeconds,
+        [int]$GraceSeconds = $script:ToolkitTaskCancelGraceSeconds
+    )
+    if ($null -ne $CancelElapsedSeconds) {
+        if ($CancelElapsedSeconds -ge $GraceSeconds) { return 'HardStop' }
+        return 'None'   # annulation deja demandee : on laisse le temps de grace s'ecouler
+    }
+    if ($TimeoutMinutes -gt 0 -and $ElapsedSeconds -ge ($TimeoutMinutes * 60)) { return 'Timeout' }
+    return 'None'
+}
+
+function Request-ToolkitEngineCancel {
+    <#
+    .SYNOPSIS
+        Demande l'annulation de la tache en cours et demarre le compte a rebours avant
+        l'arret force.
+    #>
+    param([Parameter(Mandatory)] [hashtable]$Engine)
+    if ($Engine.Phase -ne 'Running') { return }
+    $Engine.Sync.CancelRequested = $true
+    if (-not $Engine.CancelClock) { $Engine.CancelClock = [System.Diagnostics.Stopwatch]::StartNew() }
+}
+
+function Stop-ToolkitEngineTask {
+    <#
+    .SYNOPSIS
+        Arret FORCE de la tache en cours. Retourne un compte rendu de fin de tache
+        (meme forme que Receive-ToolkitTaskEngine, avec HardStopped = $true).
+    .DESCRIPTION
+        Si PowerShell.Stop() aboutit dans le delai, le runspace est reutilise (Phase Ready).
+        Sinon le fil est bloque dans un appel qui ne rend pas la main : le runspace est
+        mis de cote (nettoye plus tard par Remove-RetiredToolkitEngine) et le moteur passe
+        en Phase 'Stopped' : l'application doit en demarrer un nouveau.
+    #>
+    param(
+        [Parameter(Mandatory)] [hashtable]$Engine,
+        [int]$WaitMilliseconds = $script:ToolkitTaskStopWaitMilliseconds
+    )
+    $ps = $Engine.Ps; $handle = $Engine.Handle; $sync = $Engine.Sync
+    $sync.CancelRequested = $true
+    $stopped = $false
+    if ($ps -and $handle) {
+        try {
+            [void]$ps.BeginStop($null, $null)
+            $stopped = $handle.IsCompleted -or $handle.AsyncWaitHandle.WaitOne($WaitMilliseconds)
+        }
+        catch { Write-Verbose "Arret force : $_" }
+    }
+    else { $stopped = $true }
+
+    $report = @{
+        Phase         = 'Task'
+        Task          = $Engine.Task
+        Status        = if ($Engine.TimedOut) { 'Failed' } else { 'Cancelled' }
+        Result        = $null
+        ErrorMessage  = if ($Engine.TimedOut) { $Engine.TimeoutMessage } else { $null }
+        Error         = $null
+        CancelMessage = $null
+        OutputPath    = $sync.LastActionOutput
+        PresetUsed    = $sync.PresetUsed
+        Verbose       = @()
+        Warnings      = @()
+        TimedOut      = [bool]$Engine.TimedOut
+        HardStopped   = $true
+        Recycled      = -not $stopped
+    }
+
+    if ($stopped) {
+        try { if ($ps -and $handle) { [void]$ps.EndInvoke($handle) } }
+        catch { Write-Verbose "Fin de la tache arretee : $_" }   # PipelineStoppedException attendue
+        if ($ps) { $ps.Dispose() }
+        $Engine.Phase = 'Ready'
+    }
+    else {
+        # Fil bloque : on ne ferme PAS le runspace maintenant (Close sur un runspace
+        # occupe peut bloquer). Il sera libere quand l'appel bloque rendra la main.
+        $script:ToolkitRetiredEngines.Add(@{ Ps = $ps; Handle = $handle; Runspace = $Engine.Runspace })
+        $Engine.Phase = 'Stopped'
+    }
+    $Engine.Ps = $null; $Engine.Handle = $null; $Engine.Task = $null
+    $Engine.Clock = $null; $Engine.CancelClock = $null; $Engine.TimedOut = $false
+    return $report
+}
+
+function Invoke-ToolkitTaskWatchdog {
+    <#
+    .SYNOPSIS
+        A appeler regulierement (minuterie). Applique le delai maximal et l'arret force.
+    .PARAMETER TimeoutMessage
+        Message d'erreur de la tache si le delai est depasse (deja traduit).
+    .OUTPUTS
+        $null si rien n'a ete fait ; sinon @{ Action = 'Timeout'|'HardStop'; Report }
+        (Report = compte rendu de fin de tache pour 'HardStop').
+    #>
+    param(
+        [Parameter(Mandatory)] [hashtable]$Engine,
+        [double]$TimeoutMinutes = 0,
+        [string]$TimeoutMessage = '',
+        [int]$GraceSeconds = $script:ToolkitTaskCancelGraceSeconds,
+        [int]$StopWaitMilliseconds = $script:ToolkitTaskStopWaitMilliseconds
+    )
+    if ($Engine.Phase -ne 'Running' -or -not $Engine.Clock) { return $null }
+    # La tache vient peut-etre de finir : Receive-ToolkitTaskEngine s'en chargera
+    if ($Engine.Handle -and $Engine.Handle.IsCompleted) { return $null }
+    # Annulation demandee directement dans l'objet partage : on demarre le compte a rebours
+    if ($Engine.Sync.CancelRequested -and -not $Engine.CancelClock) {
+        $Engine.CancelClock = [System.Diagnostics.Stopwatch]::StartNew()
+    }
+    $cancelElapsed = if ($Engine.CancelClock) { $Engine.CancelClock.Elapsed.TotalSeconds } else { $null }
+    $action = Get-ToolkitTaskWatchdogAction -ElapsedSeconds $Engine.Clock.Elapsed.TotalSeconds `
+        -TimeoutMinutes $TimeoutMinutes -CancelElapsedSeconds $cancelElapsed -GraceSeconds $GraceSeconds
+    switch ($action) {
+        'Timeout' {
+            $Engine.TimedOut = $true
+            $Engine.TimeoutMessage = if ($TimeoutMessage) { $TimeoutMessage } else { "Delai maximal depasse ($TimeoutMinutes min) : tache arretee" }
+            Request-ToolkitEngineCancel -Engine $Engine
+            return @{ Action = 'Timeout'; Report = $null }
+        }
+        'HardStop' {
+            return @{ Action = 'HardStop'; Report = (Stop-ToolkitEngineTask -Engine $Engine -WaitMilliseconds $StopWaitMilliseconds) }
+        }
+    }
+    return $null
+}
+
+function Remove-RetiredToolkitEngine {
+    <#
+    .SYNOPSIS
+        Libere les runspaces abandonnes apres un arret force, des que leur appel
+        bloque a fini par rendre la main. Retourne le nombre de runspaces encore en attente.
+    #>
+    foreach ($r in @($script:ToolkitRetiredEngines)) {
+        if ($r.Handle -and -not $r.Handle.IsCompleted) { continue }
+        try {
+            if ($r.Ps) { $r.Ps.Dispose() }
+            $r.Runspace.Close()
+            $r.Runspace.Dispose()
+        }
+        catch { Write-Verbose "Liberation d'un runspace abandonne : $_" }
+        [void]$script:ToolkitRetiredEngines.Remove($r)
+    }
+    return $script:ToolkitRetiredEngines.Count
 }
 
 function Stop-ToolkitTaskEngine {
     <#
     .SYNOPSIS
-        Arrete le moteur (fermeture de la fenetre). Ne bloque pas si une tache tourne :
-        elle est annulee puis le runspace est ferme en arriere-plan.
+        Arrete le moteur (fermeture de la fenetre, retour au mode classique).
+    .PARAMETER WaitSeconds
+        0 (defaut) : ne bloque pas ; une tache en cours est annulee et le fil disparait
+        avec le processus.
+        > 0 : attend que la tache s'arrete (d'abord annulation "polie", puis
+        PowerShell.Stop()), au plus WaitSeconds. A la fermeture, cela garantit que la
+        deconnexion du serveur n'arrive pas pendant qu'une action l'utilise encore.
+    .NOTES
+        Resultat dans $Engine.StopOutcome : 'Idle' (rien ne tournait), 'Stopped' (la tache
+        s'est arretee dans le delai) ou 'Abandoned' (fil toujours bloque).
     #>
-    param([Parameter(Mandatory)] [hashtable]$Engine)
+    param(
+        [Parameter(Mandatory)] [hashtable]$Engine,
+        [int]$WaitSeconds = 0
+    )
     $Engine.Sync.CancelRequested = $true
     $busy = [bool]($Engine.Ps -and $Engine.Handle -and -not $Engine.Handle.IsCompleted)
+    $outcome = 'Idle'
     try {
         if ($busy) {
-            # Demande d'arret sans attendre. PAS de CloseAsync/Dispose ici : fermer un
-            # runspace occupe peut bloquer la sortie du processus (constate en test).
-            # Le fil disparait avec le processus a la fermeture de l'application.
-            [void]$Engine.Ps.BeginStop($null, $null)
+            $done = $false
+            $totalMs = [Math]::Max(0, $WaitSeconds) * 1000
+            # 1. Annulation "polie" : l'action finit la camera en cours et s'arrete
+            if ($totalMs -gt 0) { $done = $Engine.Handle.AsyncWaitHandle.WaitOne([int]($totalMs * 0.4)) }
+            # 2. Arret force (sans attendre si WaitSeconds = 0)
+            if (-not $done) {
+                [void]$Engine.Ps.BeginStop($null, $null)
+                if ($totalMs -gt 0) { $done = $Engine.Handle.AsyncWaitHandle.WaitOne([int]($totalMs * 0.6)) }
+            }
+            if ($done) {
+                try { [void]$Engine.Ps.EndInvoke($Engine.Handle) } catch { Write-Verbose "Fin de la tache arretee : $_" }
+                $Engine.Ps.Dispose()
+                $Engine.Runspace.Close()
+                $Engine.Runspace.Dispose()
+                $outcome = 'Stopped'
+            }
+            else {
+                # PAS de Close/Dispose ici : fermer un runspace occupe peut bloquer la
+                # sortie du processus (constate en test). Le fil disparait avec le processus.
+                $outcome = 'Abandoned'
+            }
         }
         else {
             if ($Engine.Ps) { $Engine.Ps.Dispose() }
@@ -505,6 +731,7 @@ function Stop-ToolkitTaskEngine {
         }
     }
     catch { Write-Verbose "Arret du moteur : $_" }
+    $Engine.StopOutcome = $outcome
     $Engine.Phase = 'Stopped'
 }
 

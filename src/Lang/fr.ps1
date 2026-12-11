@@ -653,6 +653,18 @@ $script:T = @{
     TK_StateFailed     = 'Echec'
     TK_BtnOpen         = 'Ouvrir'
     TK_BtnHide         = 'Masquer les taches terminees'
+    # --- Lot 3 ---
+    TK_TimeoutCancel     = "AVERTISSEMENT: Duree maximale de l'action atteinte ({0} min) : arret demande."
+    TK_TimeoutFailed     = 'Duree maximale depassee ({0} min) : action arretee. Ce delai se regle dans les parametres (taskTimeoutMinutes, 0 = illimite).'
+    TK_HardStop          = "AVERTISSEMENT: '{0}' ne repondait plus a l'annulation depuis {1} s : arret force. Les actions suivantes continuent."
+    SNAP_LogSkipped      = "  Ignoree : '{0}' ({1})"
+    SNAP_LogSkippedTotal = '{0} camera(s) ignoree(s) (desactivees ou hors ligne).'
+    SNAP_Disabled        = 'desactivee'
+    SNAP_Offline         = 'hors ligne'
+    SNAP_RecorderDown    = "serveur d'enregistrement sans reponse"
+    SNAP_LogRecorderDown = "AVERTISSEMENT: Le serveur d'enregistrement '{0}' ne repond plus ({1} cameras sans image d'affilee) : ses autres cameras sont ignorees."
+    EH_LogSnapCancelled  = 'AVERTISSEMENT: Captures annulees ({0}/{1} cameras traitees).'
+    EH_LogTempLeft       = "AVERTISSEMENT: Le dossier temporaire n'a pas pu etre supprime : {0}. Supprimez-le manuellement (il peut contenir des mots de passe)."
 }
 
 # --- Lot 1 ---

@@ -32,6 +32,7 @@
 
     if ($SnapshotTime) { & $Log ($script:T.PTZ_LogHistorique -f $SnapshotTime.ToString('dd/MM/yyyy HH:mm')) }
 
+    $timeoutParams = Get-SnapshotTimeoutParameter -Parameters (Get-Command Get-Snapshot -ErrorAction SilentlyContinue).Parameters
     $totalPresets = ($cameraList | ForEach-Object { $_.PtzPresetFolder.PtzPresets.Count } | Measure-Object -Sum).Sum
     $donePresets  = 0
 
@@ -53,19 +54,18 @@
 
             & $Log $script:T.PTZ_LogCapturing
             try {
-                $safeCam    = $camera.Name    -replace '[\\/:*?"<>|]', '_'
-                $safePreset = $ptzPreset.Name -replace '[\\/:*?"<>|]', '_'
+                # Nom + Id court : deux cameras homonymes (multi-serveurs) ne s'ecrasent pas
                 $snapParams = @{
                     Quality  = $Config.snapshotQuality
                     Save     = $true
                     Path     = $outputDir
-                    FileName = "$safeCam -- $safePreset.jpg"
+                    FileName = (Get-CameraFileName -Name $camera.Name -Id "$($camera.Id)" -Suffix " -- $($ptzPreset.Name)")
                 }
                 if ($SnapshotTime) {
-                    $camera | Get-Snapshot @snapParams -Behavior GetNearest -Time $SnapshotTime
+                    $camera | Get-Snapshot @snapParams @timeoutParams -Behavior GetNearest -Time $SnapshotTime -ErrorAction Stop | Out-Null
                 }
                 else {
-                    $camera | Get-Snapshot @snapParams -Behavior GetEnd
+                    $camera | Get-Snapshot @snapParams @timeoutParams -Behavior GetEnd -ErrorAction Stop | Out-Null
                 }
                 & $Log ($script:T.PTZ_LogSaved -f $ptzPreset.Name)
             }

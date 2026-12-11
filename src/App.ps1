@@ -38,7 +38,7 @@ $script:PendingUpdate = $PendingUpdate
 # Scripts Core necessaires aux actions : charges ici ET dans le runspace d'arriere-plan
 $script:TaskCoreFiles = @(
     'RequiredModules', 'Initialize-Modules', 'Write-ActivityLog', 'Diagnostics', 'Invoke-PtzPreset',
-    'Settings', 'ExportPresets', 'HealthSummary', 'UiHelpers', 'BackgroundTask'
+    'Settings', 'ExportPresets', 'HealthSummary', 'UiHelpers', 'BackgroundTask', 'CameraSnapshot'
 )
 $script:ActionFiles = @(
     'Get-SnapshotSelected', 'Get-SnapshotAll', 'Get-PtzPresetSnapshot', 'Export-HardwareReport',
@@ -392,7 +392,19 @@ Show-Page 'Home'
 # Les actions sont mises en file d'attente : une seule tourne a la fois.
 
 $script:CancelRequested     = $false
-$script:IsCancelled         = { $script:CancelRequested }
+$script:ClassicTimedOut     = $false
+# Mode classique : l'action consulte ce bloc entre deux elements. C'est aussi la qu'on
+# applique le delai maximal (aucun arret force possible sur le fil de la fenetre).
+$script:IsCancelled         = {
+    if (-not $script:CancelRequested -and $script:UiThreadTaskRunning -and $script:TaskChrono -and
+        (Get-ToolkitTaskWatchdogAction -ElapsedSeconds $script:TaskChrono.Elapsed.TotalSeconds `
+            -TimeoutMinutes ([int]$script:Settings.taskTimeoutMinutes) -CancelElapsedSeconds $null) -eq 'Timeout') {
+        $script:CancelRequested = $true
+        $script:ClassicTimedOut = $true
+        Write-UILog ($script:T.TK_TimeoutCancel -f [int]$script:Settings.taskTimeoutMinutes) 'WARN'
+    }
+    $script:CancelRequested
+}
 $script:LastUIPump          = 0
 $script:LastActionOutput    = $null
 $script:UiThreadTaskRunning = $false   # vrai pendant une action en mode classique
@@ -759,7 +771,8 @@ function Invoke-TaskPanelAction {
 function Request-TaskCancel {
     # Annule la tache EN COURS (les taches en attente restent dans la file)
     $script:CancelRequested = $true
-    if ($script:TaskEngine -and $script:TaskEngine.Phase -eq 'Running') { $script:TaskEngine.Sync.CancelRequested = $true }
+    # Demarre aussi le compte a rebours : si l'action n'obeit pas, arret force (voir minuterie)
+    if ($script:TaskEngine -and $script:TaskEngine.Phase -eq 'Running') { Request-ToolkitEngineCancel -Engine $script:TaskEngine }
     Update-TaskPanel
 }
 
@@ -821,6 +834,7 @@ function Start-TaskRun {
     param([Parameter(Mandatory)] $Task)
     Set-ToolkitTaskStatus -Task $Task -Status Running
     $script:CancelRequested  = $false
+    $script:ClassicTimedOut  = $false
     $script:LastActionOutput = $null
     $script:TaskChrono = [System.Diagnostics.Stopwatch]::StartNew()
     Set-UIBusy -ActionName $Task.Name
@@ -901,6 +915,11 @@ function Invoke-UiThreadTask {
     }
     finally { $script:UiThreadTaskRunning = $false }
     [void]$TaskArgs
+    if ($script:ClassicTimedOut) {
+        # Arretee par le delai maximal : echec (et non annulation par l'utilisateur)
+        $outcome.Status = 'Failed'
+        $outcome.ErrorMessage = $script:T.TK_TimeoutFailed -f [int]$script:Settings.taskTimeoutMinutes
+    }
     $outcome.OutputPath = $script:LastActionOutput
     Complete-TaskRun -Task $Task -Outcome $outcome
 }
@@ -959,6 +978,31 @@ function Update-TaskEngineTick {
             $running.Total    = $sync.ProgressTotal
             Set-UIProgress -Current $sync.ProgressCurrent -Total $sync.ProgressTotal
         }
+
+        # Delai maximal et arret force (annulation non respectee)
+        $timeoutMin = [int]$script:Settings.taskTimeoutMinutes
+        $wd = Invoke-ToolkitTaskWatchdog -Engine $engine -TimeoutMinutes $timeoutMin `
+            -TimeoutMessage ($script:T.TK_TimeoutFailed -f $timeoutMin)
+        if ($wd -and $wd.Action -eq 'Timeout') {
+            $script:CancelRequested = $true
+            Write-UILog ($script:T.TK_TimeoutCancel -f $timeoutMin) 'WARN'
+            Update-TaskPanel
+        }
+        if ($wd -and $wd.Action -eq 'HardStop') {
+            foreach ($m in (Get-ToolkitTaskMessage -Sync $sync -Max 100000)) { Write-UILog -Message $m.Text -Level $m.Level -NoFile }
+            $r = $wd.Report
+            Write-UILog ($script:T.TK_HardStop -f $r.Task.Name, $script:ToolkitTaskCancelGraceSeconds) 'WARN'
+            Write-ActivityLog ("Arret force de '{0}' (delai depasse : {1}, runspace recree : {2})" -f $r.Task.Name, $r.TimedOut, $r.Recycled) -Level 'WARN'
+            Complete-TaskRun -Task $r.Task -Outcome $r
+            if ($engine.Phase -eq 'Stopped') {
+                # Fil bloque abandonne : un nouveau moteur est demarre, la file reprendra
+                # des qu'il sera pret (Invoke-TaskDispatch -> Start-BackgroundEngine).
+                $script:TaskEngine = $null
+            }
+            Invoke-TaskDispatch
+            return
+        }
+        if ((Remove-RetiredToolkitEngine) -gt 0) { Write-Verbose 'Runspace abandonne encore occupe' }
 
         $report = Receive-ToolkitTaskEngine -Engine $engine
         if (-not $report) { return }
@@ -1504,7 +1548,17 @@ $script:Window.Add_Closing({
         }
     }
     $script:TaskTimer.Stop()
-    if ($script:TaskEngine) { Stop-ToolkitTaskEngine -Engine $script:TaskEngine; $script:TaskEngine = $null }
+    # ORDRE IMPORTANT : d'abord arreter le moteur (annulation puis arret force, 8 s au plus),
+    # ENSUITE se deconnecter. Sinon l'action en cours perdrait la connexion en plein appel.
+    if ($script:TaskEngine) {
+        Stop-ToolkitTaskEngine -Engine $script:TaskEngine -WaitSeconds 8
+        $stopOutcome = $script:TaskEngine.StopOutcome
+        if ($stopOutcome -eq 'Abandoned') {
+            Write-ActivityLog "Fermeture : la tache en arriere-plan ne repond pas a l'arret force ; deconnexion quand meme" -Level 'WARN' -LogDirectory $script:Config.logDirectory
+        }
+        else { Write-ActivityLog "Fermeture : moteur d'arriere-plan arrete ($stopOutcome)" -Level 'DEBUG' -LogDirectory $script:Config.logDirectory }
+        $script:TaskEngine = $null
+    }
     Write-ActivityLog -Message $script:T.App_Closing -Level 'INFO' -LogDirectory $script:Config.logDirectory
     try { Disconnect-ManagementServer } catch { Write-Verbose $_ }
     Set-DebugLogging -Enabled $false

@@ -55,7 +55,8 @@ function Get-DashboardData {
     $script:_DB_Step = 0
 
     # --- Serveur de gestion (nom affiche dans le rapport)
-    try { $data.ServerName = "$((Get-VmsManagementServer -ErrorAction Stop).Name)" } catch { Write-Verbose $_ }
+    try { $data.ServerName = "$((Get-VmsManagementServer -ErrorAction Stop).Name)" }
+    catch { Write-ActivityLog "Tableau de bord : nom du serveur de gestion indisponible : $($_.Exception.Message)" -Level 'DEBUG' }
 
     # --- Cameras (toutes, y compris desactivees)
     $vmsCameras = @()
@@ -71,8 +72,15 @@ function Get-DashboardData {
         $hwByPath = @{}
         try {
             foreach ($rs in @(Get-VmsRecordingServer -ErrorAction Stop)) {
-                foreach ($hw in @(Get-VmsHardware -RecordingServer $rs -ErrorAction Stop)) {
-                    $hwByPath["$($hw.Path)"] = [pscustomobject]@{ Model = "$($hw.Model)"; Address = "$($hw.Address)"; Server = "$($rs.Name)" }
+                # Un try/catch PAR serveur : un serveur injoignable (site distant, VPN coupe)
+                # ne doit pas vider les details des cameras de tous les autres serveurs.
+                try {
+                    foreach ($hw in @(Get-VmsHardware -RecordingServer $rs -ErrorAction Stop)) {
+                        $hwByPath["$($hw.Path)"] = [pscustomobject]@{ Model = "$($hw.Model)"; Address = "$($hw.Address)"; Server = "$($rs.Name)" }
+                    }
+                }
+                catch {
+                    Write-ActivityLog ("Tableau de bord : details materiel indisponibles pour le serveur d'enregistrement '{0}' : {1}" -f $rs.Name, $_.Exception.Message) -Level 'WARN'
                 }
             }
         }

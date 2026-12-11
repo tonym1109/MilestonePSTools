@@ -51,6 +51,7 @@ function Get-DefaultSettings {
         simulationMode  = $false          # Actions qui modifient le serveur : simulees seulement
         debugLogging    = $false          # Journal detaille (diagnostic) : plus verbeux, a activer sur demande
         backgroundTasks = $true           # Actions en arriere-plan (fenetre jamais figee) ; $false = mode classique
+        taskTimeoutMinutes = 60           # Duree maximale d'une action avant arret force ; 0 = illimite
         autoUpdate      = [ordered]@{ enabled = $true }
         dashboard       = [ordered]@{
             refreshOnStart       = $false  # L'analyse de sante se lance a la demande (bouton Actualiser)
@@ -241,6 +242,7 @@ function Test-ToolkitSettings {
     $s.simulationMode  = ConvertTo-SafeBool $s.simulationMode $d.simulationMode
     $s.debugLogging    = ConvertTo-SafeBool $s.debugLogging   $d.debugLogging
     $s.backgroundTasks = ConvertTo-SafeBool $s.backgroundTasks $d.backgroundTasks
+    $s.taskTimeoutMinutes = ConvertTo-SafeInt $s.taskTimeoutMinutes $d.taskTimeoutMinutes 0 1440
 
     $s.autoUpdate.enabled = ConvertTo-SafeBool $s.autoUpdate.enabled $d.autoUpdate.enabled
 
