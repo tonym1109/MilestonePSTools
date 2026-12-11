@@ -92,6 +92,51 @@ Describe 'Protect-DiagnosticText' {
     It 'ignore les valeurs trop courtes (risque de tout remplacer)' {
         Protect-DiagnosticText -Text 'abc ab' -Replacements @{ 'ab' = '[X]' } | Should -Be 'abc ab'
     }
+    It 'masque les adresses IPv6 completes et abregees avec un repere stable' {
+        $map = @{}
+        $r = Protect-DiagnosticText -Text 'cam fe80::1c2b:3ff:fe4d:5e6f%12 et 2001:0db8:85a3:0000:0000:8a2e:0370:7334 puis FE80::1C2B:3FF:FE4D:5E6F%12' -IpMap $map
+        $r | Should -Be 'cam [IP1] et [IP2] puis [IP1]'
+        Protect-DiagnosticText -Text 'srv [2001:db8::42]:7563' | Should -Be 'srv [[IP1]]:7563'
+    }
+    It 'IPv6 : ne touche ni aux heures, ni aux versions, ni au code, ni a ::1' {
+        $t = '2026-01-01 10:00:00.000 [INFO ] 12:30:45 v5.0.0.1 [System.IO.File]::Add() ::1 Contexte : x'
+        Protect-DiagnosticText -Text $t | Should -Be $t
+    }
+    It 'IPv6 et IPv4 partagent la numerotation' {
+        $map = @{}
+        Protect-DiagnosticText -Text '10.0.0.1 2001:db8::1' -IpMap $map | Should -Be '[IP1] [IP2]'
+    }
+    It 'masque les adresses MAC avec deux-points ou tirets' {
+        $map = @{}
+        $r = Protect-DiagnosticText -Text 'MAC 00:40:8C:A1:B2:C3, 00-40-8c-a1-b2-c3 et AA:BB:CC:DD:EE:FF' -MacMap $map
+        $r | Should -Be 'MAC [MAC1], [MAC1] et [MAC2]'
+    }
+    It 'MAC : ne touche pas aux heures, GUID ni separateurs melanges' {
+        $t = '10:00:00 1b4e28ba-2fa1-11d2-883f-0016d3cca427 00:40-8c:a1:b2:c3'
+        Protect-DiagnosticText -Text $t | Should -Be $t
+    }
+    It 'masque le nom d hote des adresses web mais garde le chemin' {
+        $map = @{}
+        $r = Protect-DiagnosticText -Text 'GET https://cam-hall.corp.local:8443/onvif/device et http://CAM-HALL.corp.local/x' -HostMap $map
+        $r | Should -Be 'GET https://[HOTE1]:8443/onvif/device et http://[HOTE1]/x'
+        Protect-DiagnosticText -Text 'rtsp://admin:secret@cam01/stream' | Should -Be 'rtsp://[IDENTIFIANT]@[HOTE1]/stream'
+    }
+    It 'adresses web : IP masquee comme IP, hotes publics et reperes conserves' {
+        Protect-DiagnosticText -Text 'http://10.0.0.5/axis-cgi' | Should -Be 'http://[IP1]/axis-cgi'
+        Protect-DiagnosticText -Text 'https://api.github.com/repos/x et http://localhost:80' |
+            Should -Be 'https://api.github.com/repos/x et http://localhost:80'
+        Protect-DiagnosticText -Text 'http://srv01/' -Replacements @{ 'srv01' = '[SERVEUR]' } | Should -Be 'http://[SERVEUR]/'
+    }
+    It 'reste rapide avec des milliers de noms' {
+        $rep = @{}
+        1..3000 | ForEach-Object { $rep["Camera-$_-Hall"] = '[CAMERA]' }
+        $text = (1..2000 | ForEach-Object { "ligne $_ Camera-$_-Hall ok" }) -join "`n"
+        $sw = [System.Diagnostics.Stopwatch]::StartNew()
+        $r = Protect-DiagnosticText -Text $text -Replacements $rep
+        $sw.Stop()
+        $r | Should -Not -Match 'Camera-\d+-Hall'
+        $sw.Elapsed.TotalSeconds | Should -BeLessThan 10
+    }
 }
 
 Describe 'Get-DiagnosticReplacements' {
@@ -102,6 +147,26 @@ Describe 'Get-DiagnosticReplacements' {
         if ([System.Environment]::MachineName.Length -ge 3) {
             $map[[System.Environment]::MachineName] | Should -Be '[POSTE]'
         }
+    }
+    It 'masque le dernier compte et les serveurs memorises dans les parametres' {
+        $settings = @{ lastUser = 'CORP\jdupont'; lastServer = 'https://vms-paris.corp.local:443'
+                       recentServers = @('vms-lyon.corp.local', 'http://10.2.3.4') }
+        $map = Get-DiagnosticReplacements -Settings $settings
+        $map['CORP\jdupont'] | Should -Be '[UTILISATEUR]'
+        $map['jdupont'] | Should -Be '[UTILISATEUR]'
+        $map['vms-paris.corp.local'] | Should -Be '[SERVEUR]'
+        $map['vms-paris'] | Should -Be '[SERVEUR]'
+        $map['vms-lyon'] | Should -Be '[SERVEUR]'
+        $map.ContainsKey('10') | Should -BeFalse
+        (Get-DiagnosticReplacements -Settings @{ lastUser = 'tech@corp.local' })['tech'] | Should -Be '[UTILISATEUR]'
+    }
+    It 'masque les noms de serveurs d enregistrement et de cameras fournis' {
+        $map = Get-DiagnosticReplacements -RecorderNames @('REC-01') -CameraNames @('Parking Nord', 'ab', '')
+        $map['REC-01'] | Should -Be '[ENREGISTREUR]'
+        $map['Parking Nord'] | Should -Be '[CAMERA]'
+        $map.ContainsKey('ab') | Should -BeFalse
+        $r = Protect-DiagnosticText -Text 'Parking Nord sur REC-01 (parking nord)' -Replacements $map
+        $r | Should -Be '[CAMERA] sur [ENREGISTREUR] ([CAMERA])'
     }
 }
 
@@ -121,7 +186,8 @@ Describe 'New-DiagnosticPackage' {
         $script:outDir = Join-Path $TestDrive 'Output'
         New-Item -ItemType Directory -Path $script:logDir -Force | Out-Null
         $today = Get-Date -Format 'yyyy-MM-dd'
-        "2026-01-01 10:00:00.000 [INFO ] [abc123] Connecte a srv-vms01.corp.local (10.1.2.3) par $([System.Environment]::UserName)" |
+        ("2026-01-01 10:00:00.000 [INFO ] [abc123] Connecte a srv-vms01.corp.local (10.1.2.3) par $([System.Environment]::UserName)`n" +
+         "2026-01-01 10:00:01.000 [WARN ] [abc123] Camera Quai Est (00:40:8c:a1:b2:c3, fe80::1) hors ligne v5.0.0.1") |
             Set-Content (Join-Path $script:logDir "MilestoneToolkit_$today.log")
         $old = Join-Path $script:logDir 'MilestoneToolkit_2000-01-01.log'
         'ancien' | Set-Content $old
@@ -131,7 +197,7 @@ Describe 'New-DiagnosticPackage' {
         $script:pkg = New-DiagnosticPackage -LogDirectory $script:logDir -OutputDirectory $script:outDir `
             -Settings @{ language = 'fr'; outputDirectory = './Output' } `
             -EnvironmentInfo ([ordered]@{ Application = 'Milestone Toolkit v9.9.9' }) `
-            -ServerNames @('srv-vms01.corp.local') -Notes 'Export bloque' -Days 7
+            -ServerNames @('srv-vms01.corp.local') -Notes 'Export bloque' -Days 7 -CameraNames @('Quai Est')
         $script:extract = Join-Path $TestDrive 'extract'
         Expand-Archive -Path $script:pkg.Path -DestinationPath $script:extract
     }
@@ -153,6 +219,8 @@ Describe 'New-DiagnosticPackage' {
         $text | Should -Not -Match 'srv-vms01'
         $text | Should -Not -Match '10\.1\.2\.3'
         $text | Should -Match '\[SERVEUR\] \(\[IP1\]\)'
+        $text | Should -Match 'Camera \[CAMERA\] \(\[MAC1\], \[IP2\]\) hors ligne v5\.0\.0\.1'
+        $text | Should -Match '2026-01-01 10:00:01\.000'
         if ([System.Environment]::UserName.Length -ge 3) {
             $text | Should -Not -Match ([regex]::Escape([System.Environment]::UserName))
         }

@@ -8,9 +8,11 @@
       - parametres.json   : les parametres de l'application (aucun mot de passe) ;
       - les journaux des derniers jours (et les transcriptions du mode detaille).
     Avant d'etre mis dans l'archive, tous les textes sont ANONYMISES : nom du poste,
-    nom de l'utilisateur, nom du serveur Milestone et adresses IP sont remplaces par
-    des reperes ([POSTE], [UTILISATEUR], [SERVEUR], [IP1], [IP2]...). Les fichiers
-    d'origine dans Logs/ ne sont pas modifies.
+    nom de l'utilisateur, serveurs Milestone (connecte et memorises), serveurs
+    d'enregistrement et cameras connus, adresses IPv4/IPv6, MAC et noms d'hotes des
+    adresses web sont remplaces par des reperes ([POSTE], [UTILISATEUR], [SERVEUR],
+    [CAMERA], [IP1], [MAC1], [HOTE1]...). Les fichiers d'origine dans Logs/ ne sont
+    pas modifies.
 #>
 
 function Get-ToolkitEnvironmentInfo {
@@ -74,60 +76,159 @@ function Write-LogSessionHeader {
     Write-ActivityLog -Message $text -Level 'INFO'
 }
 
+# Hotes publics sans information sur le client : gardes en clair dans les adresses web
+$script:DiagnosticPublicHosts = @('localhost', 'github.com', 'api.github.com', 'codeload.github.com',
+    'www.powershellgallery.com', 'powershellgallery.com', 'www.milestonesys.com', 'doc.milestonesys.com')
+
 function Protect-DiagnosticText {
     <#
     .SYNOPSIS
-        Anonymise un texte : remplace les valeurs sensibles par des reperes et les
-        adresses IPv4 par [IP1], [IP2]... (la meme adresse garde le meme repere,
-        ce qui permet encore de suivre un equipement d'une ligne a l'autre).
+        Anonymise un texte : remplace les valeurs sensibles par des reperes, puis les
+        adresses (web, MAC, IPv6, IPv4) par des reperes numerotes [HOTE1], [MAC1], [IP1]...
+        La meme valeur garde le meme repere, ce qui permet encore de suivre un
+        equipement d'une ligne a l'autre.
     .PARAMETER Replacements
         Dictionnaire valeur sensible -> repere, ex. @{ 'SRV-VMS01' = '[SERVEUR]' }.
     .PARAMETER IpMap
-        Table partagee entre plusieurs fichiers pour garder des reperes coherents.
+        Tables partagees entre plusieurs fichiers pour garder des reperes coherents
+        (IpMap : IPv4 et IPv6 ; MacMap : adresses MAC ; HostMap : noms d'hotes des URL).
     #>
     param(
         [Parameter(Mandatory)] [AllowEmptyString()] [string]$Text,
         [hashtable]$Replacements = @{},
-        [hashtable]$IpMap = @{}
+        [hashtable]$IpMap = @{},
+        [hashtable]$MacMap = @{},
+        [hashtable]$HostMap = @{}
     )
     $out = $Text
-    # Les valeurs les plus longues d'abord : "SRV-VMS01.domaine.local" avant "SRV-VMS01"
-    foreach ($key in ($Replacements.Keys | Where-Object { "$_".Length -ge 3 } | Sort-Object { "$_".Length } -Descending)) {
-        $out = [regex]::Replace($out, [regex]::Escape("$key"), $Replacements[$key].Replace('$', '$$'),
-            [System.Text.RegularExpressions.RegexOptions]::IgnoreCase)
+    $ic = [System.Text.RegularExpressions.RegexOptions]::IgnoreCase
+
+    # 1. Valeurs connues, en UNE passe (rapide meme avec des milliers de noms de cameras).
+    #    Les plus longues d'abord : "SRV-VMS01.domaine.local" avant "SRV-VMS01".
+    $keys = @($Replacements.Keys | ForEach-Object { "$_" } | Where-Object { $_.Trim().Length -ge 3 } |
+        Sort-Object -Property @{ Expression = { $_.Length }; Descending = $true }, @{ Expression = { $_ } })
+    if ($keys.Count -gt 0) {
+        $lookup = [System.Collections.Generic.Dictionary[string, string]]::new([System.StringComparer]::OrdinalIgnoreCase)
+        foreach ($k in $keys) { if (-not $lookup.ContainsKey($k)) { $lookup[$k] = "$($Replacements[$k])" } }
+        $pattern = ($keys | ForEach-Object { [regex]::Escape($_) }) -join '|'
+        $out = [regex]::Replace($out, $pattern, { param($m) $lookup[$m.Value] }, $ic)
     }
-    $ipPattern = '(?<![\w.])(?:(?:25[0-5]|2[0-4]\d|1?\d?\d)\.){3}(?:25[0-5]|2[0-4]\d|1?\d?\d)(?![\w.])'
-    $out = [regex]::Replace($out, $ipPattern, {
+
+    # 2. Nom d'hote des adresses web (http://camera-hall.corp.local/...). Les adresses
+    #    IP sont laissees a l'etape 4 (repere [IPn] coherent avec le reste du texte).
+    $urlPattern = '(?<scheme>\b(?:https?|rtsp|rtmp|ftp|net\.tcp|wss?)://)(?<user>[^@\s/]+@)?(?<host>[^\s/:''"<>()\[\]\\]+)'
+    $out = [regex]::Replace($out, $urlPattern, {
         param($m)
-        $ip = $m.Value
-        # Adresses sans information sensible : laissees telles quelles
-        if ($ip -in '127.0.0.1', '0.0.0.0', '255.255.255.255') { return $ip }
-        if (-not $IpMap.ContainsKey($ip)) { $IpMap[$ip] = "[IP$($IpMap.Count + 1)]" }
-        return $IpMap[$ip]
-    })
+        $hostName = $m.Groups['host'].Value
+        $userPart = if ($m.Groups['user'].Success) { '[IDENTIFIANT]@' } else { '' }
+        $isIp = $hostName -match '^\d{1,3}(\.\d{1,3}){3}$'
+        if ($isIp -or $hostName.ToLowerInvariant() -in $script:DiagnosticPublicHosts) {
+            return $m.Groups['scheme'].Value + $userPart + $hostName
+        }
+        $key = $hostName.ToLowerInvariant()
+        if (-not $HostMap.ContainsKey($key)) { $HostMap[$key] = "[HOTE$($HostMap.Count + 1)]" }
+        return $m.Groups['scheme'].Value + $userPart + $HostMap[$key]
+    }, $ic)
+
+    # 3. Adresses MAC (aa:bb:cc:dd:ee:ff ou aa-bb-cc-dd-ee-ff, meme separateur partout)
+    $macPattern = '(?<![\w:-])[0-9a-f]{2}([:-])[0-9a-f]{2}(?:\1[0-9a-f]{2}){4}(?![\w:-])'
+    $out = [regex]::Replace($out, $macPattern, {
+        param($m)
+        $key = $m.Value.ToLowerInvariant() -replace '-', ':'
+        if (-not $MacMap.ContainsKey($key)) { $MacMap[$key] = "[MAC$($MacMap.Count + 1)]" }
+        return $MacMap[$key]
+    }, $ic)
+
+    # 4. Adresses IP, en une passe pour numeroter dans l'ordre du texte.
+    #    IPv4 : 4 nombres de 0 a 255 (un numero de version "v5.0.0.1" est exclu par le "v").
+    #    IPv6 : candidat large puis validation stricte : il faut "::" ou 8 groupes
+    #    (une heure 12:30:45 n'en a que 3), au moins 2 groupes non vides
+    #    ("[Type]::Add" n'est pas une adresse), et .NET doit la reconnaitre.
+    $ipv4 = '(?<![\w.])(?:(?:25[0-5]|2[0-4]\d|1?\d?\d)\.){3}(?:25[0-5]|2[0-4]\d|1?\d?\d)(?![\w.])'
+    $ipv6 = '(?<![\w:.\]])(?:[0-9a-f]{0,4}:){2,7}[0-9a-f]{0,4}(?:%\w+)?(?![\w:.])'
+    $out = [regex]::Replace($out, "(?<v4>$ipv4)|(?<v6>$ipv6)", {
+        param($m)
+        $value = $m.Value
+        if ($m.Groups['v4'].Success) {
+            # Adresses sans information sensible : laissees telles quelles
+            if ($value -in '127.0.0.1', '0.0.0.0', '255.255.255.255') { return $value }
+            $key = $value
+        }
+        else {
+            $core   = $value.Split('%')[0]
+            $groups = @($core.Split(':') | Where-Object { $_ })
+            $colons = ($core.ToCharArray() | Where-Object { $_ -eq ':' }).Count
+            if ($groups.Count -lt 2 -or (-not $core.Contains('::') -and $colons -ne 7)) { return $value }
+            $parsed = $null
+            if (-not [System.Net.IPAddress]::TryParse($core, [ref]$parsed) -or
+                $parsed.AddressFamily -ne [System.Net.Sockets.AddressFamily]::InterNetworkV6 -or
+                [System.Net.IPAddress]::IsLoopback($parsed)) { return $value }
+            $key = $parsed.ToString().ToLowerInvariant()
+        }
+        if (-not $IpMap.ContainsKey($key)) { $IpMap[$key] = "[IP$($IpMap.Count + 1)]" }
+        return $IpMap[$key]
+    }, $ic)
     return $out
 }
 
 function Get-DiagnosticReplacements {
     <#
     .SYNOPSIS
-        Construit la liste des valeurs a masquer : poste, utilisateur, domaine, serveur.
+        Construit la liste des valeurs a masquer : poste, utilisateur, domaine, serveurs
+        (y compris ceux memorises dans les parametres), dernier compte utilise, et les
+        noms de serveurs d'enregistrement / cameras s'ils sont fournis.
+    .PARAMETER Settings
+        Parametres de l'application : lastUser, lastServer et recentServers sont masques.
+    .PARAMETER RecorderNames
+        Noms des serveurs d'enregistrement deja connus (aucune requete au serveur ici).
+    .PARAMETER CameraNames
+        Noms des cameras deja connus (idem).
     #>
-    param([string[]]$ServerNames = @())
+    param(
+        [string[]]$ServerNames = @(),
+        [System.Collections.IDictionary]$Settings,
+        [string[]]$RecorderNames = @(),
+        [string[]]$CameraNames = @()
+    )
     $map = @{}
     $add = { param($value, $tag) if ($value -and "$value".Trim().Length -ge 3) { $map["$value".Trim()] = $tag } }
-    # Domaine d'abord : sur un poste hors domaine, Windows renvoie le nom du poste
+    # Ordre = priorite : une valeur ecrite plus tard remplace le repere d'une valeur
+    # identique ecrite avant. Cameras d'abord (le moins precis), poste/utilisateur ensuite.
+    foreach ($n in $CameraNames)   { & $add $n '[CAMERA]' }
+    foreach ($n in $RecorderNames) { & $add $n '[ENREGISTREUR]' }
+
+    $servers = [System.Collections.Generic.List[string]]::new()
+    foreach ($s in $ServerNames) { if ($s) { $servers.Add("$s") } }
+    if ($Settings) {
+        if ($Settings['lastServer']) { $servers.Add("$($Settings['lastServer'])") }
+        foreach ($s in @($Settings['recentServers'])) {
+            # Entree texte ou objet { server = ... } selon la version des parametres
+            $name = if ($s -is [System.Collections.IDictionary]) { $s['server'] } elseif ($s -is [string]) { $s } else { $s.server }
+            if ($name) { $servers.Add("$name") }
+        }
+    }
+    foreach ($s in $servers) {
+        & $add $s '[SERVEUR]'
+        # Nom sans le protocole ni le port, puis nom court : "http://srv01.corp.local:80" -> "srv01"
+        $hostOnly = ("$s" -replace '^[a-z][a-z0-9+.-]*://', '').Split('/')[0].Split(':')[0]
+        if ($hostOnly -notmatch '^[\d.]+$') {
+            & $add $hostOnly '[SERVEUR]'
+            & $add $hostOnly.Split('.')[0] '[SERVEUR]'
+        }
+    }
+
+    # Domaine avant le poste : sur un poste hors domaine, Windows renvoie le nom du poste
     # comme domaine, et le repere [POSTE] (ecrit ensuite) doit l'emporter.
     & $add ([System.Environment]::UserDomainName) '[DOMAINE]'
     & $add ([System.Environment]::MachineName) '[POSTE]'
-    & $add ([System.Environment]::UserName) '[UTILISATEUR]'
-    foreach ($s in $ServerNames) {
-        if (-not $s) { continue }
-        & $add $s '[SERVEUR]'
-        # Nom court sans le domaine : "srv01.corp.local" -> "srv01"
-        $short = ("$s" -replace '^[a-z]+://', '').Split('.')[0].Split(':')[0]
-        if ($short -notmatch '^\d+$') { & $add $short '[SERVEUR]' }
+    if ($Settings -and $Settings['lastUser']) {
+        $user = "$($Settings['lastUser'])"
+        & $add $user '[UTILISATEUR]'
+        # "DOMAINE\compte" ou "compte@domaine" : on masque aussi le compte seul
+        $account = if ($user.Contains('\')) { $user.Split('\')[-1] } else { $user.Split('@')[0] }
+        & $add $account '[UTILISATEUR]'
     }
+    & $add ([System.Environment]::UserName) '[UTILISATEUR]'
     return $map
 }
 
@@ -146,6 +247,9 @@ function New-DiagnosticPackage {
         [hashtable]$Settings,
         [System.Collections.IDictionary]$EnvironmentInfo = (Get-ToolkitEnvironmentInfo),
         [string[]]$ServerNames = @(),
+        # Noms deja connus de la session (tableau de bord) : pas de requete au serveur
+        [string[]]$RecorderNames = @(),
+        [string[]]$CameraNames = @(),
         [string]$Notes,
         [int]$Days = 7,
         [switch]$NoAnonymize
@@ -155,13 +259,16 @@ function New-DiagnosticPackage {
     $workDir = Join-Path ([System.IO.Path]::GetTempPath()) ("MilestoneToolkit_diag_" + [guid]::NewGuid().ToString('N').Substring(0, 8))
     New-Item -Path $workDir -ItemType Directory -Force | Out-Null
 
-    $replacements = if ($NoAnonymize) { @{} } else { Get-DiagnosticReplacements -ServerNames $ServerNames }
-    $ipMap = @{}
+    $replacements = if ($NoAnonymize) { @{} } else {
+        Get-DiagnosticReplacements -ServerNames $ServerNames -Settings $Settings `
+            -RecorderNames $RecorderNames -CameraNames $CameraNames
+    }
+    $ipMap = @{}; $macMap = @{}; $hostMap = @{}
     $utf8  = [System.Text.UTF8Encoding]::new($true)   # BOM : lisible dans le Bloc-notes
     $protect = {
         param([string]$t)
         if ($NoAnonymize) { return $t }
-        return Protect-DiagnosticText -Text $t -Replacements $replacements -IpMap $ipMap
+        return Protect-DiagnosticText -Text $t -Replacements $replacements -IpMap $ipMap -MacMap $macMap -HostMap $hostMap
     }
 
     try {

@@ -1,4 +1,10 @@
 @echo off
+setlocal
+
+:: Dossier du toolkit transmis a PowerShell par une VARIABLE D'ENVIRONNEMENT ($env:MT_ROOT),
+:: jamais colle dans le texte de la commande : une apostrophe dans le chemin
+:: (ex. C:\Users\O'Brien\...) casserait la commande, voire injecterait du code.
+set "MT_ROOT=%~dp0"
 
 :: SHOW=1 des qu'une etape visible (extraction, deblocage) a eu lieu : la console reste alors
 :: affichee jusqu'au bout. Sinon le lancement est silencieux (aucune fenetre console).
@@ -10,14 +16,14 @@ if not exist "%~dp0Dependencies\" (
     if exist "%~dp0Dependencies.zip" (
         set SHOW=1
         echo Extraction de Dependencies.zip...
-        powershell -NoProfile -ExecutionPolicy Bypass -Command "Add-Type -AssemblyName System.IO.Compression.FileSystem; $base = '%~dp0'; $zip = Join-Path $base 'Dependencies.zip'; $dest = Join-Path $base 'Dependencies'; if (-not (Test-Path $dest) -and (Test-Path $zip)) { [System.IO.Compression.ZipFile]::ExtractToDirectory($zip, $dest) }"
+        powershell -NoProfile -ExecutionPolicy Bypass -Command "Add-Type -AssemblyName System.IO.Compression.FileSystem; $base = $env:MT_ROOT; $zip = Join-Path $base 'Dependencies.zip'; $dest = Join-Path $base 'Dependencies'; if (-not (Test-Path $dest) -and (Test-Path $zip)) { [System.IO.Compression.ZipFile]::ExtractToDirectory($zip, $dest) }"
     )
 )
 
 :: Si des archives .nupkg sont presentes dans Dependencies/, extraire chaque module manquant.
 if exist "%~dp0Dependencies\*.nupkg" (
     rem Les messages ne s'affichent que si une archive est reellement extraite
-    powershell -NoProfile -ExecutionPolicy Bypass -Command "Add-Type -AssemblyName System.IO.Compression.FileSystem; $base = '%~dp0'; $deps = Join-Path $base 'Dependencies'; Get-ChildItem -Path $deps -Filter '*.nupkg' -File | ForEach-Object { $archive = $_.FullName; $name = $_.BaseName; $dest = Join-Path $deps $name; if (-not (Test-Path $dest)) { Write-Host 'Extraction de' $_.Name 'dans' $dest; [System.IO.Compression.ZipFile]::ExtractToDirectory($archive, $dest) } }"
+    powershell -NoProfile -ExecutionPolicy Bypass -Command "Add-Type -AssemblyName System.IO.Compression.FileSystem; $base = $env:MT_ROOT; $deps = Join-Path $base 'Dependencies'; Get-ChildItem -LiteralPath $deps -Filter '*.nupkg' -File | ForEach-Object { $archive = $_.FullName; $name = $_.BaseName; $dest = Join-Path $deps $name; if (-not (Test-Path $dest)) { Write-Host 'Extraction de' $_.Name 'dans' $dest; [System.IO.Compression.ZipFile]::ExtractToDirectory($archive, $dest) } }"
 )
 
 :: Deblocage de TOUS les fichiers du projet (telechargement ZIP depuis GitHub)
@@ -29,7 +35,7 @@ if not exist "%~dp0.unblocked" (
     set SHOW=1
     echo Deblocage initial des fichiers...
     powershell -NoProfile -ExecutionPolicy Bypass -Command ^
-        "Get-ChildItem -Path '%~dp0' -Recurse -File | Unblock-File -ErrorAction SilentlyContinue; Set-Content -Path (Join-Path '%~dp0' '.unblocked') -Value '' -ErrorAction SilentlyContinue"
+        "Get-ChildItem -LiteralPath $env:MT_ROOT -Recurse -File | Unblock-File -ErrorAction SilentlyContinue; Set-Content -LiteralPath (Join-Path $env:MT_ROOT '.unblocked') -Value '' -ErrorAction SilentlyContinue"
 )
 
 :: Lancement

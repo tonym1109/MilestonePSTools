@@ -654,3 +654,9 @@ $script:T = @{
     TK_BtnOpen         = 'Ouvrir'
     TK_BtnHide         = 'Masquer les taches terminees'
 }
+
+# --- Lot 1 ---
+$script:T['SC_AppUpdateNoHash']     = "Mise a jour refusee : les notes de la release ne contiennent pas d'empreinte SHA256 (ligne 'sha256: ...'). Impossible de verifier l'archive."
+$script:T['SC_AppUpdateBadLayout']  = "Mise a jour refusee : l'archive ne contient pas les fichiers attendus de Milestone Toolkit ({0})."
+$script:T['SC_AppUpdateCancelled']  = 'Fermeture annulee : la mise a jour preparee est abandonnee.'
+$script:T['LN_ModuleOutOfRange']    = '{0} (version non testee, attendu {1})'
