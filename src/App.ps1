@@ -413,8 +413,10 @@ function Write-UILog {
     .PARAMETER NoErrorDetail
         Ne pas ajouter le detail de la derniere erreur PowerShell de CE fil
         (l'erreur a eu lieu dans l'autre fil et y a deja ete journalisee).
+    .PARAMETER ErrorRecord
+        Erreur a detailler dans le fichier (prioritaire sur la detection automatique).
     #>
-    param([string]$Message, [string]$Level = 'INFO', [switch]$NoFile, [switch]$NoErrorDetail)
+    param([string]$Message, [string]$Level = 'INFO', [switch]$NoFile, [switch]$NoErrorDetail, $ErrorRecord)
 
     $run = [System.Windows.Documents.Run]::new("[$(Get-Date -Format 'HH:mm:ss')] $Message")
     $run.Foreground = if ($script:LogBrushes.ContainsKey($Level)) { $script:LogBrushes[$Level] } else { $script:LogBrushes.INFO }
@@ -437,18 +439,35 @@ function Write-UILog {
         }
     }
 
+    # Erreur la plus recente a l'instant de CETTE ligne, memorisee en fin de fonction :
+    # seule une erreur apparue DEPUIS la ligne precedente peut etre rattachee a un message.
+    $latestError = if ($global:Error.Count -gt 0) { $global:Error[0] } else { $null }
+    $errorMark = $script:UILogErrorMark
+    $script:UILogErrorMark = $latestError
+
     if ($NoFile) { return }
     $fileLevel = if ($Level -in 'ACTION', 'INFO') { 'INFO' } else { $Level }
     Write-ActivityLog -Message $Message -Level $fileLevel -LogDirectory $script:Config.logDirectory
 
     # Les actions signalent leurs erreurs par un simple message ("ERREUR : ...").
-    # Pour le diagnostic, on ajoute dans le fichier le detail technique de la
-    # derniere erreur PowerShell (type, ligne, pile d'appels), si pas deja ecrit.
-    if ($Level -eq 'ERROR' -and -not $NoErrorDetail -and $global:Error.Count -gt 0 -and
-        -not [object]::ReferenceEquals($global:Error[0], $script:LastLoggedError)) {
-        Write-ToolkitErrorLog $global:Error[0] -Context 'Derniere erreur PowerShell enregistree'
+    # Pour le diagnostic, on ajoute dans le fichier le detail technique de l'erreur
+    # PowerShell correspondante (type, ligne, pile d'appels). Sans -ErrorRecord, on ne
+    # prend $Error[0] que s'il est NOUVEAU : une vieille erreur deja traitee (ou sans
+    # rapport) serait trompeuse dans le journal.
+    if ($Level -ne 'ERROR' -or $NoErrorDetail) { return }
+    if ($ErrorRecord) {
+        if (-not [object]::ReferenceEquals($ErrorRecord, $script:LastLoggedError)) {
+            Write-ToolkitErrorLog $ErrorRecord -Context 'Detail de l erreur'
+        }
+        return
+    }
+    if ($latestError -and -not [object]::ReferenceEquals($latestError, $errorMark) -and
+        -not [object]::ReferenceEquals($latestError, $script:LastLoggedError)) {
+        Write-ToolkitErrorLog $latestError -Context 'Derniere erreur PowerShell enregistree'
     }
 }
+# Les erreurs deja presentes au demarrage ne seront jamais rattachees a un message
+$script:UILogErrorMark = if ($global:Error.Count -gt 0) { $global:Error[0] } else { $null }
 
 # Callback transmis aux actions en mode classique : la couleur depend du prefixe.
 # (En arriere-plan, le runspace definit son propre $logCallback.)
@@ -1347,12 +1366,22 @@ $C.BtnDiagnostic.Add_Click({
     }
     $extra['Mode des taches'] = if (Test-BackgroundMode) { 'arriere-plan' } else { 'classique' }
     $servers = @(@($script:ServerName) + @($script:DashboardData.ServerName) | Where-Object { $_ })
-    Submit-ToolkitTask -Name $script:T.DG_Title -Arguments @{ Notes = $notes; Extra = $extra; ServerNames = $servers } -Script {
+    # Noms deja en memoire (derniere analyse du tableau de bord) : aucune requete au serveur
+    $recorders = @(); $cameras = @()
+    if ($script:DashboardData) {
+        $recorders = @(@($script:DashboardData.RecordingServers | ForEach-Object { "$($_.Name)" }) +
+                       @($script:DashboardData.Cameras | ForEach-Object { "$($_.RecordingServer)" }) |
+                       Where-Object { $_ } | Select-Object -Unique)
+        $cameras = @($script:DashboardData.Cameras | ForEach-Object { "$($_.Name)" } | Where-Object { $_ })
+    }
+    $diagArgs = @{ Notes = $notes; Extra = $extra; ServerNames = $servers; RecorderNames = $recorders; CameraNames = $cameras }
+    Submit-ToolkitTask -Name $script:T.DG_Title -Arguments $diagArgs -Script {
         $envInfo = Get-ToolkitEnvironmentInfo -Lang $script:Lang
         foreach ($k in $TaskArgs.Extra.Keys) { $envInfo[$k] = $TaskArgs.Extra[$k] }
         $pkg = New-DiagnosticPackage -LogDirectory $script:ToolkitLogDirectory `
             -OutputDirectory $script:Config.outputDirectory -Settings $script:Settings `
-            -EnvironmentInfo $envInfo -ServerNames $TaskArgs.ServerNames -Notes $TaskArgs.Notes
+            -EnvironmentInfo $envInfo -ServerNames $TaskArgs.ServerNames -Notes $TaskArgs.Notes `
+            -RecorderNames $TaskArgs.RecorderNames -CameraNames $TaskArgs.CameraNames
         & $logCallback ($script:T.DG_Done -f $pkg.LogFiles)
         & $logCallback $script:T.DG_Anonymized
         Register-ActionOutput -Path $pkg.Path
@@ -1463,7 +1492,16 @@ $script:Window.Add_Closing({
     $running = Get-RunningToolkitTask -Queue $script:TaskQueue
     if ($running -and -not $script:UiThreadTaskRunning) {
         $answer = Show-ToolkitMessage -Text ($script:T.TK_CloseBusy -f $running.Name) -Buttons YesNo -Icon Warning
-        if ("$answer" -ne 'Yes') { $e.Cancel = $true; return }
+        if ("$answer" -ne 'Yes') {
+            $e.Cancel = $true
+            # Fermeture annulee : la mise a jour preparee est abandonnee (aucun updater lance)
+            if ($script:UpdatePackage) {
+                Remove-ToolkitUpdatePackage -Package $script:UpdatePackage
+                $script:UpdatePackage = $null
+                Write-UILog $script:T.SC_AppUpdateCancelled 'WARN'
+            }
+            return
+        }
     }
     $script:TaskTimer.Stop()
     if ($script:TaskEngine) { Stop-ToolkitTaskEngine -Engine $script:TaskEngine; $script:TaskEngine = $null }
@@ -1486,12 +1524,17 @@ function Show-UpdateBanner {
     $C.UpdateBanner.Visibility = 'Visible'
 }
 
+# Mise a jour telechargee et verifiee, en attente de la fermeture DEFINITIVE de la
+# fenetre. L'updater n'est lance qu'apres ShowDialog (fin du script) : si la fermeture
+# est annulee, aucun updater ne tourne.
+$script:UpdatePackage = $null
+
 function Install-PendingUpdate {
     $upd = $script:PendingUpdate
     if (-not $upd) { return }
     try {
-        Start-ToolkitUpdate -AppRoot $script:AppRoot -Update $upd
-        # Updater.ps1 remplace les fichiers apres la fermeture de l'application
+        $script:UpdatePackage = Get-ToolkitUpdatePackage -Update $upd
+        Write-ActivityLog "Mise a jour $($upd.Tag) telechargee et verifiee (SHA256) : fermeture de l'application" -Level 'INFO'
         $script:Window.Close()
     }
     catch {
@@ -1544,3 +1587,17 @@ $script:Window.Add_Loaded({
     }
 })
 [void]$script:Window.ShowDialog()
+
+# Fenetre fermee pour de bon : on peut lancer l'updater, qui attend la fin de CE processus
+if ($script:UpdatePackage) {
+    try {
+        Start-ToolkitUpdater -AppRoot $script:AppRoot -Package $script:UpdatePackage -ParentPid $PID
+        Write-ActivityLog "Updater lance (attend la fin du processus $PID)" -Level 'INFO' -LogDirectory $script:Config.logDirectory
+    }
+    catch {
+        Write-ToolkitErrorLog $_ -Context 'Lancement de l updater'
+        Remove-ToolkitUpdatePackage -Package $script:UpdatePackage
+        Show-ToolkitMessage -Text ($script:T.SC_AppUpdateErr -f $_.Exception.Message) `
+            -Title $script:T.SC_AppUpdateTitle -Icon Error | Out-Null
+    }
+}

@@ -29,6 +29,25 @@ function Initialize-RequiredModules {
     foreach ($mod in $modules) {
         $name     = $mod.Name
         $importedFromLocal = $false
+        # Plage de versions testee (RequiredModules.ps1)
+        $versionParams = @{}
+        if ($mod.MinimumVersion) { $versionParams['MinimumVersion'] = "$($mod.MinimumVersion)" }
+        if ($mod.MaximumVersion) { $versionParams['MaximumVersion'] = "$($mod.MaximumVersion)" }
+        # Version installee dans la plage ? Sinon on charge quand meme la plus recente
+        # (avertissement, pas de blocage : l'outil fonctionne souvent avec d'autres versions).
+        $hasInRange = {
+            [bool](Get-Module -ListAvailable -Name $name -ErrorAction SilentlyContinue | Where-Object {
+                Test-ModuleVersionInRange -Version "$($_.Version)" -MinimumVersion $mod.MinimumVersion -MaximumVersion $mod.MaximumVersion
+            })
+        }
+        $importSystem = {
+            if (& $hasInRange) { Import-Module -Name $name -Force -ErrorAction Stop @versionParams }
+            else {
+                & $Log ("AVERTISSEMENT: aucune version de $name dans la plage testee " +
+                        "($(Format-ModuleVersionRange $mod.MinimumVersion $mod.MaximumVersion)) : chargement de la version disponible.")
+                Import-Module -Name $name -Force -ErrorAction Stop
+            }
+        }
 
         # --- Tentative de chargement depuis le dossier Dependencies/ ---
         if ($DependenciesPath -and (Test-Path $DependenciesPath)) {
@@ -80,7 +99,7 @@ function Initialize-RequiredModules {
             # Verifier si deja installe sur le systeme
             if (Get-Module -ListAvailable -Name $name) {
                 & $Log "Module $name trouve dans l'environnement systeme."
-                Import-Module -Name $name -Force -ErrorAction Stop
+                & $importSystem
                 & $Log "Module $name importe."
                 continue
             }
@@ -92,7 +111,7 @@ function Initialize-RequiredModules {
         if (-not (Get-Module -ListAvailable -Name $name)) {
             & $Log "Installation de $name depuis PowerShell Gallery..."
             try {
-                Install-Module -Name $name -Force -Scope CurrentUser -ErrorAction Stop
+                Install-Module -Name $name -Force -Scope CurrentUser -ErrorAction Stop @versionParams
                 & $Log "Module $name installe."
             }
             catch {
@@ -108,7 +127,7 @@ function Initialize-RequiredModules {
         }
 
         try {
-            Import-Module -Name $name -Force -ErrorAction Stop
+            & $importSystem
             & $Log "Module $name importe."
         }
         catch {

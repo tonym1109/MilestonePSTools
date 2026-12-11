@@ -187,7 +187,12 @@ function Invoke-LauncherChecks {
         $missing = [System.Collections.Generic.List[string]]::new()
         foreach ($m in $modules) {
             $st = Get-ModuleStatus -Name $m.Name -DependenciesPath $deps
-            if ($st.Found) {
+            if ($st.Found -and -not $st.InRange) {
+                # Version hors plage testee : avertissement seulement, le demarrage continue
+                Write-ActivityLog "Module $($m.Name) $($st.Version) hors de la plage testee ($($st.Range))" -Level 'WARN'
+                Set-LauncherRow -Id $m.Name -State 'info' -RightKey 'LN_ModuleOutOfRange' -RightArgs @($st.Version, $st.Range)
+            }
+            elseif ($st.Found) {
                 $right = if ($st.Source -eq 'cache') { @{ Key = 'LN_LocalCache' } } else { @{ Text = $st.Version } }
                 Set-LauncherRow -Id $m.Name -State 'ok' -RightKey $right.Key -RightText $right.Text
             }
