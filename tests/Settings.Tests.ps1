@@ -64,6 +64,13 @@ Describe 'Test-ToolkitSettings' {
         (Test-ToolkitSettings @{ parallelism = 99 }).parallelism | Should -Be 16
         (Test-ToolkitSettings @{ parallelism = 'abc' }).parallelism | Should -Be 4
     }
+    It 'borne la retention exigee (0 = retention configuree, 0 a 3650)' {
+        (Get-DefaultSettings).retentionRequiredDays | Should -Be 0
+        (Test-ToolkitSettings @{ retentionRequiredDays = '30' }).retentionRequiredDays | Should -Be 30
+        (Test-ToolkitSettings @{ retentionRequiredDays = -3 }).retentionRequiredDays | Should -Be 0
+        (Test-ToolkitSettings @{ retentionRequiredDays = 99999 }).retentionRequiredDays | Should -Be 3650
+        (Test-ToolkitSettings @{ retentionRequiredDays = 'abc' }).retentionRequiredDays | Should -Be 0
+    }
     It 'tronque un nom de societe trop long' {
         (Test-ToolkitSettings @{ branding = @{ companyName = ('x' * 100) } }).branding.companyName.Length | Should -Be 60
     }

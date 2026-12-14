@@ -38,12 +38,13 @@ $script:PendingUpdate = $PendingUpdate
 # Scripts Core necessaires aux actions : charges ici ET dans le runspace d'arriere-plan
 $script:TaskCoreFiles = @(
     'RequiredModules', 'Initialize-Modules', 'Write-ActivityLog', 'Diagnostics', 'Invoke-PtzPreset',
-    'Settings', 'ExportPresets', 'HealthSummary', 'UiHelpers', 'BackgroundTask', 'CameraSnapshot', 'VmsCompat', 'ParallelRunner'
+    'Settings', 'ExportPresets', 'HealthSummary', 'UiHelpers', 'BackgroundTask', 'CameraSnapshot', 'VmsCompat', 'ParallelRunner', 'TableExport'
 )
 $script:ActionFiles = @(
     'Get-SnapshotSelected', 'Get-SnapshotAll', 'Get-PtzPresetSnapshot', 'Export-HardwareReport',
     'Set-CameraGroupByModel', 'New-BulkAlarm', 'Get-RecordingStats', 'Get-LicenseInfo',
-    'Get-CameraStatus', 'Get-PlaybackReport', 'Get-DashboardData'
+    'Get-CameraStatus', 'Get-PlaybackReport', 'Get-DashboardData',
+    'Get-CameraDetailedStatus', 'Test-RetentionCompliance'
 )
 
 # ServerConnection / UpdateCheck : utiles a la fenetre principale seulement (changer de serveur, mise a jour)
@@ -104,6 +105,7 @@ function Update-RuntimeConfig {
         csvEncoding      = $s.csvEncoding
         timestampFiles   = [bool]$s.timestampFiles
         simulationMode   = [bool]$s.simulationMode
+        retentionRequiredDays = [int]$s.retentionRequiredDays   # 0 = retention configuree
         lastExportPreset = $s.lastExportPreset
         logDirectory     = $script:ToolkitLogDirectory
         # Appele par l'export Hardware pour memoriser le prereglage utilise
@@ -289,6 +291,9 @@ $script:ActionDefs = @(
     @{ Btn = 'BtnPlaybackReport';   Txt = 'TxtPlaybackReport';   Desc = 'DescPlaybackReport';   Label = 'MW_BtnPlaybackReport'; Tip = 'TT_Playback' }
     @{ Btn = 'BtnRecordingStats';   Txt = 'TxtRecordingStats';   Desc = 'DescRecordingStats';   Label = 'MW_BtnRecordingStats'; Tip = 'TT_RecStats' }
     @{ Btn = 'BtnLicenseInfo';      Txt = 'TxtLicenseInfo';      Desc = 'DescLicenseInfo';      Label = 'MW_BtnLicenseInfo';    Tip = 'TT_License' }
+    # --- Sante (lecture seule)
+    @{ Btn = 'BtnDetailedStatus';   Txt = 'TxtDetailedStatus';   Desc = 'DescDetailedStatus';   Label = 'MW_BtnDetailedStatus'; Tip = 'TT_DetailedStatus' }
+    @{ Btn = 'BtnRetention';        Txt = 'TxtRetention';        Desc = 'DescRetention';        Label = 'MW_BtnRetention';      Tip = 'TT_Retention' }
 )
 foreach ($def in $script:ActionDefs) {
     $C[$def.Txt].Text    = $script:T[$def.Label]
@@ -306,6 +311,9 @@ $script:TileDefs = @(
     @{ Tile = 'TileReport';        Title = 'HM_BtnClientReport';   Desc = 'HM_TileReportDesc'; Tip = 'DB_NoData';      Write = $false }
     @{ Tile = 'TileGroupByModel';  Title = 'MW_BtnGroupByModel';   Desc = 'HM_TileGroupDesc';  Tip = 'TT_GroupModel';  Write = $true }
     @{ Tile = 'TileAlarms';        Title = 'MW_BtnAlarms';         Desc = 'HM_TileAlarmDesc';  Tip = 'TT_Alarms';      Write = $true }
+    # --- Sante (lecture seule)
+    @{ Tile = 'TileDetailedStatus'; Title = 'MW_BtnDetailedStatus'; Desc = 'HM_TileDetailedStatusDesc'; Tip = 'TT_DetailedStatus'; Write = $false }
+    @{ Tile = 'TileRetention';      Title = 'MW_BtnRetention';      Desc = 'HM_TileRetentionDesc';      Tip = 'TT_Retention';      Write = $false }
 )
 foreach ($def in $script:TileDefs) {
     $C["Txt$($def.Tile)"].Text  = $script:T[$def.Title]
@@ -1420,6 +1428,11 @@ $C.TileCamStatus.Add_Click({    Invoke-StandardAction 'Act_CamStatus'  'Get-Came
 $C.TileReport.Add_Click({       Invoke-ClientReport })
 $C.TileGroupByModel.Add_Click({ Invoke-StandardAction 'Act_GroupModel' 'Set-CameraGroupByModel' })
 $C.TileAlarms.Add_Click({       Invoke-StandardAction 'Act_Alarms'     'New-BulkAlarm' })
+# --- Sante (lecture seule) : boutons de la page Exports et tuiles de l'accueil
+$C.BtnDetailedStatus.Add_Click({  Invoke-StandardAction 'Act_DetailedStatus' 'Get-CameraDetailedStatus' })
+$C.TileDetailedStatus.Add_Click({ Invoke-StandardAction 'Act_DetailedStatus' 'Get-CameraDetailedStatus' })
+$C.BtnRetention.Add_Click({       Invoke-StandardAction 'Act_Retention'      'Test-RetentionCompliance' })
+$C.TileRetention.Add_Click({      Invoke-StandardAction 'Act_Retention'      'Test-RetentionCompliance' })
 
 # --- Analyse de sante
 $C.BtnAnalyse.Add_Click({    Invoke-DashboardRefresh })
