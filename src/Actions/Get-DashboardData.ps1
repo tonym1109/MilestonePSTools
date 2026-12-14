@@ -53,100 +53,120 @@ function Get-DashboardData {
         Write-ActivityLog ("Tableau de bord / {0} : {1:N1} s" -f $Label, $sw.Elapsed.TotalSeconds) -Level 'DEBUG'
     }
     $script:_DB_Step = 0
+    # Duree totale (DEBUG) : ecrite meme si la collecte s'arrete en cours (annulation)
+    $dbTotalWatch = [System.Diagnostics.Stopwatch]::StartNew()
+    try {
 
-    # --- Serveur de gestion (nom affiche dans le rapport)
-    try { $data.ServerName = "$((Get-VmsManagementServer -ErrorAction Stop).Name)" }
-    catch { Write-ActivityLog "Tableau de bord : nom du serveur de gestion indisponible : $($_.Exception.Message)" -Level 'DEBUG' }
+        # --- Serveur de gestion (nom affiche dans le rapport)
+        try { $data.ServerName = "$((Get-VmsManagementServer -ErrorAction Stop).Name)" }
+        catch { Write-ActivityLog "Tableau de bord : nom du serveur de gestion indisponible : $($_.Exception.Message)" -Level 'DEBUG' }
 
-    # --- Cameras (toutes, y compris desactivees)
-    $vmsCameras = @()
-    & $runSection $script:T.DB_SectionCameras {
-        # -EnableFilter All : par defaut Get-VmsCamera ne renvoie que les cameras actives.
-        # Repli sans le parametre pour les anciennes versions du module.
-        try   { $script:_DB_Cams = @(Get-VmsCamera -EnableFilter All -ErrorAction Stop) }
-        catch [System.Management.Automation.ParameterBindingException] {
-            $script:_DB_Cams = @(Get-VmsCamera -ErrorAction Stop)
-        }
-        # Modele, adresse et serveur d'enregistrement : facultatifs (vue Cameras). Un echec
-        # ici ne doit pas faire echouer la collecte des cameras.
-        $hwByPath = @{}
-        try {
-            foreach ($rs in @(Get-VmsRecordingServer -ErrorAction Stop)) {
-                # Un try/catch PAR serveur : un serveur injoignable (site distant, VPN coupe)
-                # ne doit pas vider les details des cameras de tous les autres serveurs.
-                try {
-                    foreach ($hw in @(Get-VmsHardware -RecordingServer $rs -ErrorAction Stop)) {
-                        $hwByPath["$($hw.Path)"] = [pscustomobject]@{ Model = "$($hw.Model)"; Address = "$($hw.Address)"; Server = "$($rs.Name)" }
+        # --- Serveurs d'enregistrement : lus UNE seule fois, reutilises pour le materiel
+        # (section Cameras) et pour la section Serveurs (un appel serveur de moins).
+        $script:_DB_Recorders = $null
+        $script:_DB_RecordersError = $null
+        try { $script:_DB_Recorders = @(Measure-VmsCall 'Tableau de bord / Get-VmsRecordingServer' { Get-VmsRecordingServer -ErrorAction Stop }) }
+        catch { $script:_DB_RecordersError = $_ }
+
+        # --- Cameras (toutes, y compris desactivees)
+        $vmsCameras = @()
+        & $runSection $script:T.DB_SectionCameras {
+            # Toutes les cameras : par defaut Get-VmsCamera ne renvoie que les cameras actives
+            $script:_DB_Cams = @(Measure-VmsCall 'Tableau de bord / Get-VmsCamera' { Get-VmsCameraAllCompat -ErrorAction Stop })
+            # Modele, adresse et serveur d'enregistrement : facultatifs (vue Cameras). Un echec
+            # ici ne doit pas faire echouer la collecte des cameras.
+            $hwByPath = @{}
+            if ($null -ne $script:_DB_Recorders) {
+                foreach ($rs in $script:_DB_Recorders) {
+                    # Un try/catch PAR serveur : un serveur injoignable (site distant, VPN coupe)
+                    # ne doit pas vider les details des cameras de tous les autres serveurs.
+                    # Materiel desactive inclus (25.2.21+ le filtre par defaut) : une camera
+                    # desactivee garde ainsi son modele et son adresse.
+                    try {
+                        $hwList = @(Measure-VmsCall "Tableau de bord / Get-VmsHardware ($($rs.Name))" { Get-VmsHardwareCompat -RecordingServer $rs -ErrorAction Stop })
+                        foreach ($hw in $hwList) {
+                            $hwByPath["$($hw.Path)"] = [pscustomobject]@{ Model = "$($hw.Model)"; Address = "$($hw.Address)"; Server = "$($rs.Name)" }
+                        }
+                    }
+                    catch {
+                        Write-ActivityLog ("Tableau de bord : details materiel indisponibles pour le serveur d'enregistrement '{0}' : {1}" -f $rs.Name, $_.Exception.Message) -Level 'WARN'
                     }
                 }
-                catch {
-                    Write-ActivityLog ("Tableau de bord : details materiel indisponibles pour le serveur d'enregistrement '{0}' : {1}" -f $rs.Name, $_.Exception.Message) -Level 'WARN'
+            }
+            else {
+                Write-ActivityLog ("Tableau de bord / details materiel : serveurs d'enregistrement indisponibles : {0}" -f $script:_DB_RecordersError.Exception.Message) -Level 'WARN'
+            }
+            $data.Cameras = @($script:_DB_Cams | ForEach-Object {
+                $hw = $hwByPath["$($_.ParentItemPath)"]
+                [pscustomobject]@{
+                    Id = "$($_.Id)"; Name = $_.Name; Enabled = [bool]$_.Enabled
+                    Model = if ($hw) { $hw.Model } else { '' }
+                    Address = if ($hw) { $hw.Address } else { '' }
+                    RecordingServer = if ($hw) { $hw.Server } else { '' }
                 }
-            }
+            })
         }
-        catch { Write-ToolkitErrorLog $_ -Context 'Tableau de bord / details materiel' -Level 'WARN' }
-        $data.Cameras = @($script:_DB_Cams | ForEach-Object {
-            $hw = $hwByPath["$($_.ParentItemPath)"]
-            [pscustomobject]@{
-                Id = "$($_.Id)"; Name = $_.Name; Enabled = [bool]$_.Enabled
-                Model = if ($hw) { $hw.Model } else { '' }
-                Address = if ($hw) { $hw.Address } else { '' }
-                RecordingServer = if ($hw) { $hw.Server } else { '' }
-            }
-        })
-    }
-    $vmsCameras = @($script:_DB_Cams | Where-Object { $_ })
-    if (& $Cancel) { return $data }
+        $vmsCameras = @($script:_DB_Cams | Where-Object { $_ })
+        if (& $Cancel) { return $data }
 
-    # --- Etat temps reel (Event Server)
-    & $runSection $script:T.DB_SectionStates {
-        $data.States = @(Get-ItemState -CamerasOnly -ErrorAction Stop | ForEach-Object {
-            [pscustomobject]@{ Id = "$($_.FQID.ObjectId)"; State = "$($_.State)" }
-        })
-    }
-    if (& $Cancel) { return $data }
+        # --- Etat temps reel (Event Server) : delai limite si le module le permet (25.2.38+)
+        & $runSection $script:T.DB_SectionStates {
+            $data.States = @(Measure-VmsCall 'Tableau de bord / Get-ItemState' { Get-VmsItemStateCompat -CamerasOnly -ErrorAction Stop } | ForEach-Object {
+                [pscustomobject]@{ Id = "$($_.FQID.ObjectId)"; State = "$($_.State)" }
+            })
+        }
+        if (& $Cancel) { return $data }
 
-    # --- Serveurs d'enregistrement
-    & $runSection $script:T.DB_SectionServers {
-        $data.RecordingServers = @(Get-VmsRecordingServer -ErrorAction Stop | ForEach-Object {
-            [pscustomobject]@{ Name = $_.Name }
-        })
-    }
-    if (& $Cancel) { return $data }
+        # --- Serveurs d'enregistrement (deja lus plus haut ; l'erreur eventuelle est signalee ici)
+        & $runSection $script:T.DB_SectionServers {
+            if ($null -eq $script:_DB_Recorders) { throw $script:_DB_RecordersError }
+            $data.RecordingServers = @($script:_DB_Recorders | ForEach-Object {
+                [pscustomobject]@{ Name = $_.Name }
+            })
+        }
+        if (& $Cancel) { return $data }
 
-    # --- Licences
-    & $runSection $script:T.DB_SectionLicenses {
-        $data.Licenses = @(Get-LicensedProducts -ErrorAction Stop | ForEach-Object {
-            [pscustomobject]@{ Name = $_.DisplayName; ExpirationDate = $_.ExpirationDate }
-        })
-        $data.LicenseDetails = @(Get-LicenseDetails -ErrorAction SilentlyContinue | ForEach-Object {
-            [pscustomobject]@{
-                LicenseType = $_.LicenseType; Activated = $_.Activated
-                InGrace = $_.InGrace; NotLicensed = $_.NotLicensed
-            }
-        })
-    }
-    if (& $Cancel) { return $data }
-
-    # --- Retention (optionnelle : interroge chaque camera, plus long)
-    if ($IncludeRetention) {
-        & $runSection $script:T.DB_SectionRetention {
-            $enabledCams = @($vmsCameras | Where-Object { $_.Enabled })
-            $idByPath = @{}
-            foreach ($c in $enabledCams) { $idByPath[$c.Path] = "$($c.Id)" }
-            $data.Retention = @()
-            if ($enabledCams.Count -gt 0) {
-                $data.Retention = @($enabledCams | Get-PlaybackInfo -Parallel -ErrorAction Stop | ForEach-Object {
+        # --- Licences (noms Vms depuis 25.1.39, repli sur les anciens noms)
+        & $runSection $script:T.DB_SectionLicenses {
+            $data.Licenses = @(Measure-VmsCall 'Tableau de bord / licences' { Get-VmsLicensedProductsCompat -ErrorAction Stop } | ForEach-Object {
+                [pscustomobject]@{ Name = $_.DisplayName; ExpirationDate = $_.ExpirationDate }
+            })
+            # Detail facultatif : son absence ne doit pas faire perdre la liste des produits
+            try {
+                $data.LicenseDetails = @(Measure-VmsCall 'Tableau de bord / details licences' { Get-VmsLicenseDetailsCompat -ErrorAction SilentlyContinue } | ForEach-Object {
                     [pscustomobject]@{
-                        Id    = $idByPath[$_.Path]
-                        Begin = if ($_.Begin) { $_.Begin.ToLocalTime() } else { $null }
-                        End   = if ($_.End)   { $_.End.ToLocalTime() }   else { $null }
+                        LicenseType = $_.LicenseType; Activated = $_.Activated
+                        InGrace = $_.InGrace; NotLicensed = $_.NotLicensed
                     }
                 })
             }
+            catch { Write-ActivityLog "Tableau de bord : details de licence indisponibles : $($_.Exception.Message)" -Level 'DEBUG' }
         }
-    }
+        if (& $Cancel) { return $data }
 
-    & $ReportProgress $steps $steps
-    return $data
+        # --- Retention (optionnelle : interroge chaque camera, plus long)
+        if ($IncludeRetention) {
+            & $runSection $script:T.DB_SectionRetention {
+                $enabledCams = @($vmsCameras | Where-Object { $_.Enabled })
+                $idByPath = @{}
+                foreach ($c in $enabledCams) { $idByPath[$c.Path] = "$($c.Id)" }
+                $data.Retention = @()
+                if ($enabledCams.Count -gt 0) {
+                    $data.Retention = @($enabledCams | Get-PlaybackInfo -Parallel -ErrorAction Stop | ForEach-Object {
+                        [pscustomobject]@{
+                            Id    = $idByPath[$_.Path]
+                            Begin = if ($_.Begin) { $_.Begin.ToLocalTime() } else { $null }
+                            End   = if ($_.End)   { $_.End.ToLocalTime() }   else { $null }
+                        }
+                    })
+                }
+            }
+        }
+
+        & $ReportProgress $steps $steps
+        return $data
+    }
+    finally {
+        Write-ActivityLog ("Tableau de bord : duree totale {0:N1} s" -f $dbTotalWatch.Elapsed.TotalSeconds) -Level 'DEBUG'
+    }
 }

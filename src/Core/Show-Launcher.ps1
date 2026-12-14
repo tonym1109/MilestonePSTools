@@ -202,6 +202,11 @@ function Invoke-LauncherChecks {
                 Write-ActivityLog "Module $($m.Name) $($st.Version) hors de la plage testee ($($st.Range))" -Level 'WARN'
                 Set-LauncherRow -Id $m.Name -State 'info' -RightKey 'LN_ModuleOutOfRange' -RightArgs @($st.Version, $st.Range)
             }
+            elseif ($st.Found -and $st.BelowRecommended) {
+                # Dans la plage mais plus ancienne que conseille : information, le demarrage continue
+                Write-ActivityLog "Module $($m.Name) $($st.Version) : version $($st.Recommended) recommandee (corrections utiles a l'outil)" -Level 'WARN'
+                Set-LauncherRow -Id $m.Name -State 'info' -RightKey 'LN_ModuleBelowRecommended' -RightArgs @($st.Version, $st.Recommended)
+            }
             elseif ($st.Found) {
                 $right = if ($st.Source -eq 'cache') { @{ Key = 'LN_LocalCache' } } else { @{ Text = $st.Version } }
                 Set-LauncherRow -Id $m.Name -State 'ok' -RightKey $right.Key -RightText $right.Text

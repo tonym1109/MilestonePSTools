@@ -40,7 +40,7 @@
 | 24.1.30 | `-IncludeChildSites` corrigé (architecture fédérée) | Préalable au support multi-sites |
 | 24.1.9 / 24.1.27 | `Export-VmsHardware` / `Import-VmsHardware` réécrits (CSV propre, `.xlsx` détaillé, `-UpdateExisting`) | Alternative possible à une partie de l'inventaire maison |
 | 24.1.6 | `Get-VmsDevice` / `Set-VmsDevice` (tous types d'équipements), `Get-VmsParentItem` | Utile pour simplifier les parcours matériel → caméra |
-| 24.1.5 | `Get-Vms<Type>` pour tous les équipements ; `Get-Camera` & co deviennent des alias | Utiliser `Get-VmsCamera` (l'action PTZ utilise encore `Get-Camera`) |
+| 24.1.5 | `Get-Vms<Type>` pour tous les équipements ; `Get-Camera` & co deviennent des alias | Utiliser `Get-VmsCamera` (fait pour l'action PTZ) |
 | 23.3.51 | Télémétrie activée par défaut | Voir 25.1.50 |
 | 23.3.33 | Journaux MIP SDK dans `C:\ProgramData\Milestone\MIPSDK\MilestonePSTools<date>.log` | **À joindre au pack diagnostic** en cas de problème de connexion |
 | 23.3.33 | `Get-VmsCameraReport` : `PrivacyMaskEnabled` corrigé | — |

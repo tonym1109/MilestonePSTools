@@ -5,8 +5,10 @@
     )
 
     & $Log $script:T.LI_LogHeader
+    $liTotalWatch = [System.Diagnostics.Stopwatch]::StartNew()
     try {
-        $products = @(Get-LicensedProducts -ErrorAction Stop)
+        # Nom Vms depuis 25.1.39 (l'ancien nom affiche un avertissement), repli sinon
+        $products = @(Measure-VmsCall 'Licences / produits' { Get-VmsLicensedProductsCompat -ErrorAction Stop })
 
         if ($products.Count -eq 0) {
             & $Log $script:T.LI_LogNone
@@ -52,8 +54,8 @@
             }
         }
 
-        # Detail des canaux par type (Get-LicenseDetails remplace LicensedChannels/UsedChannels)
-        $details = @(Get-LicenseDetails -ErrorAction SilentlyContinue)
+        # Detail des canaux par type (Get-VmsLicenseDetails remplace LicensedChannels/UsedChannels)
+        $details = @(Measure-VmsCall 'Licences / details' { Get-VmsLicenseDetailsCompat -ErrorAction SilentlyContinue })
         if ($details.Count -gt 0) {
             & $Log $script:T.LI_LogDetailHeader
             foreach ($detail in $details) {
@@ -63,5 +65,8 @@
     }
     catch {
         & $Log ($script:T.LI_LogError -f $_)
+    }
+    finally {
+        Write-ActivityLog ("Licences : duree totale {0:N1} s" -f $liTotalWatch.Elapsed.TotalSeconds) -Level 'DEBUG'
     }
 }

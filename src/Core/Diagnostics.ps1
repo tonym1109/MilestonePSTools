@@ -6,7 +6,9 @@
     Le pack diagnostic contient :
       - environnement.txt : versions (application, PowerShell, Windows, modules) ;
       - parametres.json   : les parametres de l'application (aucun mot de passe) ;
-      - les journaux des derniers jours (et les transcriptions du mode detaille).
+      - les journaux des derniers jours (et les transcriptions du mode detaille) ;
+      - les journaux MIP SDK ecrits par MilestonePSTools (connexion, SDK), 2 derniers
+        jours, ~5 Mo au plus, les plus recents d'abord (dossier journaux_mipsdk).
     Avant d'etre mis dans l'archive, tous les textes sont ANONYMISES : nom du poste,
     nom de l'utilisateur, serveurs Milestone (connecte et memorises), serveurs
     d'enregistrement et cameras connus, adresses IPv4/IPv6, MAC et noms d'hotes des
@@ -232,6 +234,65 @@ function Get-DiagnosticReplacements {
     return $map
 }
 
+function Get-DefaultMipSdkLogDirectory {
+    # Dossier des journaux MIP SDK du module (23.3.33+) ; '' hors Windows
+    if (-not $env:ProgramData) { return '' }
+    return (Join-Path $env:ProgramData 'Milestone\MIPSDK')
+}
+
+function Select-MipSdkLogFiles {
+    <#
+    .SYNOPSIS
+        Pure : choisit les journaux MIP SDK a joindre. Les plus recents d'abord, modifies
+        depuis Since, jusqu'a MaxBytes au total. Si le plus recent depasse a lui seul la
+        limite, seule sa FIN est gardee (TailBytes) : ce sont les lignes utiles.
+    .OUTPUTS
+        Objets @{ File; TailBytes } (TailBytes = 0 : fichier entier).
+    #>
+    param(
+        [object[]]$Files = @(),
+        [datetime]$Since,
+        [long]$MaxBytes = 5MB
+    )
+    $total = [long]0
+    $sorted = @($Files | Where-Object { $_ -and $_.LastWriteTime -ge $Since } |
+        Sort-Object -Property LastWriteTime -Descending)
+    foreach ($f in $sorted) {
+        $size = [long]$f.Length
+        if ($total -eq 0 -and $size -gt $MaxBytes) {
+            [pscustomobject]@{ File = $f; TailBytes = $MaxBytes }
+            break
+        }
+        if ($total + $size -gt $MaxBytes) { break }
+        $total += $size
+        [pscustomobject]@{ File = $f; TailBytes = [long]0 }
+    }
+}
+
+function Read-SharedTextFile {
+    <#
+    .SYNOPSIS
+        Lit un fichier texte encore ouvert en ecriture par un autre programme
+        (FileShare.ReadWrite). TailBytes > 0 : seulement la fin, sans la 1re ligne coupee.
+    #>
+    param([Parameter(Mandatory)] [string]$Path, [long]$TailBytes = 0)
+    $fs = [System.IO.File]::Open($Path, 'Open', 'Read', 'ReadWrite')
+    try {
+        $cut = $TailBytes -gt 0 -and $fs.Length -gt $TailBytes
+        if ($cut) { $fs.Seek(-$TailBytes, [System.IO.SeekOrigin]::End) | Out-Null }
+        $reader = [System.IO.StreamReader]::new($fs, [System.Text.Encoding]::UTF8)
+        $content = $reader.ReadToEnd()
+        $reader.Dispose()
+        if ($cut) {
+            $nl = $content.IndexOf("`n")
+            if ($nl -ge 0) { $content = $content.Substring($nl + 1) }
+            $content = "[... debut du fichier tronque ...]`n" + $content
+        }
+        return $content
+    }
+    finally { $fs.Dispose() }
+}
+
 function New-DiagnosticPackage {
     <#
     .SYNOPSIS
@@ -252,6 +313,10 @@ function New-DiagnosticPackage {
         [string[]]$CameraNames = @(),
         [string]$Notes,
         [int]$Days = 7,
+        # Journaux MIP SDK du module : ignores sans bruit si le dossier n'existe pas
+        [string]$MipSdkLogDirectory = (Get-DefaultMipSdkLogDirectory),
+        [int]$MipSdkDays = 2,
+        [long]$MipSdkMaxBytes = 5MB,
         [switch]$NoAnonymize
     )
 
@@ -294,20 +359,38 @@ function New-DiagnosticPackage {
             $logDir = Join-Path $workDir 'journaux'
             New-Item -Path $logDir -ItemType Directory -Force | Out-Null
             foreach ($f in $logs) {
-                # FileShare.ReadWrite : le journal du jour est encore ouvert en ecriture
-                $fs = [System.IO.File]::Open($f.FullName, 'Open', 'Read', 'ReadWrite')
-                try {
-                    $reader = [System.IO.StreamReader]::new($fs, [System.Text.Encoding]::UTF8)
-                    $content = $reader.ReadToEnd()
-                    $reader.Dispose()
-                }
-                finally { $fs.Dispose() }
+                # Lecture partagee : le journal du jour est encore ouvert en ecriture
+                $content = Read-SharedTextFile -Path $f.FullName
                 [System.IO.File]::WriteAllText((Join-Path $logDir $f.Name), (& $protect $content), $utf8)
                 $copied++
             }
         }
 
-        # 4. Archive
+        # 4. Journaux MIP SDK (MilestonePSTools*.log) : utiles pour les problemes de
+        #    connexion. Facultatifs : toute erreur ici est ignoree (pack quand meme cree).
+        $mipCopied = 0
+        if ($MipSdkLogDirectory -and (Test-Path -LiteralPath $MipSdkLogDirectory)) {
+            try {
+                $mipFiles = @(Get-ChildItem -LiteralPath $MipSdkLogDirectory -File -Filter 'MilestonePSTools*.log' -ErrorAction SilentlyContinue)
+                $since = (Get-Date).Date.AddDays(-[Math]::Max(0, $MipSdkDays - 1))
+                $selected = @(Select-MipSdkLogFiles -Files $mipFiles -Since $since -MaxBytes $MipSdkMaxBytes)
+                if ($selected.Count -gt 0) {
+                    $mipDir = Join-Path $workDir 'journaux_mipsdk'
+                    New-Item -Path $mipDir -ItemType Directory -Force | Out-Null
+                    foreach ($sel in $selected) {
+                        try {
+                            $content = Read-SharedTextFile -Path $sel.File.FullName -TailBytes $sel.TailBytes
+                            [System.IO.File]::WriteAllText((Join-Path $mipDir $sel.File.Name), (& $protect $content), $utf8)
+                            $mipCopied++
+                        }
+                        catch { Write-Verbose "Journal MIP SDK illisible ($($sel.File.Name)) : $_" }
+                    }
+                }
+            }
+            catch { Write-Verbose "Journaux MIP SDK ignores : $_" }
+        }
+
+        # 5. Archive
         if (-not (Test-Path -LiteralPath $OutputDirectory)) {
             New-Item -Path $OutputDirectory -ItemType Directory -Force | Out-Null
         }
@@ -315,7 +398,7 @@ function New-DiagnosticPackage {
         if (Test-Path -LiteralPath $zip) { Remove-Item -LiteralPath $zip -Force }
         Compress-Archive -Path (Join-Path $workDir '*') -DestinationPath $zip -ErrorAction Stop
 
-        return [pscustomobject]@{ Path = $zip; LogFiles = $copied; Anonymized = (-not $NoAnonymize) }
+        return [pscustomobject]@{ Path = $zip; LogFiles = $copied; MipSdkLogFiles = $mipCopied; Anonymized = (-not $NoAnonymize) }
     }
     finally {
         Remove-Item -LiteralPath $workDir -Recurse -Force -ErrorAction SilentlyContinue
