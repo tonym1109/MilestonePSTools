@@ -401,7 +401,9 @@ function Invoke-BundledModuleWarmup {
         Au mieux : un fichier illisible est ignore. Retourne le nombre de fichiers lus.
     #>
     param([Parameter(Mandatory)] [string]$Path, [scriptblock]$Progress, [scriptblock]$CancelRequested)
-    $files = @(Get-ChildItem -LiteralPath $Path -Recurse -File -Include '*.dll', '*.exe' -ErrorAction SilentlyContinue)
+    # Filtre fait ici : -Include ne s'applique pas correctement avec -LiteralPath en PowerShell 5.1
+    $files = @(Get-ChildItem -LiteralPath $Path -Recurse -File -ErrorAction SilentlyContinue |
+        Where-Object { $_.Extension -in '.dll', '.exe' })
     $total = [Math]::Max(1, ($files | Measure-Object -Property Length -Sum).Sum)
     $buffer = New-Object byte[] (1MB)
     $done = 0L; $count = 0; $lastPct = -1
