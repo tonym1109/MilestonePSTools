@@ -311,3 +311,19 @@ Describe 'Read-SharedTextFile' {
         Read-SharedTextFile -Path $f | Should -Be 'abc'
     }
 }
+
+Describe 'Format-ModuleLoadInfo' {
+    It 'indique un module charge depuis le projet avec la version embarquee' {
+        Format-ModuleLoadInfo -Version '25.2.61' -ModuleBase '/outil/Dependencies/MilestonePSTools/25.2.61' `
+            -BundledVersion '25.2.61' -DependenciesPath '/outil/Dependencies' | Should -Be '25.2.61 (charge depuis le projet)'
+    }
+    It 'signale une version differente de la version embarquee' {
+        Format-ModuleLoadInfo -Version '24.2.12' -ModuleBase '/pc/Modules/MilestonePSTools/24.2.12' `
+            -BundledVersion '25.2.61' -DependenciesPath '/outil/Dependencies' |
+            Should -Be '24.2.12 (charge depuis le PC) ; ATTENTION version embarquee 25.2.61'
+    }
+    It 'signale le paquet embarque non utilise meme a version egale' {
+        Format-ModuleLoadInfo -Version '25.2.61' -ModuleBase '/pc/Modules/MilestonePSTools/25.2.61' `
+            -BundledVersion '25.2.61' -DependenciesPath '/outil/Dependencies' | Should -Match 'non utilise'
+    }
+}

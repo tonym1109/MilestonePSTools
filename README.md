@@ -40,11 +40,10 @@ ni d'export exploitable de sa configuration. Milestone Toolkit comble ce manque 
 2. Décompresser l'archive
 3. Double-cliquer sur **`Demarrer Milestone Toolkit.bat`**
 
-Une **seule fenêtre** de démarrage : elle vérifie (et installe au besoin) les modules, cherche une
+Une **seule fenêtre** de démarrage : elle charge les modules inclus dans l'outil, cherche une
 mise à jour en arrière-plan, puis affiche le formulaire de connexion (serveur, compte Windows
 courant / autre compte Windows / utilisateur Milestone, reconnexion automatique). La langue se
-change en bas de la fenêtre (par défaut : celle de Windows). Les options hors ligne sont sous
-« Options de démarrage ». Une mise à jour éventuelle est proposée une fois connecté, dans un bandeau
+change en bas de la fenêtre (par défaut : celle de Windows). Une mise à jour éventuelle est proposée une fois connecté, dans un bandeau
 de l'accueil (« Voir les nouveautés » / « Installer »).
 
 La fenêtre principale a une **navigation à gauche** : **Accueil** (santé du parc et tâches courantes),
@@ -146,23 +145,35 @@ garde le même repère, ce qui permet de suivre un équipement sans le connaîtr
 - Accès réseau au **Management Server** Milestone XProtect
 - **Excel facultatif** : sans Office, l'export bascule automatiquement sur le module *ImportExcel*
 
-Les modules **MilestonePSTools** et **ImportExcel** sont installés automatiquement.
+Rien à installer : les modules **MilestonePSTools** et **ImportExcel** sont inclus dans l'outil.
 
 ---
 
-## 🌐 Utilisation hors ligne
+## 📦 Module embarqué (fonctionne sans Internet)
 
-1. Sur une machine **avec** Internet, ouvrir **Options de démarrage → Préparer le cache hors ligne** dans la fenêtre de démarrage
-   (ou lancer `Save-Dependencies.ps1`)
-2. Copier le dossier complet (avec `Dependencies/`) sur la machine cible
-3. Lancer normalement : le mode hors ligne s'active quand **tous** les modules sont en cache
+L'outil contient **la** version de MilestonePSTools pour laquelle il a été écrit et testé
+(actuellement **25.2.61**, avec ImportExcel 7.8.10) : paquets officiels de PowerShell Gallery dans
+`Dependencies/packages/`, avec leur empreinte SHA-512 dans `manifest.json`.
+
+- **Premier démarrage** : le module est vérifié puis décompressé dans `Dependencies/` (environ
+  260 Mo, une seule fois, progression affichée). Les démarrages suivants sont immédiats.
+- **Toujours cette version** : même si une autre version de MilestonePSTools est installée sur le
+  PC, l'outil charge celle du projet. Aucun téléchargement, aucun accès Internet nécessaire :
+  il suffit de copier le dossier de l'outil chez le client.
+- **Paquet endommagé** (téléchargement incomplet…) : la fenêtre de démarrage le signale ;
+  re-téléchargez l'outil. En attendant, la version installée sur le PC est utilisée si elle existe,
+  avec un avertissement.
+- Le module fonctionne avec les versions de XProtect encore supportées par Milestone ; un
+  XProtect très ancien peut poser problème.
+- Mainteneur : changer de version avec `tools/Update-BundledModules.ps1` (voir
+  [docs/MilestonePSTools-changelog.md](docs/MilestonePSTools-changelog.md)).
 
 ---
 
 ## 🔄 Mises à jour
 
 Au démarrage, l'outil vérifie en arrière-plan la dernière release de ce dépôt et, une fois
-connecté, propose la mise à jour en un clic. L'archive est **vérifiée** (dépôt figé dans le code + empreinte **SHA256** publiée
+connecté, propose la mise à jour en un clic (archive d'environ 120 Mo : elle contient les modules). L'archive est **vérifiée** (dépôt figé dans le code + empreinte **SHA256** publiée
 automatiquement dans les notes de release), l'ancienne version est **sauvegardée** et
 **restaurée automatiquement** en cas d'échec.
 
@@ -173,9 +184,10 @@ automatiquement dans les notes de release), l'ancienne version est **sauvegardé
 ```
 Milestone Toolkit/
 ├── Demarrer Milestone Toolkit.bat   # Point d'entrée (double-clic)
-├── Save-Dependencies.ps1            # Préparation du mode hors ligne
+├── tools/Update-BundledModules.ps1  # Mainteneur : changer la version embarquée
 ├── UserData/                        # Réglages et préréglages de l'utilisateur (auto)
-├── Output/  Logs/  Dependencies/    # Résultats, journaux, cache hors ligne (auto)
+├── Dependencies/packages/           # Modules embarqués (paquets + manifest.json)
+├── Output/  Logs/                   # Résultats, journaux (auto)
 ├── src/
 │   ├── Bootstrap.ps1                # Démarrage : ouvre la fenêtre unique (Launcher)
 │   ├── App.ps1                      # Fenêtre principale : connexion, actions, tableau de bord

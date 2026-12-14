@@ -44,14 +44,45 @@ function Get-ToolkitEnvironmentInfo {
     }
     catch { Write-Verbose "Get-CimInstance indisponible : $_" }
 
+    # Version embarquee dans le projet (manifeste des paquets) : comparee a la version chargee
+    $bundled = @{}
+    if (Get-Command Get-RequiredModules -ErrorAction SilentlyContinue) {
+        try { foreach ($r in @(Get-RequiredModules)) { $bundled[$r.Name] = "$($r.Version)" } }
+        catch { Write-Verbose "Manifeste des paquets illisible : $_" }
+    }
+    $deps = if ($script:ToolkitDependenciesPath) { "$script:ToolkitDependenciesPath" } else { '' }
     foreach ($m in 'MilestonePSTools', 'MipSdkRedist', 'ImportExcel') {
         $loaded = Get-Module -Name $m | Select-Object -First 1
-        if ($loaded) { $info["Module $m"] = "$($loaded.Version) (charge)"; continue }
+        if ($loaded) {
+            $info["Module $m"] = Format-ModuleLoadInfo -Version "$($loaded.Version)" -ModuleBase "$($loaded.ModuleBase)" `
+                -BundledVersion "$($bundled[$m])" -DependenciesPath $deps
+            continue
+        }
         $avail = Get-Module -Name $m -ListAvailable -ErrorAction SilentlyContinue |
             Sort-Object Version -Descending | Select-Object -First 1
         $info["Module $m"] = if ($avail) { "$($avail.Version) (installe, non charge)" } else { 'absent' }
+        if ($bundled[$m]) { $info["Module $m"] += " ; version embarquee $($bundled[$m])" }
     }
     return $info
+}
+
+function Format-ModuleLoadInfo {
+    <#
+    .SYNOPSIS
+        Pure : texte du pack diagnostic pour un module charge : origine (projet ou PC)
+        et ecart eventuel avec la version embarquee (cause frequente de comportement different).
+    #>
+    param([string]$Version, [string]$ModuleBase, [string]$BundledVersion, [string]$DependenciesPath)
+    $fromProject = $false
+    if ($DependenciesPath -and $ModuleBase) {
+        $root = $DependenciesPath.TrimEnd('\', '/')
+        $fromProject = $ModuleBase.StartsWith($root, [System.StringComparison]::OrdinalIgnoreCase)
+    }
+    $origin = if ($fromProject) { 'charge depuis le projet' } else { 'charge depuis le PC' }
+    $text = "$Version ($origin)"
+    if ($BundledVersion -and $BundledVersion -ne $Version) { $text += " ; ATTENTION version embarquee $BundledVersion" }
+    elseif ($BundledVersion -and -not $fromProject) { $text += " ; ATTENTION paquet embarque non utilise" }
+    return $text
 }
 
 function Format-EnvironmentInfo {

@@ -1,9 +1,7 @@
 ﻿# Tests des prereglages d'export (src/Core/ExportPresets.ps1)
-# et de la detection du cache hors ligne (src/Core/RequiredModules.ps1).
 
 BeforeAll {
     . (Join-Path $PSScriptRoot '..\src\Core\ExportPresets.ps1')
-    . (Join-Path $PSScriptRoot '..\src\Core\RequiredModules.ps1')
 }
 
 Describe 'Prereglages integres' {
@@ -76,30 +74,5 @@ Describe 'Prereglages utilisateur' {
         New-Item -ItemType Directory -Path (Split-Path $f) -Force | Out-Null
         'pas du json' | Set-Content $f
         @(Get-UserExportPresets -AppRoot $script:root).Count | Should -Be 0
-    }
-}
-
-Describe 'Get-OfflineCacheState' {
-    BeforeEach {
-        $script:deps = Join-Path ([System.IO.Path]::GetTempPath()) ("deps_" + [guid]::NewGuid().ToString('N'))
-    }
-    AfterEach { Remove-Item $script:deps -Recurse -Force -ErrorAction SilentlyContinue }
-
-    It 'sans dossier : rien en cache, pas de mode hors ligne' {
-        $s = Get-OfflineCacheState -DependenciesPath $script:deps
-        $s.Exists     | Should -BeFalse
-        $s.IsComplete | Should -BeFalse
-    }
-    It 'cache partiel : pas de mode hors ligne (bug corrige de la v4)' {
-        New-Item -ItemType Directory -Path (Join-Path $script:deps 'ImportExcel') -Force | Out-Null
-        $s = Get-OfflineCacheState -DependenciesPath $script:deps
-        $s.Exists     | Should -BeTrue
-        $s.IsComplete | Should -BeFalse
-        $s.Missing    | Should -Contain 'MilestonePSTools'
-    }
-    It 'cache complet (dossiers ou archives) : mode hors ligne' {
-        New-Item -ItemType Directory -Path (Join-Path $script:deps 'MilestonePSTools') -Force | Out-Null
-        New-Item -ItemType File -Path (Join-Path $script:deps 'ImportExcel.nupkg') -Force | Out-Null
-        (Get-OfflineCacheState -DependenciesPath $script:deps).IsComplete | Should -BeTrue
     }
 }

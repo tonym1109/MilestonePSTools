@@ -1,0 +1,26 @@
+{
+  "schemaVersion": 1,
+  "comment": "Genere par tools/Update-BundledModules.ps1. sha512 = PackageHash de PowerShell Gallery (base64).",
+  "packages": [
+    {
+      "name": "ImportExcel",
+      "version": "7.8.10",
+      "sha512": "Ijwa2ZeqSdMITSI6XZggcxtG6UJAy/1/n9/oEUT0zEa4X0gtPk59SS1w583RHHZ/nlNWdHhKc0vhNcVB/NJF9g==",
+      "size": 1138398,
+      "parts": [
+        "importexcel.7.8.10.nupkg"
+      ]
+    },
+    {
+      "name": "MilestonePSTools",
+      "version": "25.2.61",
+      "sha512": "DU8KbYBjLEQtT3VX5YSg3/s/SJlLD+L7cGKsjLeBrmX87RP7DrrqM4TNKt5wPkUFSb7q/K+mpkZustOeTcKAeA==",
+      "size": 116142171,
+      "parts": [
+        "milestonepstools.25.2.61.nupkg.part01",
+        "milestonepstools.25.2.61.nupkg.part02",
+        "milestonepstools.25.2.61.nupkg.part03"
+      ]
+    }
+  ]
+}

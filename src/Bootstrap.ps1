@@ -56,7 +56,7 @@ if ($PSVersionTable.PSVersion.Major -ge 6 -and -not $IsWindows) {
 }
 
 try {
-    foreach ($core in @('RequiredModules', 'Initialize-Modules', 'ModuleSetup', 'UpdateCheck', 'ServerConnection',
+    foreach ($core in @('RequiredModules', 'Initialize-Modules', 'UpdateCheck', 'ServerConnection',
                         'Settings', 'UiHelpers', 'Show-Launcher')) {
         . (Join-Path $AppRoot "src/Core/$core.ps1")
     }

@@ -1,5 +1,7 @@
-# Modules telecharges pour usage offline (genere par "Preparer offline" ou Save-Dependencies.ps1)
-Dependencies/
+# Modules decompresses au premier demarrage (Dependencies/<Nom>/<Version>/) : jamais versionnes.
+# Les paquets embarques (Dependencies/packages : manifeste + .nupkg / morceaux) SONT versionnes.
+/Dependencies/*
+!/Dependencies/packages/
 
 # Parametres et prereglages de l'utilisateur (jamais livres : survivent aux mises a jour)
 UserData/

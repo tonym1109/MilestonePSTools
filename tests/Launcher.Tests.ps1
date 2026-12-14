@@ -165,3 +165,12 @@ Describe 'Test-UpdateArchiveLayout' {
         $missing | Should -Not -Contain 'src/App.ps1'
     }
 }
+
+Describe 'Start-ToolkitUpdatePackageAsync' {
+    It 'prepare la mise a jour hors du fil de la fenetre et remonte l erreur d origine' {
+        $script:T = @{ SC_AppUpdateUntrusted = 'Source refusee : {0}' }
+        $job = Start-ToolkitUpdatePackageAsync -Update @{ ZipUrl = 'https://evil.example.com/x.zip'; Notes = '' }
+        $script:waits = 0
+        { Wait-ToolkitUpdatePackage -Job $job -OnWait { $script:waits++ } } | Should -Throw '*Source refusee : https://evil.example.com/x.zip*'
+    }
+}

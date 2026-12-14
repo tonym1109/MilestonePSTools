@@ -1,137 +1,137 @@
 ﻿<#
 .SYNOPSIS
-    Verifie et importe les modules requis pour l'application.
+    Charge les modules requis depuis le PROJET (paquets embarques dans Dependencies/).
 .DESCRIPTION
-    Supporte deux modes d'installation :
-      - Online  : telecharge depuis PowerShell Gallery (Install-Module)
-      - Offline : charge depuis le dossier local Dependencies/
-    Le mode est determine par le parametre InstallMode.
-    Le dossier offline est prioritaire : si le module y est present, il est utilise
-    meme en mode online.
+    Plus de mode "en ligne" / "hors ligne" : l'outil charge toujours la version du
+    manifeste Dependencies/packages/manifest.json, par chemin complet, pour que le
+    code tourne avec la version pour laquelle il a ete ecrit et teste, quel que soit
+    le PC du client (avec ou sans Internet, avec ou sans autre version installee).
+
+    Dependencies/ est place EN TETE de $env:PSModulePath pour ce processus seulement :
+    le chargement automatique de PowerShell (et les runspaces d'arriere-plan, qui
+    heritent de cette variable) trouvent d'abord la version du projet.
+
+    Secours unique : si le paquet embarque est absent ou abime, message clair
+    ("re-telecharger l'outil") puis tentative avec la version installee sur le PC,
+    avec un avertissement visible. Jamais de telechargement depuis PowerShell Gallery.
 #>
 
-function Initialize-RequiredModules {
-    [CmdletBinding()]
+function Get-PrefixedModulePath {
+    <#
+    .SYNOPSIS
+        Pure : $Current (PSModulePath) avec $Prefix en premiere position, sans doublon.
+    #>
+    param([AllowEmptyString()] [string]$Current, [Parameter(Mandatory)] [string]$Prefix)
+    $sep = [System.IO.Path]::PathSeparator
+    $norm = { param($p) "$p".TrimEnd('\', '/') }
+    $others = @("$Current" -split [regex]::Escape("$sep") | Where-Object {
+        $_ -and ((& $norm $_) -ne (& $norm $Prefix)) })
+    return ((@($Prefix) + $others) -join $sep)
+}
+
+function Add-BundledModulePath {
+    # Dependencies/ en tete de PSModulePath (processus courant uniquement)
+    param([Parameter(Mandatory)] [string]$DependenciesPath)
+    $env:PSModulePath = Get-PrefixedModulePath -Current $env:PSModulePath -Prefix $DependenciesPath
+}
+
+function Import-BundledModule {
+    <#
+    .SYNOPSIS
+        Charge UN module depuis le projet, sinon (paquet absent/abime) la version du PC.
+    .OUTPUTS
+        @{ Name; Expected; Version; Source = 'bundled' | 'system' | 'none'; Path; PackageError; Error }
+    .PARAMETER NoExtract
+        Ne decompresse pas ici (la fenetre de demarrage le fait en arriere-plan avant).
+    .PARAMETER KnownPackageError
+        Erreur deja constatee sur le paquet (decompression en arriere-plan ratee).
+    #>
     param(
-        [Parameter()]
-        [ValidateSet('Online', 'Offline')]
-        [string]$InstallMode = 'Online',
-
-        [Parameter()]
-        [string]$DependenciesPath,
-
-        [Parameter()]
-        [scriptblock]$Log = { param($Message) Write-Host $Message }
+        [Parameter(Mandatory)] [string]$Name,
+        [AllowEmptyString()] [string]$Version,
+        [Parameter(Mandatory)] [string]$DependenciesPath,
+        [scriptblock]$Log = { param($Message, $Level) Write-Verbose "[$Level] $Message" },
+        [switch]$NoExtract,
+        [string]$KnownPackageError
     )
+    $result = [pscustomobject]@{ Name = $Name; Expected = "$Version"; Version = ''; Source = 'none'
+                                 Path = ''; PackageError = ''; Error = '' }
+    $packageError = "$KnownPackageError"
 
-    $modules = Get-RequiredModules
-
-    foreach ($mod in $modules) {
-        $name     = $mod.Name
-        $importedFromLocal = $false
-        # Plage de versions testee (RequiredModules.ps1)
-        $versionParams = @{}
-        if ($mod.MinimumVersion) { $versionParams['MinimumVersion'] = "$($mod.MinimumVersion)" }
-        if ($mod.MaximumVersion) { $versionParams['MaximumVersion'] = "$($mod.MaximumVersion)" }
-        # Version installee dans la plage ? Sinon on charge quand meme la plus recente
-        # (avertissement, pas de blocage : l'outil fonctionne souvent avec d'autres versions).
-        $hasInRange = {
-            [bool](Get-Module -ListAvailable -Name $name -ErrorAction SilentlyContinue | Where-Object {
-                Test-ModuleVersionInRange -Version "$($_.Version)" -MinimumVersion $mod.MinimumVersion -MaximumVersion $mod.MaximumVersion
-            })
-        }
-        $importSystem = {
-            if (& $hasInRange) { Import-Module -Name $name -Force -ErrorAction Stop @versionParams }
+    if (-not $packageError -and -not $Version) {
+        $packageError = 'manifeste des paquets absent ou illisible (Dependencies/packages/manifest.json)'
+    }
+    if (-not $packageError) {
+        $psd1 = Get-BundledModuleManifestPath -DependenciesPath $DependenciesPath -Name $Name -Version $Version
+        if (Test-BundledExtractionNeeded -ExtractedVersion (Get-ModuleManifestVersion -Path $psd1) -PackageVersion $Version) {
+            if ($NoExtract) { $packageError = "version $Version non decompressee" }
             else {
-                & $Log ("AVERTISSEMENT: aucune version de $name dans la plage testee " +
-                        "($(Format-ModuleVersionRange $mod.MinimumVersion $mod.MaximumVersion)) : chargement de la version disponible.")
-                Import-Module -Name $name -Force -ErrorAction Stop
+                try { $psd1 = Install-BundledPackage -DependenciesPath $DependenciesPath -Name $Name -Log $Log }
+                catch { $packageError = $_.Exception.Message }
             }
-        }
-
-        # --- Tentative de chargement depuis le dossier Dependencies/ ---
-        if ($DependenciesPath -and (Test-Path $DependenciesPath)) {
-            $localModulePath = Join-Path $DependenciesPath $name
-            $archivePath     = Join-Path $DependenciesPath "$name.nupkg"
-
-            if (-not (Test-Path $localModulePath) -and (Test-Path $archivePath)) {
-                & $Log "Extraction du module local $name depuis $name.nupkg..."
-                try {
-                    Add-Type -AssemblyName System.IO.Compression.FileSystem -ErrorAction Stop
-                    $tempExtract = Join-Path $env:TEMP "$name.extract"
-                    if (Test-Path $tempExtract) { Remove-Item $tempExtract -Recurse -Force -ErrorAction SilentlyContinue }
-                    [System.IO.Compression.ZipFile]::ExtractToDirectory($archivePath, $tempExtract)
-
-                    if (-not (Test-Path $localModulePath)) { New-Item -ItemType Directory -Path $localModulePath -Force | Out-Null }
-                    $children = Get-ChildItem -Path $tempExtract
-                    if (($children.Count -eq 1) -and ($children[0].PSIsContainer)) {
-                        $innerDir = Join-Path $tempExtract $children[0].Name
-                        Copy-Item -Path (Join-Path $innerDir '*') -Destination $localModulePath -Recurse -Force
-                    }
-                    else {
-                        Copy-Item -Path (Join-Path $tempExtract '*') -Destination $localModulePath -Recurse -Force
-                    }
-                    Remove-Item $tempExtract -Recurse -Force -ErrorAction SilentlyContinue
-                    & $Log "Archive $name.nupkg extraite vers $localModulePath."
-                }
-                catch {
-                    & $Log "AVERTISSEMENT: Echec de l'extraction de $archivePath : $_"
-                }
-            }
-
-            if (Test-Path $localModulePath) {
-                & $Log "Chargement de $name depuis Dependencies/..."
-                try {
-                    Import-Module $localModulePath -Force -ErrorAction Stop
-                    & $Log "Module $name charge (offline)."
-                    $importedFromLocal = $true
-                }
-                catch {
-                    & $Log "AVERTISSEMENT: Echec du chargement local de $name : $_"
-                }
-            }
-        }
-
-        if ($importedFromLocal) { continue }
-
-        # --- Mode Offline strict : le module doit etre dans Dependencies/ ---
-        if ($InstallMode -eq 'Offline') {
-            # Verifier si deja installe sur le systeme
-            if (Get-Module -ListAvailable -Name $name) {
-                & $Log "Module $name trouve dans l'environnement systeme."
-                & $importSystem
-                & $Log "Module $name importe."
-                continue
-            }
-
-            throw ("Module '$name' introuvable. En mode Offline, placez le module dans " +
-                   "le dossier Dependencies/ avec : .\Save-Dependencies.ps1")
-        }
-
-        if (-not (Get-Module -ListAvailable -Name $name)) {
-            & $Log "Installation de $name depuis PowerShell Gallery..."
-            try {
-                Install-Module -Name $name -Force -Scope CurrentUser -ErrorAction Stop @versionParams
-                & $Log "Module $name installe."
-            }
-            catch {
-                throw "Impossible d'installer le module '$name': $_"
-            }
-        }
-        else {
-            & $Log "Module $name deja disponible."
-        }
-
-        if (-not (Get-Module -ListAvailable -Name $name)) {
-            throw "Module '$name' introuvable apres installation."
-        }
-
-        try {
-            & $importSystem
-            & $Log "Module $name importe."
-        }
-        catch {
-            throw "Impossible d'importer le module '$name': $_"
         }
     }
+    if (-not $packageError) {
+        try {
+            # Une autre version deja chargee (chargement automatique) serait prioritaire : on la retire
+            Get-Module -Name $Name | Where-Object { $_.Path -ne $psd1 -and $_.ModuleBase -ne (Split-Path -Parent $psd1) } |
+                Remove-Module -Force -ErrorAction SilentlyContinue
+            $mod = @(Import-Module -Name $psd1 -Force -PassThru -ErrorAction Stop -WarningAction SilentlyContinue) |
+                Where-Object { $_.Name -eq $Name } | Select-Object -First 1
+            $loaded = if ($mod) { "$($mod.Version)" } else { '' }
+            $result.Version = $loaded; $result.Source = 'bundled'; $result.Path = $psd1
+            # Controle : la version chargee doit etre celle du manifeste
+            if ($loaded -ne $Version) {
+                & $Log "Module $Name : version chargee $loaded differente de la version embarquee $Version ($psd1)" 'WARN'
+            }
+            else { & $Log "Module $Name $loaded charge depuis le projet ($psd1)" 'INFO' }
+            return $result
+        }
+        catch { $packageError = "import impossible : $($_.Exception.Message)" }
+    }
+
+    # --- Secours : version installee sur le PC (avertissement visible)
+    $result.PackageError = $packageError
+    & $Log ("Paquet du module $Name endommage ou absent, re-telechargez l'outil. Detail : $packageError") 'ERROR'
+    $root = [System.IO.Path]::GetFullPath($DependenciesPath).TrimEnd('\', '/')
+    $sys = Get-Module -ListAvailable -Name $Name -ErrorAction SilentlyContinue |
+        Where-Object { -not "$($_.ModuleBase)".StartsWith($root, [System.StringComparison]::OrdinalIgnoreCase) } |
+        Sort-Object Version -Descending | Select-Object -First 1
+    if (-not $sys) {
+        $result.Error = "Module '$Name' introuvable : paquet embarque inutilisable ($packageError) et aucune version installee sur ce PC. Re-telechargez l'outil."
+        & $Log $result.Error 'ERROR'
+        return $result
+    }
+    try {
+        $mod = @(Import-Module -Name $sys.Path -Force -PassThru -ErrorAction Stop -WarningAction SilentlyContinue) |
+            Where-Object { $_.Name -eq $Name } | Select-Object -First 1
+        $result.Version = if ($mod) { "$($mod.Version)" } else { "$($sys.Version)" }
+        $result.Source = 'system'; $result.Path = "$($sys.Path)"
+        & $Log "AVERTISSEMENT: module $Name $($result.Version) charge depuis le PC ($($sys.Path)) au lieu de la version embarquee $Version" 'WARN'
+    }
+    catch {
+        $result.Error = "Module '$Name' : import de la version du PC impossible : $($_.Exception.Message)"
+        & $Log $result.Error 'ERROR'
+    }
+    return $result
+}
+
+function Import-BundledModules {
+    <#
+    .SYNOPSIS
+        Charge tous les modules requis (voir Import-BundledModule). Leve une exception si
+        un module n'a pu etre charge ni depuis le projet ni depuis le PC.
+        Utilise sans fenetre de demarrage (App.ps1 sans -Preconnected).
+    #>
+    param(
+        [Parameter(Mandatory)] [string]$DependenciesPath,
+        [scriptblock]$Log = { param($Message, $Level) Write-Verbose "[$Level] $Message" }
+    )
+    Add-BundledModulePath -DependenciesPath $DependenciesPath
+    $results = foreach ($mod in @(Get-RequiredModules -DependenciesPath $DependenciesPath)) {
+        Import-BundledModule -Name $mod.Name -Version $mod.Version -DependenciesPath $DependenciesPath -Log $Log
+    }
+    $failed = @($results | Where-Object { $_.Source -eq 'none' })
+    if ($failed.Count -gt 0) { throw (($failed | ForEach-Object { $_.Error }) -join "`n") }
+    return @($results)
 }

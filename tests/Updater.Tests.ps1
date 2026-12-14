@@ -95,3 +95,44 @@ Describe 'Invoke-ToolkitUpdate' {
         Test-Path (Join-Path $script:backup 'src/App.ps1') | Should -BeTrue
     }
 }
+
+Describe 'Invoke-ToolkitUpdate : modules embarques' {
+    BeforeEach {
+        $script:target = Join-Path $TestDrive ("target_" + [guid]::NewGuid().ToString('N'))
+        $script:source = Join-Path $TestDrive ("source_" + [guid]::NewGuid().ToString('N'))
+        $script:backup = Join-Path $TestDrive ("backup_" + [guid]::NewGuid().ToString('N'))
+        New-TestTree -Root $script:target -Files @{
+            'src/App.ps1' = 'ancien app'
+            'Dependencies/packages/manifest.json' = 'v1'
+            'Dependencies/packages/mod.1.0.nupkg.part01' = 'ancien morceau'
+            'Dependencies/MilestonePSTools/1.0/MilestonePSTools.psd1' = 'module decompresse'
+        }
+        New-TestTree -Root $script:source -Files @{
+            'src/App.ps1' = 'nouvel app'
+            'Dependencies/packages/manifest.json' = 'v2'
+            'Dependencies/packages/mod.2.0.nupkg.part01' = 'nouveau morceau'
+        }
+    }
+    It 'remplace les paquets en miroir sans toucher aux modules decompresses' {
+        Invoke-ToolkitUpdate -Target $script:target -Source $script:source -BackupDir $script:backup | Should -Be 'Updated'
+        Get-Content (Join-Path $script:target 'Dependencies/packages/manifest.json') -Raw | Should -Be 'v2'
+        Test-Path (Join-Path $script:target 'Dependencies/packages/mod.2.0.nupkg.part01') | Should -BeTrue
+        Test-Path (Join-Path $script:target 'Dependencies/packages/mod.1.0.nupkg.part01') | Should -BeFalse -Because 'anciens morceaux supprimes'
+        Get-Content (Join-Path $script:target 'Dependencies/MilestonePSTools/1.0/MilestonePSTools.psd1') -Raw |
+            Should -Be 'module decompresse'
+    }
+    It 'restaure les anciens paquets si la copie echoue' {
+        $before = Get-TreeState $script:target
+        Mock Copy-UpdateFiles {
+            Copy-MirrorDir -From $Source -To $Target -Relative 'Dependencies/packages'
+            throw 'fichier verrouille'
+        }
+        Invoke-ToolkitUpdate -Target $script:target -Source $script:source -BackupDir $script:backup | Should -Be 'RolledBack'
+        Get-TreeState $script:target | Should -Be $before
+    }
+    It 'archive sans paquets : les paquets en place sont conserves' {
+        Remove-Item (Join-Path $script:source 'Dependencies') -Recurse -Force
+        Invoke-ToolkitUpdate -Target $script:target -Source $script:source -BackupDir $script:backup | Should -Be 'Updated'
+        Get-Content (Join-Path $script:target 'Dependencies/packages/manifest.json') -Raw | Should -Be 'v1'
+    }
+}

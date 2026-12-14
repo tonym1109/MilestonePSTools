@@ -1,5 +1,13 @@
 ﻿# Release Notes
 
+## Prochaine version
+### Module MilestonePSTools embarqué
+- Les paquets officiels **MilestonePSTools 25.2.61** et **ImportExcel 7.8.10** sont inclus dans l'outil (`Dependencies/packages`, empreinte SHA-512 vérifiée). L'outil fonctionne sans Internet et charge **toujours** cette version, même si une autre est installée sur le PC.
+- Premier démarrage : décompression unique en arrière-plan, avec progression. Paquet endommagé : message clair, puis secours sur la version du PC avec avertissement.
+- Suppression du mode en ligne / hors ligne, de l'installation depuis PowerShell Gallery et du bouton « Préparer le cache hors ligne ». `Save-Dependencies.ps1` est remplacé par `tools/Update-BundledModules.ps1` (mainteneur).
+- Mise à jour de l'outil : les paquets sont remplacés en miroir, les modules déjà décompressés sont conservés ; l'archive est préparée sans figer la fenêtre.
+- Pack diagnostic : version chargée, origine (projet ou PC) et version embarquée.
+
 ## v5.2.0
 > Suite de l'audit : mise a jour securisee, robustesse sur les grands sites, interface harmonisee (thème clair partout, accents, vraies confirmations).
 

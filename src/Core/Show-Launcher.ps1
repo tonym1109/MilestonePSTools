@@ -4,8 +4,8 @@
 .DESCRIPTION
     Remplace l'ancienne chaine de fenetres (choix de langue, verification des dependances,
     dialogue de connexion Milestone). Deux etats dans la MEME fenetre :
-      1. Verifications : modules (installes automatiquement si Internet), recherche de
-         mise a jour en arriere-plan (jamais bloquante), options hors ligne.
+      1. Verifications : modules embarques dans le projet (decompresses une seule fois,
+         en arriere-plan), recherche de mise a jour en arriere-plan (jamais bloquante).
       2. Connexion : serveur, mode d'authentification, connexion automatique.
     La langue se change dans le pied de fenetre ; au premier lancement elle est deduite
     de la langue de Windows.
@@ -128,7 +128,6 @@ function Update-LauncherTexts {
     $win.Title            = 'Milestone Toolkit'
     $c.TxtVersion.Text    = Get-LauncherText 'LN_Version' $script:AppVersion
     $c.BtnRetry.Content   = $script:T.LN_BtnRetry
-    $c.BtnPrepareCache.Content = if ($script:_LN.CacheReady) { $script:T.LN_BtnUpdateCache } else { $script:T.LN_BtnPrepareCache }
     $c.BtnRecheck.Content = $script:T.LN_BtnRecheck
     $c.BtnOptions.Content = if ($c.BrdOptions.Visibility -eq 'Visible') { $script:T.LN_BtnOptionsHide } else { $script:T.LN_BtnOptions }
     $c.LblLanguage.Text   = $script:T.LN_Language
@@ -160,13 +159,10 @@ function Update-LauncherTexts {
 }
 
 function Update-LauncherOptionsInfo {
-    $cache = Get-OfflineCacheState -DependenciesPath $script:_LN.DepsPath
-    $script:_LN.CacheReady = $cache.Exists
-    $c = $script:_LN.C
-    $c.TxtOptionsInfo.Text = if ($cache.IsComplete) { $script:T.LN_OptOffline }
-        elseif ($cache.Exists) { Get-LauncherText 'LN_OptPartial' ($cache.Missing -join ', ') }
-        else { $script:T.LN_OptOnline }
-    $c.BtnPrepareCache.Content = if ($cache.Exists) { $script:T.LN_BtnUpdateCache } else { $script:T.LN_BtnPrepareCache }
+    # Versions embarquees dans le projet (manifeste des paquets)
+    $list = @(Get-RequiredModules -DependenciesPath $script:_LN.DepsPath | ForEach-Object {
+        if ($_.Version) { "$($_.Name) $($_.Version)" } else { "$($_.Name) (?)" } }) -join ', '
+    $script:_LN.C.TxtOptionsInfo.Text = Get-LauncherText 'LN_OptBundled' $list
 }
 
 function Set-LauncherBusy {
@@ -174,91 +170,107 @@ function Set-LauncherBusy {
     $c = $script:_LN.C
     $c.ProgressChecks.Visibility = if ($Busy) { 'Visible' } else { 'Collapsed' }
     $c.BtnRetry.IsEnabled        = -not $Busy
-    $c.BtnPrepareCache.IsEnabled = -not $Busy
     $c.BtnRecheck.IsEnabled      = -not $Busy
     $script:_LN.Busy = $Busy
+}
+
+function Invoke-LauncherExtraction {
+    <#
+    .SYNOPSIS
+        Decompresse un paquet embarque dans un runspace (~260 Mo pour MilestonePSTools) :
+        la fenetre reste reactive et la ligne du module affiche la progression.
+        Retourne '' si tout va bien, sinon le message d'erreur (journalise).
+    #>
+    param([Parameter(Mandatory)] $Entry)
+    $name = $Entry.Name
+    $job = Start-BundledPackageInstallAsync -DependenciesPath $script:_LN.DepsPath -Name $name
+    $script:_LN.Extraction = $job
+    $flush = {
+        while ($job.Sync.Messages.Count -gt 0) {
+            $m = $job.Sync.Messages[0]; $job.Sync.Messages.RemoveAt(0)
+            Write-ActivityLog "Modules : $m" -Level 'INFO'
+        }
+    }
+    try {
+        while (-not $job.Handle.IsCompleted) {
+            $key = switch ($job.Sync.Step) { 'Verify' { 'LN_PkgVerify' } 'Extract' { 'LN_PkgExtract' } default { 'LN_PkgJoin' } }
+            if (-not $script:_LN.Closed) { Set-LauncherRow -Id $name -State 'working' -RightKey $key -RightArgs $job.Sync.Percent }
+            & $flush
+            Update-UiNow
+            Start-Sleep -Milliseconds 100
+        }
+        & $flush
+        try {
+            $null = $job.Ps.EndInvoke($job.Handle)
+            if ($job.Ps.HadErrors -and $job.Ps.Streams.Error.Count -gt 0) { throw $job.Ps.Streams.Error[0].Exception }
+            return ''
+        }
+        catch {
+            $msg = if ($_.Exception.InnerException) { $_.Exception.InnerException.Message } else { $_.Exception.Message }
+            # Fenetre fermee : arret demande, pas une erreur (reprise au prochain demarrage)
+            if ($script:_LN.Closed) { Write-ActivityLog "Modules : decompression de $name interrompue (fenetre fermee)" -Level 'INFO' }
+            else { Write-ToolkitErrorLog $_ -Context "Decompression du module embarque $name" }
+            return $msg
+        }
+    }
+    finally {
+        $job.Ps.Dispose()
+        $script:_LN.Extraction = $null
+    }
 }
 
 function Invoke-LauncherChecks {
     <#
     .SYNOPSIS
-        Etat 1 : verifie (et installe si besoin) les modules, puis les charge.
-        Passe a l'etat "connexion" si tout est pret ; sinon affiche l'erreur et Reessayer.
+        Etat 1 : decompresse si besoin les modules embarques (une seule fois, en arriere-plan),
+        puis les charge depuis le projet. Passe a l'etat "connexion" si tout est pret ;
+        sinon affiche l'erreur et Reessayer.
     #>
     if ($script:_LN.Busy) { return }
     Set-LauncherBusy $true
     Show-LauncherCheckError $null
     $deps = $script:_LN.DepsPath
-    $modules = @(Get-RequiredModules)
+    $modules = @(Get-RequiredModules -DependenciesPath $deps)
     try {
         Set-LauncherStatus 'LN_StChecking'
         foreach ($m in $modules) { Set-LauncherRow -Id $m.Name -LabelKey $m.DescriptionKey -State 'working' -RightKey 'LN_Checking' }
+        Add-BundledModulePath -DependenciesPath $deps
 
-        $missing = [System.Collections.Generic.List[string]]::new()
-        foreach ($m in $modules) {
-            $st = Get-ModuleStatus -Name $m.Name -DependenciesPath $deps
-            if ($st.Found -and -not $st.InRange) {
-                # Version hors plage testee : avertissement seulement, le demarrage continue
-                Write-ActivityLog "Module $($m.Name) $($st.Version) hors de la plage testee ($($st.Range))" -Level 'WARN'
-                Set-LauncherRow -Id $m.Name -State 'info' -RightKey 'LN_ModuleOutOfRange' -RightArgs @($st.Version, $st.Range)
-            }
-            elseif ($st.Found -and $st.BelowRecommended) {
-                # Dans la plage mais plus ancienne que conseille : information, le demarrage continue
-                Write-ActivityLog "Module $($m.Name) $($st.Version) : version $($st.Recommended) recommandee (corrections utiles a l'outil)" -Level 'WARN'
-                Set-LauncherRow -Id $m.Name -State 'info' -RightKey 'LN_ModuleBelowRecommended' -RightArgs @($st.Version, $st.Recommended)
-            }
-            elseif ($st.Found) {
-                $right = if ($st.Source -eq 'cache') { @{ Key = 'LN_LocalCache' } } else { @{ Text = $st.Version } }
-                Set-LauncherRow -Id $m.Name -State 'ok' -RightKey $right.Key -RightText $right.Text
-            }
-            else {
-                Set-LauncherRow -Id $m.Name -State 'error' -RightKey 'LN_Missing'
-                $missing.Add($m.Name)
-            }
+        # 1) Premier lancement (ou nouvelle version livree) : decompression en arriere-plan
+        $packageErrors = @{}
+        foreach ($entry in @(Get-BundledPackagesToExtract -DependenciesPath $deps -Names @($modules.Name))) {
+            Set-LauncherStatus 'LN_StExtracting' $entry.Name
+            $err = Invoke-LauncherExtraction -Entry $entry
+            if ($script:_LN.Closed) { return }
+            if ($err) { $packageErrors[$entry.Name] = $err }
         }
 
-        # Modules manquants : installation automatique si Internet est disponible
-        if ($missing.Count -gt 0) {
-            if (-not (Test-InternetForGallery)) {
-                Write-ActivityLog "Demarrage : modules manquants sans Internet ($($missing -join ', '))" -Level 'WARN'
-                Show-LauncherCheckError 'LN_ErrNoInternet' ($missing -join ', ')
-                Set-LauncherStatus $null
-                return
-            }
-            foreach ($name in @($missing)) {
-                Set-LauncherStatus 'LN_StInstalling' $name
-                Set-LauncherRow -Id $name -State 'working' -RightKey 'LN_Installing'
-                try {
-                    Install-ToolkitModule -Name $name
-                    $st = Get-ModuleStatus -Name $name -DependenciesPath $deps
-                    if (-not $st.Found) { throw "Module '$name' introuvable apres installation." }
-                    Set-LauncherRow -Id $name -State 'ok' -RightText $st.Version
-                    [void]$missing.Remove($name)
+        # 2) Chargement par chemin complet (secours : version du PC, avec avertissement)
+        Set-LauncherStatus 'LN_StLoading'
+        $log = { param($Message, $Level) Write-ActivityLog "Modules : $Message" -Level $(if ($Level) { $Level } else { 'INFO' }) }
+        $fallbacks = [System.Collections.Generic.List[object]]::new()
+        foreach ($m in $modules) {
+            Update-UiNow
+            $r = Import-BundledModule -Name $m.Name -Version $m.Version -DependenciesPath $deps -Log $log `
+                -NoExtract -KnownPackageError "$($packageErrors[$m.Name])"
+            switch ($r.Source) {
+                'bundled' { Set-LauncherRow -Id $m.Name -State 'ok' -RightKey 'LN_ModuleBundled' -RightArgs $r.Version }
+                'system'  {
+                    Set-LauncherRow -Id $m.Name -State 'info' -RightKey 'LN_ModuleSystem' -RightArgs $r.Version
+                    $fallbacks.Add($r)
                 }
-                catch {
-                    Write-ToolkitErrorLog $_ -Context "Installation du module $name"
-                    Set-LauncherRow -Id $name -State 'error' -RightKey 'LN_Failed'
-                    Show-LauncherCheckError 'LN_ErrInstall' @($name, $_.Exception.Message)
+                default {
+                    Set-LauncherRow -Id $m.Name -State 'error' -RightKey 'LN_Failed'
+                    Show-LauncherCheckError 'LN_ErrModuleUnavailable' @($m.Name, $r.PackageError)
                     Set-LauncherStatus $null
                     return
                 }
             }
         }
-
-        # Chargement (Import-Module) : tout de suite, pour que la connexion puisse suivre
-        Set-LauncherStatus 'LN_StLoading'
-        try {
-            $cache = Get-OfflineCacheState -DependenciesPath $deps
-            $mode  = if ($cache.IsComplete) { 'Offline' } else { 'Online' }
-            Write-ActivityLog "Modules : mode $mode (cache local complet : $($cache.IsComplete))" -Level 'DEBUG'
-            Initialize-RequiredModules -InstallMode $mode -DependenciesPath $deps `
-                -Log { param($Message) Write-ActivityLog "Modules : $Message" -Level 'DEBUG' }
-        }
-        catch {
-            Write-ToolkitErrorLog $_ -Context 'Chargement des modules'
-            Show-LauncherCheckError 'LN_ErrLoad' $_.Exception.Message
-            Set-LauncherStatus $null
-            return
+        # Avertissement bien visible : le paquet du projet est abime, une autre version tourne
+        foreach ($f in $fallbacks) {
+            Show-ToolkitMessage -Text (Get-LauncherText 'LN_WarnSystemFallback' @($f.Name, $f.Version, $f.Expected, $f.PackageError)) `
+                -Title $script:T.LN_WarnSystemFallbackTitle -Icon Warning | Out-Null
         }
 
         $script:_LN.ModulesReady = $true
@@ -276,7 +288,7 @@ function Invoke-LauncherChecks {
         Write-ToolkitErrorLog $_ -Context 'Verifications de demarrage'
         Show-LauncherCheckError 'LN_ErrLoad' $_.Exception.Message
     }
-    finally { Set-LauncherBusy $false }
+    finally { if (-not $script:_LN.Closed) { Set-LauncherBusy $false } }
 }
 
 function Set-LauncherState {
@@ -456,35 +468,6 @@ function Invoke-LauncherMilestoneDialog {
     }
 }
 
-function Invoke-LauncherPrepareCache {
-    # Option "Preparer le cache hors ligne" : telecharge les modules dans Dependencies/
-    if ($script:_LN.Busy) { return }
-    $answer = Show-ToolkitMessage -Text $script:T.SC_SaveConfirm -Title $script:T.SC_SaveTitle -Buttons YesNo -Icon Question `
-        -ConfirmLabel $script:T.SC_BtnPrepareConfirm -CancelLabel $script:T.UI_Cancel
-    if ("$answer" -ne 'Yes') { return }
-    if (-not (Test-InternetForGallery)) { Show-LauncherCheckError 'LN_CacheNoInternet'; return }
-
-    Set-LauncherBusy $true
-    Show-LauncherCheckError $null
-    try {
-        foreach ($m in @(Get-RequiredModules)) {
-            Set-LauncherStatus 'LN_CachePreparing' $m.Name
-            Set-LauncherRow -Id $m.Name -State 'working' -RightKey 'LN_Installing'
-            try { Save-ModuleToCache -Name $m.Name -DependenciesPath $script:_LN.DepsPath }
-            catch {
-                Write-ToolkitErrorLog $_ -Context "Cache hors ligne : $($m.Name)"
-                Show-LauncherCheckError 'LN_CacheError' $_.Exception.Message
-                Set-LauncherRow -Id $m.Name -State 'error' -RightKey 'LN_Failed'
-                return
-            }
-            Set-LauncherRow -Id $m.Name -State 'ok' -RightKey 'LN_LocalCache'
-        }
-        Set-LauncherStatus 'LN_CacheDone'
-        Update-LauncherOptionsInfo
-    }
-    finally { Set-LauncherBusy $false }
-}
-
 function Switch-LauncherLanguage {
     param([string]$Code)
     if ($Code -notin $script:AllowedLanguages -or $Code -eq $script:Lang) { return }
@@ -509,7 +492,8 @@ function Show-Launcher {
         Win = $ui.Window; C = $ui.Controls; Settings = $Settings
         Rows = @{}; Busy = $false; State = 'checks'; Result = 'closed'
         Status = $null; Error = $null; ConnectError = $null; PendingUpdate = $null
-        AutoTried = $false; ModulesReady = $false; CacheReady = $false; AuthMode = 'windows'
+        AutoTried = $false; ModulesReady = $false; AuthMode = 'windows'
+        Closed = $false; Extraction = $null
     }
     $c = $script:_LN.C
     $win = $script:_LN.Win
@@ -536,17 +520,13 @@ function Show-Launcher {
     Set-LauncherState 'checks'
     Set-LauncherBusy $false
     # Lignes creees dans l'ordre d'affichage : modules d'abord, mise a jour en dernier
-    foreach ($m in @(Get-RequiredModules)) { Set-LauncherRow -Id $m.Name -LabelKey $m.DescriptionKey -State 'pending' -RightText '' }
+    foreach ($m in @(Get-RequiredModules -DependenciesPath $script:_LN.DepsPath)) { Set-LauncherRow -Id $m.Name -LabelKey $m.DescriptionKey -State 'pending' -RightText '' }
     Set-LauncherRow -Id 'update' -LabelKey 'LN_UpdChecking' -State 'working' -RightKey 'LN_UpdBackground'
 
     # --- Evenements
     $c.CboLanguage.Add_SelectionChanged({ Switch-LauncherLanguage -Code "$($script:_LN.C.CboLanguage.SelectedValue)" })
     $c.BtnRetry.Add_Click({ Invoke-LauncherChecks })
     $c.BtnRecheck.Add_Click({ Invoke-LauncherChecks })
-    $c.BtnPrepareCache.Add_Click({
-        try { Invoke-LauncherPrepareCache }
-        catch { Write-ToolkitErrorLog $_ -Context 'Cache hors ligne'; Show-LauncherCheckError 'LN_CacheError' $_.Exception.Message; Set-LauncherBusy $false }
-    })
     $c.BtnOptions.Add_Click({
         $b = $script:_LN.C.BrdOptions
         $b.Visibility = if ($b.Visibility -eq 'Visible') { 'Collapsed' } else { 'Visible' }
@@ -601,6 +581,10 @@ function Show-Launcher {
             [Action]{ Invoke-LauncherChecks }) | Out-Null
     })
     $win.Add_Closed({
+        # Decompression en cours : arret propre (le dossier ".partial" est supprime,
+        # elle reprendra au prochain demarrage)
+        $script:_LN.Closed = $true
+        if ($script:_LN.Extraction) { $script:_LN.Extraction.Sync.Cancel = $true }
         foreach ($t in @('UpdateTimer', 'AutoTimer', 'ReadyTimer')) { if ($script:_LN[$t]) { $script:_LN[$t].Stop() } }
     })
 
