@@ -38,7 +38,7 @@ $script:PendingUpdate = $PendingUpdate
 # Scripts Core necessaires aux actions : charges ici ET dans le runspace d'arriere-plan
 $script:TaskCoreFiles = @(
     'RequiredModules', 'Initialize-Modules', 'Write-ActivityLog', 'Diagnostics', 'Invoke-PtzPreset',
-    'Settings', 'ExportPresets', 'HealthSummary', 'UiHelpers', 'BackgroundTask', 'CameraSnapshot'
+    'Settings', 'ExportPresets', 'HealthSummary', 'UiHelpers', 'BackgroundTask', 'CameraSnapshot', 'VmsCompat'
 )
 $script:ActionFiles = @(
     'Get-SnapshotSelected', 'Get-SnapshotAll', 'Get-PtzPresetSnapshot', 'Export-HardwareReport',

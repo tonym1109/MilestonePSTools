@@ -22,7 +22,8 @@ function Get-CachedModuleVersion {
 function Get-ModuleStatus {
     <#
     .SYNOPSIS
-        Etat d'un module : @{ Found; Source = 'cache'|'system'|''; Version; InRange; Range }.
+        Etat d'un module : @{ Found; Source = 'cache'|'system'|''; Version; InRange; Range;
+        Recommended; BelowRecommended }.
         InRange = $false : version hors de la plage testee (avertissement, pas un blocage).
         Si plusieurs versions sont installees, la plus recente DANS la plage est retenue.
     #>
@@ -32,7 +33,12 @@ function Get-ModuleStatus {
     $min   = if ($spec) { "$($spec.MinimumVersion)" } else { '' }
     $max   = if ($spec) { "$($spec.MaximumVersion)" } else { '' }
     $range = Format-ModuleVersionRange -MinimumVersion $min -MaximumVersion $max
-    $result = { param($found, $source, $ver, $inRange) @{ Found = $found; Source = $source; Version = "$ver"; InRange = $inRange; Range = $range } }
+    $rec   = if ($spec -and $spec.PSObject.Properties['RecommendedVersion']) { "$($spec.RecommendedVersion)" } else { '' }
+    # BelowRecommended : dans la plage mais plus ancienne que la version conseillee (info, pas un blocage)
+    $result = { param($found, $source, $ver, $inRange)
+        @{ Found = $found; Source = $source; Version = "$ver"; InRange = $inRange; Range = $range
+           Recommended = $rec
+           BelowRecommended = [bool]($found -and $inRange -and (Test-ModuleVersionBelowRecommended -Version "$ver" -RecommendedVersion $rec)) } }
 
     $cachePath = if ($DependenciesPath) { Join-Path $DependenciesPath $Name } else { $null }
     if ($cachePath -and (Test-Path -LiteralPath $cachePath)) {

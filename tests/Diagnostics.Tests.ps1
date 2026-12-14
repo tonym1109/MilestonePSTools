@@ -230,3 +230,84 @@ Describe 'New-DiagnosticPackage' {
             Should -Match 'srv-vms01'
     }
 }
+
+Describe 'Select-MipSdkLogFiles' {
+    BeforeAll {
+        $now = Get-Date
+        function New-FakeFile($Name, $Length, $Age) { [pscustomobject]@{ Name = $Name; Length = $Length; LastWriteTime = $now.AddHours(-$Age) } }
+    }
+    It 'prend les plus recents d abord, dans la limite de taille' {
+        $files = @((New-FakeFile 'a.log' 2MB 30), (New-FakeFile 'b.log' 2MB 1), (New-FakeFile 'c.log' 2MB 10))
+        $r = @(Select-MipSdkLogFiles -Files $files -Since $now.AddDays(-2) -MaxBytes 5MB)
+        $r.File.Name | Should -Be @('b.log', 'c.log')
+        $r | ForEach-Object { $_.TailBytes | Should -Be 0 }
+    }
+    It 'ignore les fichiers trop anciens' {
+        $files = @((New-FakeFile 'vieux.log' 10 100))
+        @(Select-MipSdkLogFiles -Files $files -Since $now.AddDays(-2) -MaxBytes 5MB).Count | Should -Be 0
+    }
+    It 'garde la fin d un fichier recent trop gros' {
+        $files = @((New-FakeFile 'gros.log' 20MB 1), (New-FakeFile 'petit.log' 1KB 2))
+        $r = @(Select-MipSdkLogFiles -Files $files -Since $now.AddDays(-2) -MaxBytes 5MB)
+        $r.Count | Should -Be 1
+        $r[0].File.Name | Should -Be 'gros.log'
+        $r[0].TailBytes | Should -Be 5MB
+    }
+}
+
+Describe 'New-DiagnosticPackage avec journaux MIP SDK' {
+    BeforeAll {
+        $script:logDir2 = Join-Path $TestDrive 'Logs2'
+        $script:mipDir  = Join-Path $TestDrive 'MIPSDK'
+        New-Item -ItemType Directory -Path $script:logDir2, $script:mipDir -Force | Out-Null
+        'Connexion a srv-vms01.corp.local (10.9.8.7) refusee' | Set-Content (Join-Path $script:mipDir 'MilestonePSTools20261214.log')
+        $vieux = Join-Path $script:mipDir 'MilestonePSTools20200101.log'
+        'ancien' | Set-Content $vieux
+        (Get-Item $vieux).LastWriteTime = (Get-Date).AddDays(-30)
+        'autre' | Set-Content (Join-Path $script:mipDir 'AutreProgramme.log')
+        # Fichier trop gros : seule la fin est gardee
+        $gros = Join-Path $script:mipDir 'MilestonePSTools_gros.log'
+        (('x' * 99 + "`n") * 200 + 'DERNIERE LIGNE') | Set-Content $gros -NoNewline
+        (Get-Item $gros).LastWriteTime = (Get-Date).AddDays(-1)
+
+        $script:pkg2 = New-DiagnosticPackage -LogDirectory $script:logDir2 -OutputDirectory (Join-Path $TestDrive 'Out2') `
+            -EnvironmentInfo ([ordered]@{ Application = 'Milestone Toolkit v9.9.9' }) -ServerNames @('srv-vms01.corp.local') `
+            -MipSdkLogDirectory $script:mipDir -MipSdkMaxBytes 3000
+        $script:extract2 = Join-Path $TestDrive 'extract2'
+        Expand-Archive -Path $script:pkg2.Path -DestinationPath $script:extract2
+    }
+    It 'joint les journaux MIP SDK recents, anonymises' {
+        $dir = Join-Path $script:extract2 'journaux_mipsdk'
+        $names = @(Get-ChildItem $dir | ForEach-Object Name)
+        $names | Should -Contain 'MilestonePSTools20261214.log'
+        $names | Should -Not -Contain 'MilestonePSTools20200101.log'
+        $names | Should -Not -Contain 'AutreProgramme.log'
+        $text = Get-Content (Join-Path $dir 'MilestonePSTools20261214.log') -Raw
+        $text | Should -Not -Match 'srv-vms01'
+        $text | Should -Not -Match '10\.9\.8\.7'
+    }
+    It 'respecte la limite de taille (le plus recent d abord)' {
+        $script:pkg2.MipSdkLogFiles | Should -Be 1
+    }
+    It 'ignore sans erreur un dossier MIP SDK absent' {
+        $p = New-DiagnosticPackage -LogDirectory $script:logDir2 -OutputDirectory (Join-Path $TestDrive 'Out3') `
+            -EnvironmentInfo ([ordered]@{ Application = 'x' }) -MipSdkLogDirectory (Join-Path $TestDrive 'absent')
+        $p.MipSdkLogFiles | Should -Be 0
+    }
+}
+
+Describe 'Read-SharedTextFile' {
+    It 'lit seulement la fin sans ligne coupee' {
+        $f = Join-Path $TestDrive 'gros.log'
+        ((1..100 | ForEach-Object { "ligne $_" }) -join "`n") | Set-Content $f -NoNewline
+        $t = Read-SharedTextFile -Path $f -TailBytes 30
+        $t | Should -Match 'tronque'
+        $t | Should -Match 'ligne 100$'
+        $t | Should -Not -Match 'ligne 1\b'
+    }
+    It 'lit tout le fichier sans limite' {
+        $f = Join-Path $TestDrive 'petit.log'
+        'abc' | Set-Content $f -NoNewline
+        Read-SharedTextFile -Path $f | Should -Be 'abc'
+    }
+}

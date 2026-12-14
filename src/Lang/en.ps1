@@ -717,3 +717,7 @@ $script:T['SC_AppUpdateBadLayout']  = 'Update refused: the archive does not cont
 $script:T['SC_AppUpdateCancelled']  = 'Closing cancelled: the prepared update was discarded.'
 $script:T['LN_ModuleOutOfRange']    = '{0} (untested version, expected {1})'
 $script:T['Err_ExportCsv']          = 'ERROR: CSV export failed: {0}'
+
+# --- Optim A ---
+$script:T['LN_ModuleBelowRecommended'] = '{0} (version {1} recommended)'
+$script:T['GM_LogReadError']           = 'ERROR: unable to read cameras and models, no group changed: {0}'

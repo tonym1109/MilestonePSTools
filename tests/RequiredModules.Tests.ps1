@@ -31,6 +31,31 @@ Describe 'Test-ModuleVersionInRange' {
     }
 }
 
+Describe 'Plage MilestonePSTools' {
+    It 'exige 24.2.12 (alarmes) et recommande 25.2.61' {
+        $m = Get-RequiredModuleSpec -Name 'MilestonePSTools'
+        $m.MinimumVersion | Should -Be '24.2.12'
+        $m.MaximumVersion | Should -Be '25.99.99'
+        $m.RecommendedVersion | Should -Be '25.2.61'
+        Test-ModuleVersionInRange -Version $m.RecommendedVersion -MinimumVersion $m.MinimumVersion -MaximumVersion $m.MaximumVersion | Should -BeTrue
+    }
+}
+
+Describe 'Test-ModuleVersionBelowRecommended' {
+    It 'signale une version plus ancienne que la recommandee' {
+        Test-ModuleVersionBelowRecommended -Version '24.2.12' -RecommendedVersion '25.2.61' | Should -BeTrue
+        Test-ModuleVersionBelowRecommended -Version '25.2.38' -RecommendedVersion '25.2.61' | Should -BeTrue
+    }
+    It 'accepte la version recommandee ou plus recente' {
+        Test-ModuleVersionBelowRecommended -Version '25.2.61' -RecommendedVersion '25.2.61' | Should -BeFalse
+        Test-ModuleVersionBelowRecommended -Version '25.3.1' -RecommendedVersion '25.2.61' | Should -BeFalse
+    }
+    It 'ne signale rien sans recommandation ou avec une version illisible' {
+        Test-ModuleVersionBelowRecommended -Version '1.0' -RecommendedVersion '' | Should -BeFalse
+        Test-ModuleVersionBelowRecommended -Version 'abc' -RecommendedVersion '25.2.61' | Should -BeFalse
+    }
+}
+
 Describe 'Format-ModuleVersionRange' {
     It 'affiche la borne haute en x' {
         Format-ModuleVersionRange -MinimumVersion '7.1.0' -MaximumVersion '7.99.99' | Should -Be '7.1.0 - 7.x'
@@ -63,6 +88,23 @@ Describe 'Get-ModuleStatus' {
         $st.Found | Should -BeTrue
         $st.InRange | Should -BeFalse
         $st.Range | Should -Match '^7\.'
+    }
+    It 'signale une version dans la plage mais plus ancienne que la recommandee' {
+        Mock Get-Module { @([pscustomobject]@{ Name = 'MilestonePSTools'; Version = [version]'24.2.12' }) }
+        $st = Get-ModuleStatus -Name 'MilestonePSTools'
+        $st.InRange | Should -BeTrue
+        $st.BelowRecommended | Should -BeTrue
+        $st.Recommended | Should -Be '25.2.61'
+    }
+    It 'ne signale rien avec la version recommandee' {
+        Mock Get-Module { @([pscustomobject]@{ Name = 'MilestonePSTools'; Version = [version]'25.2.61' }) }
+        (Get-ModuleStatus -Name 'MilestonePSTools').BelowRecommended | Should -BeFalse
+    }
+    It 'ne cumule pas hors plage et recommandation' {
+        Mock Get-Module { @([pscustomobject]@{ Name = 'MilestonePSTools'; Version = [version]'23.2.0' }) }
+        $st = Get-ModuleStatus -Name 'MilestonePSTools'
+        $st.InRange | Should -BeFalse
+        $st.BelowRecommended | Should -BeFalse
     }
     It 'lit la version du cache hors ligne' {
         $deps = Join-Path $TestDrive 'Dependencies'

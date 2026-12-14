@@ -7,6 +7,58 @@
       - Sinon : demande une confirmation decrivant l'impact avant d'ecrire.
 #>
 
+function ConvertTo-CameraModelList {
+    <#
+    .SYNOPSIS
+        Pure : associe chaque camera au modele de son materiel (camera.ParentItemPath =
+        materiel.Path). Sortie : Id, Name, Model ('' si le materiel est inconnu).
+    #>
+    param([object[]]$Cameras = @(), [object[]]$Hardware = @())
+    $modelByPath = @{}
+    foreach ($hw in $Hardware) { if ($hw) { $modelByPath["$($hw.Path)"] = "$($hw.Model)" } }
+    foreach ($cam in $Cameras) {
+        if (-not $cam) { continue }
+        $model = $modelByPath["$($cam.ParentItemPath)"]
+        [pscustomobject]@{ Id = "$($cam.Id)"; Name = $cam.Name; Model = if ($model) { $model } else { '' } }
+    }
+}
+
+function Get-CameraModelList {
+    <#
+    .SYNOPSIS
+        Cameras et modeles, en lecture legere : serveurs d'enregistrement -> materiel
+        (modele) et cameras. Remplace Get-VmsCameraReport, qui lit aussi flux, etats,
+        reglages... uniquement pour en extraire le modele.
+    .DESCRIPTION
+        Un serveur d'enregistrement illisible fait ECHOUER la lecture (pas de repli) :
+        ses cameras seraient sinon rangees a tort dans le groupe "Inconnu".
+    #>
+    $hardware = [System.Collections.Generic.List[object]]::new()
+    $recorders = @(Measure-VmsCall 'Groupes par modele / Get-VmsRecordingServer' { Get-VmsRecordingServer -ErrorAction Stop })
+    foreach ($rs in $recorders) {
+        foreach ($hw in @(Measure-VmsCall "Groupes par modele / Get-VmsHardware ($($rs.Name))" { Get-VmsHardwareCompat -RecordingServer $rs -ErrorAction Stop })) {
+            $hardware.Add($hw)
+        }
+    }
+    $cameras = @(Measure-VmsCall 'Groupes par modele / Get-VmsCamera' { Get-VmsCameraAllCompat -ErrorAction Stop })
+    return @(ConvertTo-CameraModelList -Cameras $cameras -Hardware $hardware.ToArray())
+}
+
+function Add-CameraGroupMember {
+    # Ajout en UN appel si -DeviceId accepte un tableau (documente : [guid[]]), sinon camera par camera
+    param([Parameter(Mandatory)] $Group, [Parameter(Mandatory)] [object[]]$Cameras)
+    if ($Cameras.Count -eq 0) { return }
+    if (Test-VmsParameterIsArray -Command 'Add-VmsDeviceGroupMember' -Parameter 'DeviceId') {
+        [guid[]]$ids = @($Cameras | ForEach-Object { [guid]"$($_.Id)" })
+        Add-VmsDeviceGroupMember -Group $Group -DeviceId $ids -ErrorAction Stop
+    }
+    else {
+        foreach ($camera in $Cameras) {
+            Add-VmsDeviceGroupMember -Group $Group -DeviceId $camera.Id -ErrorAction Stop
+        }
+    }
+}
+
 function Set-CameraGroupByModel {
     [CmdletBinding()]
     param(
@@ -16,10 +68,33 @@ function Set-CameraGroupByModel {
         [Parameter()] [scriptblock]$ReportProgress = {}
     )
 
+    $gmTotalWatch = [System.Diagnostics.Stopwatch]::StartNew()
+    try {
+        Invoke-CameraGroupByModelCore -Config $Config -Log $Log -Cancel $Cancel -ReportProgress $ReportProgress
+    }
+    finally {
+        Write-ActivityLog ("Groupes par modele : duree totale {0:N1} s" -f $gmTotalWatch.Elapsed.TotalSeconds) -Level 'DEBUG'
+    }
+}
+
+function Invoke-CameraGroupByModelCore {
+    param(
+        [hashtable]$Config,
+        [scriptblock]$Log,
+        [scriptblock]$Cancel,
+        [scriptblock]$ReportProgress
+    )
+
     $parentFolderName = $script:T.GM_ParentFolder
 
     & $Log $script:T.GM_LogRetrieving
-    $cameras = @(Get-VmsCameraReport)
+    try { $cameras = @(Get-CameraModelList) }
+    catch {
+        # Rien n'a ete ecrit : on s'arrete plutot que de ranger des cameras sans modele
+        Write-ToolkitErrorLog $_ -Context 'Groupes par modele / lecture des cameras' -Level 'WARN'
+        & $Log ($script:T.GM_LogReadError -f $_.Exception.Message)
+        return
+    }
     & $Log ($script:T.GM_LogFound -f $cameras.Count)
 
     $camerasByModel = @($cameras | Group-Object -Property Model)
@@ -69,9 +144,7 @@ function Set-CameraGroupByModel {
             if (-not $deviceGroup) {
                 $deviceGroup = New-VmsDeviceGroup -ParentGroup $parentFolder -Name $model -ErrorAction Stop
             }
-            foreach ($camera in $toAdd) {
-                Add-VmsDeviceGroupMember -Group $deviceGroup -DeviceId $camera.Id -ErrorAction Stop
-            }
+            Measure-VmsCall "Groupes par modele / ajout ($model)" { Add-CameraGroupMember -Group $deviceGroup -Cameras $toAdd }
 
             & $Log ($script:T.GM_LogModel -f $model, $group.Count)
         }
