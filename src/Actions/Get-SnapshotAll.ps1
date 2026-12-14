@@ -1,4 +1,4 @@
-function Get-SnapshotAll {
+﻿function Get-SnapshotAll {
     [CmdletBinding()]
     param(
         [Parameter(Mandatory)] [hashtable]$Config,
@@ -12,8 +12,11 @@ function Get-SnapshotAll {
     if (-not (Test-Path $snapshotDir)) {
         New-Item -Path $snapshotDir -ItemType Directory -Force | Out-Null
     }
+    Register-ActionOutput -Path $snapshotDir
 
     & $Log $script:T.SA_LogCams
+    # Cameras actives seulement (comportement par defaut de Get-VmsCamera) ; une camera
+    # desactivee qui passerait quand meme est ignoree plus bas.
     $cameras = @(Get-VmsCamera)
     $total   = $cameras.Count
     & $Log ($script:T.SA_LogFound -f $total)
@@ -23,33 +26,76 @@ function Get-SnapshotAll {
     $behavior = if ($SnapshotTime) { 'GetNearest' } else { 'GetEnd' }
     $quality  = $Config.snapshotQuality
 
-    $received = 0
-    $errors   = 0
+    # Image "live" : une camera hors ligne n'a pas d'image recente, inutile d'attendre
+    # (etat connu en un seul appel). En mode historique, l'enregistrement reste lisible.
+    $stateById = if ($SnapshotTime) { $null } else { Get-CameraStateMap }
+    # Delai par camera, si la version de Get-Snapshot le permet
+    $timeoutParams = Get-SnapshotTimeoutParameter -Parameters (Get-Command Get-Snapshot -ErrorAction SilentlyContinue).Parameters
 
-    for ($i = 0; $i -lt $cameras.Count; $i++) {
-        $cam = $cameras[$i]
+    # Horodatage dans le nom : une nouvelle capture n'ecrase pas la precedente
+    $stamp = '_' + $(if ($SnapshotTime) { $SnapshotTime } else { Get-Date }).ToString('yyyy-MM-dd_HH-mm-ss')
 
-        if (& $Cancel) { & $Log $script:T.SA_LogCancelled ; break }
+    # Compteurs dans une table : ils sont modifies depuis les rappels d'Invoke-ToolkitParallel
+    $count    = @{ Received = 0; Errors = 0 }
+    $skipped  = 0
+    $clock    = [System.Diagnostics.Stopwatch]::StartNew()
 
-        try {
-            if ($SnapshotTime) {
-                $cam | Get-Snapshot -UseFriendlyName -Behavior $behavior `
-                    -Time $SnapshotTime -Quality $quality -Save -Path $snapshotDir
-            } else {
-                $cam | Get-Snapshot -UseFriendlyName -Behavior $behavior `
-                    -Quality $quality -Save -Path $snapshotDir
-            }
-            $received++
-            & $Log ($script:T.SA_LogOk -f $received, $total, $cam.Name)
-        } catch {
-            $errors++
-            & $Log ($script:T.SA_LogError -f $cam.Name, $_)
+    # 1. Tri (rapide, sans serveur) : cameras a ignorer d'un cote, captures de l'autre
+    $work = [System.Collections.Generic.List[object]]::new()
+    foreach ($cam in $cameras) {
+        $skip = Get-SnapshotSkipReason -Camera $cam -StateById $stateById -SkipOffline
+        if ($skip) {
+            $skipped++
+            & $Log ($script:T.SNAP_LogSkipped -f $cam.Name, $(if ($skip -eq 'Offline') { $script:T.SNAP_Offline } else { $script:T.SNAP_Disabled }))
+            continue
         }
-
-        & $ReportProgress ($i + 1) $total
+        # Nom de fichier = nom + Id court : deux cameras homonymes (sites multi-serveurs)
+        # ne s'ecrasent plus l'une l'autre.
+        $work.Add(@{ Camera = $cam; Recorder = ''; FileName = (Get-CameraFileName -Name $cam.Name -Id "$($cam.Id)" -Suffix $stamp) })
     }
 
-    $msg = if ($errors -gt 0) { $script:T.SA_LogDoneErr -f $received, $errors, $snapshotDir }
-           else                { $script:T.SA_LogDone    -f $received, $snapshotDir }
+    # 2. Captures, plusieurs cameras a la fois (parametre "parallelism")
+    $snap = @{ Behavior = $behavior; Quality = $quality }
+    if ($SnapshotTime) { $snap['Timestamp'] = $SnapshotTime }
+    foreach ($k in $timeoutParams.Keys) { $snap[$k] = $timeoutParams[$k] }
+    $shared = @{ Mode = 'Save'; Folder = $snapshotDir; Snap = $snap; Tracker = $null }
+
+    $onResult = {
+        param($r)
+        $name = $r.Item.Camera.Name
+        $status = Get-SnapshotResultStatus $r
+        if ($status -eq 'Ok') {
+            $count.Received++
+            # Succes : journal detaille seulement (la fenetre garde les problemes + un resume)
+            Write-ActivityLog ($script:T.SA_LogOk -f $count.Received, $total, $name) -Level 'DEBUG'
+        }
+        else {
+            $count.Errors++
+            $why = if ($r.Error) { $r.Error } else { $status }
+            & $Log ($script:T.SA_LogError -f $name, $why)
+        }
+        if ($r.Seconds -ge $script:SnapshotTimeoutSeconds) {
+            Write-ActivityLog ("Capture lente : '{0}' ({1:N0} s)" -f $name, $r.Seconds) -Level 'WARN'
+        }
+    }
+    $workTotal = $work.Count
+    $onProgress = {
+        param($done, $count)
+        & $ReportProgress ($skipped + $done) $total
+        if (Test-ToolkitProgressStep -Done $done -Total $count) {
+            & $Log ($script:T.PAR_LogProgress -f $done, $count, [int](100 * $done / [Math]::Max(1, $count)))
+        }
+    }
+    & $ReportProgress $skipped $total
+    $results = @(Invoke-ToolkitParallel -InputObject $work.ToArray() -ScriptBlock (Get-SnapshotWorkScript) -Arguments $shared `
+        -ThrottleLimit (Get-ToolkitParallelism -Config $Config) -Modules (Get-ToolkitParallelModulePath) `
+        -Cancel $Cancel -OnResult $onResult -OnProgress $onProgress -Name 'Captures')
+    if ((& $Cancel) -and $results.Count -lt $workTotal) { & $Log $script:T.SA_LogCancelled }
+    Write-ToolkitPhaseDuration -Action 'Captures' -Phase 'total' -Stopwatch $clock -Count $results.Count
+
+    if ($skipped -gt 0) { & $Log ($script:T.SNAP_LogSkippedTotal -f $skipped) }
+
+    $msg = if ($count.Errors -gt 0) { $script:T.SA_LogDoneErr -f $count.Received, $count.Errors, $snapshotDir }
+           else                      { $script:T.SA_LogDone    -f $count.Received, $snapshotDir }
     & $Log $msg
 }

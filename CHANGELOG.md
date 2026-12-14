@@ -1,5 +1,140 @@
-# Release Notes
+﻿# Release Notes
 
+## v5.3.1
+> Branche `main` = version livrable ; mise à jour par simple lien de téléchargement.
+
+### Mise à jour de l'outil
+- Plus d'installation automatique depuis l'outil (désactivée pour le moment, le code est conservé pour plus tard).
+- Au démarrage, l'outil compare sa version avec celle de la branche `main` sur GitHub. Si une version plus récente existe, l'accueil affiche **« Télécharger sur GitHub »** (archive zip de `main`) et **« Voir les nouveautés »**.
+- Pour mettre à jour : fermer l'outil, décompresser l'archive, remplacer le dossier de l'outil **en conservant le dossier `UserData`** (paramètres et préréglages). Le dossier `Dependencies` peut aussi être conservé (modules déjà décompressés).
+
+### Organisation du dépôt
+- Branche de développement : contient aussi les tests, la documentation technique et les outils du mainteneur.
+- Branche `main` : uniquement les fichiers utiles sur site (`Demarrer Milestone Toolkit.bat`, `src`, `Dependencies/packages`, `README.md`, `CHANGELOG.md`, `LICENSE`). Liste dans `release-files.txt`, publication avec `tools/Publish-ToMain.sh`.
+
+## v5.3.0
+> Module MilestonePSTools embarqué, actions plus rapides sur les grands sites, trois nouvelles actions en lecture seule.
+
+### Nouvelles actions (lecture seule)
+- **Contenu des dossiers caméra** : arborescence des groupes de caméras à cocher (recherche, sous-dossiers), export CSV + Excel (un onglet par dossier) avec modèle, IP et serveur d'enregistrement.
+- **État détaillé des caméras** : interroge chaque serveur d'enregistrement ; distingue boîtier injoignable et caméra sans flux, indique enregistrement et mouvement. Excel coloré.
+- **Contrôle de la rétention** : jours d'images disponibles comparés à la rétention configurée (ou au minimum du nouveau paramètre `retentionRequiredDays`) ; Conforme / Insuffisante / Aucun enregistrement / Inconnue.
+
+### Optimisations
+- Traitement de plusieurs caméras en parallèle (paramètre `parallelism`, 4 par défaut, 1 = une par une ; repli automatique) : captures, statistiques d'enregistrement, flux de l'inventaire.
+- Statistiques d'enregistrement demandées par lots ; rétention en un seul appel (l'ancien `-Parallel` n'était jamais réellement parallèle).
+- Inventaire Excel : n'interroge le serveur que pour les colonnes choisies ; une caméra en échec ne vide plus les autres.
+- Tableau de bord, état des caméras, groupes par modèle et licences : moins d'appels au serveur, noms de commandes modernes (plus d'avertissement « obsolète »), délai maximum sur l'état des caméras.
+- Journal : une ligne par caméra seulement en mode détaillé ; durées de chaque étape journalisées (niveau DEBUG). Pack diagnostic : journaux du module Milestone inclus.
+
+### Documentation
+- `docs/MilestonePSTools-changelog.md` (versions du module et impacts) et `docs/MilestonePSTools-capacites.md` (catalogue des 291 commandes et idées).
+
+### Module MilestonePSTools embarqué
+- Les paquets officiels **MilestonePSTools 25.2.61** et **ImportExcel 7.8.10** sont inclus dans l'outil (`Dependencies/packages`, empreinte SHA-512 vérifiée). L'outil fonctionne sans Internet et charge **toujours** cette version, même si une autre est installée sur le PC.
+- Premier démarrage : décompression unique en arrière-plan, avec progression. Paquet endommagé : message clair, puis secours sur la version du PC avec avertissement.
+- Suppression du mode en ligne / hors ligne, de l'installation depuis PowerShell Gallery et du bouton « Préparer le cache hors ligne ». `Save-Dependencies.ps1` est remplacé par `tools/Update-BundledModules.ps1` (mainteneur).
+- Mise à jour de l'outil : les paquets sont remplacés en miroir, les modules déjà décompressés sont conservés ; l'archive est préparée sans figer la fenêtre.
+- Pack diagnostic : version chargée, origine (projet ou PC) et version embarquée.
+
+## v5.2.0
+> Suite de l'audit : mise a jour securisee, robustesse sur les grands sites, interface harmonisee (thème clair partout, accents, vraies confirmations).
+
+### Securite et fiabilite
+- **Mise a jour** : l'empreinte SHA256 est obligatoire ; seules les adresses exactes du depot GitHub sont acceptees (redirections verifiees une a une) ; l'archive doit contenir les fichiers de l'outil. Le programme de mise a jour ne demarre qu'apres la fermeture definitive de la fenetre, attend la fin du processus (60 s max) et restaure a l'identique en cas d'echec.
+- **Fichiers temporaires** de l'inventaire Excel : un dossier dedie (nom aleatoire) supprime a la fin, meme en cas d'erreur (il peut contenir des mots de passe). Chemins entre guillemets (profils Windows avec espace).
+- **Lanceur .bat** : fonctionne avec une apostrophe dans le chemin du dossier.
+- **Journal** : une ligne ERREUR n'est plus accompagnee d'une erreur ancienne sans rapport.
+- **Pack diagnostic** : masque aussi IPv6, adresses MAC, URL, noms des serveurs d'enregistrement et des cameras, dernier utilisateur et serveurs recents.
+- **Modules** : fourchette de versions testees (MilestonePSTools 23.2.0 a 25.x, ImportExcel 7.1.0 a 7.x) ; une version hors fourchette affiche un avertissement sans bloquer.
+
+### Grands sites
+- **Duree maximale par tache** (parametre, 60 min par defaut, 0 = illimitee) avec arret force 30 s apres la demande d'annulation ; la file continue. Meme arret force quand une tache ignore "Annuler".
+- **Fermeture** : les taches sont arretees avant la deconnexion du serveur.
+- **Captures** : cameras desactivees ignorees, cameras hors ligne ignorees en direct, serveur d'enregistrement lent ignore apres 3 echecs, progression affichee.
+- Les cameras sont identifiees par leur **identifiant** (deux cameras de meme nom ne se melangent plus). Les fichiers de capture sont nommes `Nom_<id court>`.
+- Un serveur d'enregistrement injoignable ne vide plus les details de toutes les cameras.
+
+### Interface
+- Parametres et dialogues (choix des colonnes, alarmes) au **style clair** ; textes d'aide plus lisibles (contraste 4,5:1).
+- **Fenetres de confirmation** maison : boutons explicites ("Creer les 12 groupes" / "Annuler"), Annuler par defaut pour les actions qui modifient le serveur, toujours devant la fenetre principale, "Voir les details" pour les erreurs.
+- **Textes francais accentues** et vocabulaire harmonise, une phrase d'aide sous chaque titre de page.
+- La fenetre **memorise** sa taille, sa position et la derniere page.
+- Raccourcis **F5** (analyser), **Ctrl+F** (rechercher), **Ctrl+,** (parametres) ; noms accessibles traduits.
+- Le bouton de la barre des taches **clignote** a la fin d'une tache si la fenetre n'est pas active.
+- Section **A propos** dans les parametres ; demarrage et page Cameras adaptes aux petits ecrans.
+
+### Methode
+- Formulaires GitHub de signalement de bug (avec pack diagnostic) et de suggestion.
+- 136 tests supplementaires (376 au total) ; avertissements de l'analyse du code affiches dans la CI.
+
+## v5.1.0
+> Nouvelle interface (style Windows 11), une seule fenetre de demarrage avec connexion integree, actions en arriere-plan (la fenetre ne se fige plus), analyse de sante a la demande.
+
+### Nouveautes
+- **Nouvelle fenetre principale** (style clair Windows 11, comme le demarrage) : navigation a gauche (Accueil, Cameras, Exports et captures, Modifications, Journal, Parametres), ligne du haut avec le serveur, la pastille de connexion et la puce "Mode essai".
+- **Accueil guide** : sante du parc en deux etats (pas encore analyse / anneau de pourcentage, cartes, points d'attention), un **conseil** par type de point d'attention (cles `HS_Advice_*`), boutons "Relancer l'analyse" et "Rapport client", puis tuiles "Taches courantes" marquees "Lecture seule" ou "Modifie le serveur".
+- **Page Cameras** : tableau triable (etat, modele, serveur, retention), filtre texte (nom, modele, IP), pastilles Toutes / Hors ligne / Desactivees, volet de details et badge du nombre de cameras hors ligne dans la navigation. La collecte du tableau de bord recupere aussi modele, adresse et serveur d'enregistrement.
+- **Panneau "Taches en cours"** (en bas a droite) : progression de chaque tache, Annuler (y compris une tache en attente) et Ouvrir le resultat. Il remplace la barre de statut.
+- **Mise a jour** : le dialogue modal est remplace par un bandeau sur l'accueil ("Voir les nouveautes", "Installer", masquer).
+- Pages **Exports et captures** (mode live / date, dossier de sortie) et **Modifications** (avertissement et rappel du mode essai).
+- Fenetre : taille mini 1000 x 680, taille par defaut 1280 x 800.
+
+- **Fenetre de demarrage unique** (Launcher) : remplace le choix de langue, l'ecran de verification des dependances et le dialogue de connexion Milestone. Les modules sont verifies et installes automatiquement (si Internet), sans clic sur "Lancer".
+- **Connexion integree** : serveur (liste des 10 derniers serveurs, saisie libre, "srv01" devient "http://srv01"), compte Windows courant, autre compte Windows ou utilisateur Milestone, option "se connecter automatiquement la prochaine fois" (compte Windows courant uniquement, annulable pendant 3 secondes). Les erreurs restent affichees sous le bouton, avec nouvelle tentative possible. Le dialogue de connexion Milestone reste accessible par un lien.
+- **Mise a jour non bloquante** : la recherche se fait en arriere-plan ; la mise a jour est proposee dans la fenetre principale, une fois connecte.
+- **Langue** : selecteur dans le pied de la fenetre (changement immediat) ; au premier lancement, langue de Windows (fr, sinon en).
+- **Options de demarrage** : preparation du cache hors ligne, nouvelle verification.
+- Lancement sans fenetre console quand rien ne doit etre extrait.
+
+### Parametres
+- Nouveaux : `recentServers`, `lastServer`, `authMode`, `lastUser` (jamais de mot de passe), `autoConnect` (remplace `autoLogin`, migre automatiquement).
+
+### Interne
+- `CameraView.ps1` (lignes et filtres de la page Cameras, teste), `Get-HealthAdvice` et `Get-LicenseMinDays` dans `HealthSummary.ps1`. Nouveaux styles `LNavItem`, `LChip`, `LTile`, `LGrid*` dans `Theme.xaml`.
+- Suppression de `Show-StartupCheck.ps1` et `Show-LanguagePicker.ps1` ; logique decoupee en `ModuleSetup.ps1`, `UpdateCheck.ps1`, `ServerConnection.ps1` (testees) et `Show-Launcher.ps1` (interface). Styles clairs du Launcher dans `Theme.xaml` (cles `L*`).
+- `App.ps1` : parametres `-Preconnected` et `-PendingUpdate` ; `Connect-Toolkit` conserve pour le bouton "Changer de serveur".
+
+## v5.0.0
+> Refonte : tableau de bord sante, parametres dans l'interface, prereglages d'export, mode simulation.
+
+### Nouveautes
+- **La fenetre ne se fige plus pendant une action** : les actions s'executent en arriere-plan, dans une file d'attente (une a la fois ; cliquer une autre action la met en attente). Le bouton Annuler arrete l'action en cours. Si l'execution en arriere-plan est impossible, l'application repasse automatiquement en mode classique (option Parametres > Diagnostic pour forcer ce mode).
+- **Tableau de bord sante** (nouvel onglet, analyse a la demande ; option pour analyser a la connexion) : cameras en ligne / hors ligne, serveurs d'enregistrement, licences expirees ou proches de l'expiration, licences en periode de grace, retention minimale (option). Les points d'attention sont classes par gravite.
+- **Rapport de sante HTML** : autonome, imprimable en PDF, avec le nom de la societe.
+- **Fenetre Parametres** : langue, nom de la societe, dossier de sortie, horodatage, qualite JPEG, CSV, mode simulation, seuils d'alerte, mises a jour. Plus besoin d'editer un fichier JSON.
+- **Prereglages d'export Excel** : 4 integres (Standard, Inventaire materiel, Flux video, Audit complet) + prereglages personnels. Le dernier utilise est retenu. Le mot de passe n'est jamais memorise dans un prereglage.
+- **Changer de serveur** sans redemarrer l'application ; proposition de reessayer si la connexion echoue.
+- **Bouton "Ouvrir le resultat"** a la fin de chaque action (option : ouverture automatique).
+- **Aide contextuelle** (infobulle) sur chaque action, badge **MODIFIE** sur les actions qui ecrivent sur le serveur.
+- **Journaux de diagnostic** : date complete, identifiant de session, en-tete de session (versions de l'application, de PowerShell, de Windows et des modules, parametres), duree de chaque action, detail technique de chaque erreur (type, fichier et ligne, pile d'appels). Les erreurs du demarrage sont aussi enregistrees.
+- **Journal detaille** (Parametres > Diagnostic) : etapes internes, durees du tableau de bord et transcription PowerShell complete (Logs/Transcript_*.txt).
+- **Pack diagnostic** (onglet Journal) : archive .zip anonymisee (poste, utilisateur, domaine, serveur et adresses IP remplaces par des reperes) avec les journaux des 7 derniers jours, a envoyer pour analyse.
+- Une erreur non prevue dans l'interface est journalisee au lieu de fermer l'application.
+- Licence **MIT**, auteur : Tony MATTINA.
+
+### Securite
+- **Mode simulation** : "Grouper par modele" et "Creer des alarmes" journalisent ce qu'elles feraient, sans rien ecrire (y compris l'alarme de test du pre-vol).
+- **Confirmation obligatoire** decrivant l'impact avant toute modification du serveur.
+- Le depot de mise a jour est desormais `tonym1109/MilestonePSTools` (fige dans le code).
+
+### Corrections
+- **Mode hors ligne force pour tout le monde** : le dossier `Dependencies/` etait livre dans le depot ; sa simple presence activait le mode hors ligne et MilestonePSTools n'etait jamais installe automatiquement. Le mode hors ligne s'active maintenant uniquement si *tous* les modules sont en cache.
+- **Une mise a jour ecrasait les reglages du client** (`config.json` faisait partie de l'archive). Les reglages sont desormais dans `UserData/`, jamais livre ni ecrase. L'ancien `config.json` est migre automatiquement.
+- **Exports ecrases** : chaque export remplacait le precedent. Les noms de fichiers sont maintenant horodates (desactivable).
+- **Encodage** : les scripts contenant des caracteres non ASCII sont enregistres en UTF-8 avec BOM, indispensable a PowerShell 5.1.
+- Refus de reessayer la connexion : l'application se ferme proprement au lieu de rester bloquee sur une console masquee.
+
+### Architecture
+- `src/Core/` : services sans dependance a l'interface (`Settings`, `ExportPresets`, `HealthSummary`), testables independamment.
+- `src/UI/Theme.xaml` : couleurs et styles partages ; `src/Core/UiHelpers.ps1` : chargement des fenetres, garde-fou `Confirm-ServerChange`.
+- `src/App.ps1` reorganise en sections (parametres, connexion, journal, tableau de bord, evenements).
+
+### Qualite
+- **118 tests automatiques** (Pester) : logique des parametres, prereglages, analyse de sante, parite des traductions FR/EN, coherence entre code et fenetres XAML, syntaxe et encodage de chaque script.
+- **Integration continue** GitHub Actions sous Windows PowerShell 5.1 : analyse statique + tests + chargement reel des fenetres WPF.
+
+---
 ## v4.9.11
 > Nouveau : creation d'alarmes en masse. + Export Hardware : detection fiable du flux enregistre vs live.
 

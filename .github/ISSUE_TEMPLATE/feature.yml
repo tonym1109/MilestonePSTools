@@ -1,0 +1,16 @@
+name: Proposer une amelioration
+description: Une idee de fonction ou d'amelioration
+labels: ["enhancement"]
+body:
+  - type: textarea
+    id: need
+    attributes:
+      label: Le besoin
+      description: Quel probleme voulez-vous resoudre, dans quelle situation ?
+    validations:
+      required: true
+  - type: textarea
+    id: idea
+    attributes:
+      label: L'idee
+      description: Comment imaginez-vous la fonction (facultatif).

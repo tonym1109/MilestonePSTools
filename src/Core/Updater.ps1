@@ -1,71 +1,223 @@
-<#
+﻿<#
 .SYNOPSIS
     Applique une mise a jour de Milestone Toolkit apres que le processus principal a quitte.
-    Appele par le bouton de mise a jour dans Show-StartupCheck — ne pas executer directement.
+    Lance par Start-ToolkitUpdater (UpdateCheck.ps1), depuis une COPIE placee dans le
+    dossier temporaire : ne pas executer directement.
 .PARAMETER Target
     Dossier racine de l'installation a mettre a jour.
 .PARAMETER Source
-    Dossier contenant les nouveaux fichiers extraits depuis l'archive GitHub.
+    Dossier contenant les nouveaux fichiers extraits depuis l'archive GitHub (deja verifiee).
 .PARAMETER Launcher
     Chemin du fichier .bat a relancer apres la mise a jour.
+.PARAMETER ParentPid
+    Processus de l'application : on attend qu'il soit VRAIMENT termine avant de copier
+    (sinon des fichiers encore ouverts feraient echouer la copie a moitie).
+.PARAMETER WorkDir
+    Dossier temporaire de la mise a jour (archive extraite) : toujours supprime a la fin.
+.NOTES
+    Charge en dot-source (". Updater.ps1"), le script ne fait que definir ses fonctions
+    (utilise par les tests).
 #>
 param(
-    [Parameter(Mandatory)] [string]$Target,
-    [Parameter(Mandatory)] [string]$Source,
-    [Parameter(Mandatory)] [string]$Launcher
+    [string]$Target,
+    [string]$Source,
+    [string]$Launcher,
+    [int]$ParentPid = 0,
+    [string]$WorkDir,
+    [int]$TimeoutSec = 60
 )
 
-$errLog = Join-Path $env:TEMP 'MilestoneToolkitUpdate_error.txt'
+# Dossiers jamais sauvegardes, jamais ecrases, jamais supprimes (donnees utilisateur /
+# volumineux). UserData/ (parametres, prereglages) n'est jamais livre dans une archive.
+$script:UpdaterExcludeDirs = @('Dependencies', 'Output', 'Logs', 'UserData', '.git')
+# Exception : Dependencies/packages (paquets des modules embarques, livres avec l'outil)
+# est remplace EN MIROIR (anciens morceaux supprimes). Les modules deja decompresses
+# (Dependencies/<Nom>/<Version>/) ne sont jamais touches : le chargeur redecompresse
+# seulement si la version du manifeste a change.
+$script:UpdaterMirrorDirs = @('Dependencies/packages')
+$script:UpdaterLog = Join-Path ([System.IO.Path]::GetTempPath()) 'MilestoneToolkitUpdate_error.txt'
+
 function Write-UpdErr([string]$m) {
-    "[$(Get-Date -Format 'yyyy-MM-dd HH:mm:ss')] $m" | Out-File -FilePath $errLog -Encoding UTF8 -Append
+    try { "[$(Get-Date -Format 'yyyy-MM-dd HH:mm:ss')] $m" | Out-File -FilePath $script:UpdaterLog -Encoding UTF8 -Append }
+    catch { Write-Verbose "Journal de mise a jour indisponible : $_" }
 }
 
-# Attend que le processus parent libere les fichiers (max 5 s)
-Start-Sleep -Seconds 2
-for ($i = 0; $i -lt 20; $i++) {
-    try   { Get-ChildItem -Path $Target -ErrorAction Stop | Out-Null; break }
-    catch { Start-Sleep -Milliseconds 250 }
+function Wait-ToolkitExit {
+    <#
+    .SYNOPSIS
+        Attend la fin du processus $ProcessId (max $TimeoutSec). $true s'il est termine.
+    #>
+    param([int]$ProcessId, [int]$TimeoutSec = 60)
+    if ($ProcessId -le 0) { return $true }
+    try { Wait-Process -Id $ProcessId -Timeout $TimeoutSec -ErrorAction Stop }
+    catch { Write-Verbose "Wait-Process : $_" }   # deja termine, ou delai depasse (verifie ci-dessous)
+    return (-not (Get-Process -Id $ProcessId -ErrorAction SilentlyContinue))
 }
 
-# Dossiers a NE PAS sauvegarder (donnees utilisateur / volumineux). On ne les ecrase
-# pas non plus : la copie de la mise a jour n'y touche que si l'archive les contient.
-$excludeDirs = @('Dependencies', 'Output', 'Logs', '.git')
-
-# Sauvegarde du code actuel avant ecrasement (permet un rollback si la copie echoue).
-$backupDir = Join-Path $env:TEMP ("MilestoneToolkitBackup_{0:yyyyMMdd_HHmmss}" -f (Get-Date))
-$backupOk  = $false
-try {
-    New-Item -Path $backupDir -ItemType Directory -Force -ErrorAction Stop | Out-Null
-    Get-ChildItem -Path $Target -Force | Where-Object { $_.Name -notin $excludeDirs } |
-        Copy-Item -Destination $backupDir -Recurse -Force -ErrorAction Stop
-    $backupOk = $true
-}
-catch {
-    Write-UpdErr "Sauvegarde impossible (mise a jour poursuivie sans rollback) : $_"
+function Get-UpdaterItems {
+    # Elements de premier niveau concernes par la mise a jour (hors dossiers exclus)
+    param([Parameter(Mandatory)] [string]$Path)
+    return @(Get-ChildItem -LiteralPath $Path -Force | Where-Object { $_.Name -notin $script:UpdaterExcludeDirs })
 }
 
-try {
-    Copy-Item -Path (Join-Path $Source '*') -Destination $Target -Recurse -Force -ErrorAction Stop
-    # Les nouveaux fichiers peuvent porter le "Mark of the Web" : on supprime le temoin
-    # pour que le .bat les debloque au prochain lancement.
-    Remove-Item (Join-Path $Target '.unblocked') -Force -ErrorAction SilentlyContinue
-    # Succes : la sauvegarde n'est plus necessaire.
-    if ($backupOk) { Remove-Item $backupDir -Recurse -Force -ErrorAction SilentlyContinue }
+function Get-RelativeFileList {
+    # Liste des fichiers (chemins relatifs) sous les elements concernes
+    param([Parameter(Mandatory)] [string]$Path)
+    $root = (Resolve-Path -LiteralPath $Path).ProviderPath.TrimEnd('\', '/')
+    $list = foreach ($item in (Get-UpdaterItems -Path $Path)) {
+        if ($item.PSIsContainer) { Get-ChildItem -LiteralPath $item.FullName -Recurse -Force -File }
+        else { $item }
+    }
+    return @($list | ForEach-Object { $_.FullName.Substring($root.Length + 1) })
 }
-catch {
-    Write-UpdErr "Echec de la copie des fichiers de mise a jour : $_"
-    if ($backupOk) {
+
+function Copy-MirrorDir {
+    # Remplace $To/<rel> par $From/<rel> (copie exacte). Rien a copier : $To/<rel> est laisse tel quel.
+    param([Parameter(Mandatory)] [string]$From, [Parameter(Mandatory)] [string]$To, [Parameter(Mandatory)] [string]$Relative)
+    $src = Join-Path $From $Relative
+    if (-not (Test-Path -LiteralPath $src -PathType Container)) { return }
+    $dst = Join-Path $To $Relative
+    if (Test-Path -LiteralPath $dst) { Remove-Item -LiteralPath $dst -Recurse -Force -ErrorAction Stop }
+    $parent = Split-Path -Parent $dst
+    if (-not (Test-Path -LiteralPath $parent)) { New-Item -Path $parent -ItemType Directory -Force -ErrorAction Stop | Out-Null }
+    Copy-Item -LiteralPath $src -Destination $parent -Recurse -Force -ErrorAction Stop
+}
+
+function Backup-ToolkitFiles {
+    <#
+    .SYNOPSIS
+        Copie le code actuel (et les paquets embarques) dans $BackupDir. Leve une exception en cas d'echec.
+    #>
+    param([Parameter(Mandatory)] [string]$Target, [Parameter(Mandatory)] [string]$BackupDir)
+    New-Item -Path $BackupDir -ItemType Directory -Force -ErrorAction Stop | Out-Null
+    Get-UpdaterItems -Path $Target | Copy-Item -Destination $BackupDir -Recurse -Force -ErrorAction Stop
+    foreach ($rel in $script:UpdaterMirrorDirs) { Copy-MirrorDir -From $Target -To $BackupDir -Relative $rel }
+}
+
+function Copy-UpdateFiles {
+    # Copie les nouveaux fichiers (les dossiers exclus de l'archive ne sont jamais copies,
+    # sauf les paquets embarques, remplaces en miroir)
+    param([Parameter(Mandatory)] [string]$Source, [Parameter(Mandatory)] [string]$Target)
+    Get-UpdaterItems -Path $Source | Copy-Item -Destination $Target -Recurse -Force -ErrorAction Stop
+    foreach ($rel in $script:UpdaterMirrorDirs) { Copy-MirrorDir -From $Source -To $Target -Relative $rel }
+}
+
+function Restore-ToolkitFiles {
+    <#
+    .SYNOPSIS
+        Remet $Target EXACTEMENT dans l'etat sauvegarde : supprime les fichiers et
+        dossiers ajoutes par la mise a jour ratee, puis recopie la sauvegarde.
+        Les dossiers exclus (UserData, Logs...) ne sont pas touches.
+    #>
+    param([Parameter(Mandatory)] [string]$Target, [Parameter(Mandatory)] [string]$BackupDir)
+    $known = [System.Collections.Generic.HashSet[string]]::new([System.StringComparer]::OrdinalIgnoreCase)
+    foreach ($f in (Get-RelativeFileList -Path $BackupDir)) { [void]$known.Add($f) }
+
+    # 1. Fichiers ajoutes par la nouvelle version
+    foreach ($f in (Get-RelativeFileList -Path $Target)) {
+        if (-not $known.Contains($f)) { Remove-Item -LiteralPath (Join-Path $Target $f) -Force -ErrorAction Stop }
+    }
+    # 2. Dossiers ajoutes (devenus vides), du plus profond au moins profond
+    $backupDirs = [System.Collections.Generic.HashSet[string]]::new([System.StringComparer]::OrdinalIgnoreCase)
+    $bRoot = (Resolve-Path -LiteralPath $BackupDir).ProviderPath.TrimEnd('\', '/')
+    foreach ($item in (Get-UpdaterItems -Path $BackupDir | Where-Object PSIsContainer)) {
+        [void]$backupDirs.Add($item.Name)
+        Get-ChildItem -LiteralPath $item.FullName -Recurse -Force -Directory |
+            ForEach-Object { [void]$backupDirs.Add($_.FullName.Substring($bRoot.Length + 1)) }
+    }
+    $tRoot = (Resolve-Path -LiteralPath $Target).ProviderPath.TrimEnd('\', '/')
+    $targetDirs = foreach ($item in (Get-UpdaterItems -Path $Target | Where-Object PSIsContainer)) {
+        $item
+        Get-ChildItem -LiteralPath $item.FullName -Recurse -Force -Directory
+    }
+    $targetDirs | Sort-Object { $_.FullName.Length } -Descending | ForEach-Object {
+        if (-not $backupDirs.Contains($_.FullName.Substring($tRoot.Length + 1))) {
+            Remove-Item -LiteralPath $_.FullName -Recurse -Force -ErrorAction Stop
+        }
+    }
+    # 3. Paquets embarques d'origine (miroir), puis le reste du contenu d'origine
+    foreach ($rel in $script:UpdaterMirrorDirs) {
+        if (Test-Path -LiteralPath (Join-Path $BackupDir $rel)) { Copy-MirrorDir -From $BackupDir -To $Target -Relative $rel }
+        else { Remove-Item -LiteralPath (Join-Path $Target $rel) -Recurse -Force -ErrorAction SilentlyContinue }
+    }
+    Get-ChildItem -LiteralPath $BackupDir -Force | Where-Object { $_.Name -ne 'Dependencies' } |
+        Copy-Item -Destination $Target -Recurse -Force -ErrorAction Stop
+}
+
+function Invoke-ToolkitUpdate {
+    <#
+    .SYNOPSIS
+        Deroule la mise a jour. Retourne 'Updated' | 'RolledBack' | 'Aborted' | 'Failed'.
+        'Aborted' = rien n'a ete modifie ; 'Failed' = restauration ratee (sauvegarde conservee).
+    #>
+    param(
+        [Parameter(Mandatory)] [string]$Target,
+        [Parameter(Mandatory)] [string]$Source,
+        [int]$ParentPid = 0,
+        [int]$TimeoutSec = 60,
+        [string]$BackupDir = (Join-Path ([System.IO.Path]::GetTempPath()) ("MilestoneToolkitBackup_{0}" -f [guid]::NewGuid().ToString('N')))
+    )
+
+    if (-not (Wait-ToolkitExit -ProcessId $ParentPid -TimeoutSec $TimeoutSec)) {
+        Write-UpdErr "L'application (processus $ParentPid) tourne encore apres $TimeoutSec s : mise a jour abandonnee, aucun fichier modifie."
+        return 'Aborted'
+    }
+    if (-not (Test-Path -LiteralPath $Source) -or -not (Test-Path -LiteralPath $Target)) {
+        Write-UpdErr "Dossier introuvable (source : $Source / cible : $Target) : mise a jour abandonnee."
+        return 'Aborted'
+    }
+
+    # Sans sauvegarde, pas de retour arriere possible : on n'ecrase rien.
+    try { Backup-ToolkitFiles -Target $Target -BackupDir $BackupDir }
+    catch {
+        Write-UpdErr "Sauvegarde impossible, mise a jour abandonnee (aucun fichier modifie) : $_"
+        Remove-Item -LiteralPath $BackupDir -Recurse -Force -ErrorAction SilentlyContinue
+        return 'Aborted'
+    }
+
+    try {
+        Copy-UpdateFiles -Source $Source -Target $Target
+        # Les nouveaux fichiers peuvent porter le "Mark of the Web" : on supprime le temoin
+        # pour que le .bat les debloque au prochain lancement.
+        Remove-Item -LiteralPath (Join-Path $Target '.unblocked') -Force -ErrorAction SilentlyContinue
+        Remove-Item -LiteralPath $BackupDir -Recurse -Force -ErrorAction SilentlyContinue
+        return 'Updated'
+    }
+    catch {
+        Write-UpdErr "Echec de la copie des fichiers de mise a jour : $_"
         try {
-            Get-ChildItem -Path $backupDir -Force |
-                Copy-Item -Destination $Target -Recurse -Force -ErrorAction Stop
+            Restore-ToolkitFiles -Target $Target -BackupDir $BackupDir
             Write-UpdErr 'Restauration de la version precedente reussie.'
+            Remove-Item -LiteralPath $BackupDir -Recurse -Force -ErrorAction SilentlyContinue
+            return 'RolledBack'
         }
         catch {
-            Write-UpdErr "ECHEC CRITIQUE de la restauration : $_ (sauvegarde conservee dans $backupDir)"
+            # Seul cas ou un dossier temporaire est garde : c'est la seule copie de l'ancienne version
+            Write-UpdErr "ECHEC CRITIQUE de la restauration : $_ (sauvegarde conservee dans $BackupDir)"
+            return 'Failed'
         }
     }
 }
 
-if (Test-Path $Launcher) {
-    Start-Process -FilePath $Launcher
+# --- Execution (pas en dot-source)
+if ($MyInvocation.InvocationName -ne '.') {
+    if (-not $Target -or -not $Source -or -not $Launcher) {
+        Write-UpdErr 'Parametres manquants (Target, Source, Launcher) : mise a jour abandonnee.'
+        exit 2
+    }
+    $result = 'Failed'
+    try { $result = Invoke-ToolkitUpdate -Target $Target -Source $Source -ParentPid $ParentPid -TimeoutSec $TimeoutSec }
+    catch { Write-UpdErr "Erreur inattendue de la mise a jour : $_" }
+    finally {
+        # Toujours : l'archive extraite (et cette copie de l'updater) ne servent plus
+        if ($WorkDir -and (Test-Path -LiteralPath $WorkDir)) {
+            Remove-Item -LiteralPath $WorkDir -Recurse -Force -ErrorAction SilentlyContinue
+        }
+    }
+    Write-UpdErr "Mise a jour terminee : $result"
+    # 'Aborted' a cause du processus encore actif : l'application tourne toujours, pas de relance
+    $stillRunning = $ParentPid -gt 0 -and (Get-Process -Id $ParentPid -ErrorAction SilentlyContinue)
+    if (-not $stillRunning -and (Test-Path -LiteralPath $Launcher)) {
+        Start-Process -FilePath $Launcher
+    }
 }

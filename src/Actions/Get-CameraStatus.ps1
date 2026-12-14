@@ -1,4 +1,4 @@
-function Get-CameraStatus {
+﻿function Get-CameraStatus {
     [CmdletBinding()]
     param(
         [Parameter(Mandatory)] [hashtable]$Config,
@@ -8,9 +8,52 @@ function Get-CameraStatus {
     )
 
     & $Log $script:T.CS_LogQuerying
+    $csTotalWatch = [System.Diagnostics.Stopwatch]::StartNew()
+    try {
+        Invoke-CameraStatusCore -Config $Config -Log $Log -Cancel $Cancel -ReportProgress $ReportProgress
+    }
+    finally {
+        Write-ActivityLog ("Etat des cameras : duree totale {0:N1} s" -f $csTotalWatch.Elapsed.TotalSeconds) -Level 'DEBUG'
+    }
+}
+
+function Get-CameraStatusName {
+    <#
+    .SYNOPSIS
+        Pure : nom a afficher pour un etat. Get-ItemState ajoute Name (25.2.38+) ;
+        "Not available" ou absent => identifiant de la camera.
+    #>
+    param([Parameter(Mandatory)] $State)
+    $prop = $State.PSObject.Properties['Name']
+    if ($prop -and $prop.Value -and "$($prop.Value)" -ne 'Not available') { return "$($prop.Value)" }
+    $idProp = $State.PSObject.Properties['Id']
+    if ($idProp -and $idProp.Value) { return "$($idProp.Value)" }
+    return "$($State.FQID.ObjectId)"
+}
+
+function Test-ProgressDue {
+    <#
+    .SYNOPSIS
+        Pure : $true s'il faut signaler la progression a cet element (environ Steps fois
+        au total, toujours au premier et au dernier).
+    #>
+    param([int]$Current, [int]$Total, [int]$Steps = 200)
+    if ($Total -le $Steps -or $Current -le 1 -or $Current -ge $Total) { return $true }
+    $every = [Math]::Max(1, [int][Math]::Floor($Total / $Steps))
+    return ($Current % $every -eq 0)
+}
+
+function Invoke-CameraStatusCore {
+    param(
+        [hashtable]$Config,
+        [scriptblock]$Log,
+        [scriptblock]$Cancel,
+        [scriptblock]$ReportProgress
+    )
 
     try {
-        $states = @(Get-ItemState -CamerasOnly -ErrorAction Stop)
+        # -Timeout (25.2.38+) : pas de blocage d'une minute si l'Event Server ne repond pas
+        $states = @(Measure-VmsCall 'Etat des cameras / Get-ItemState' { Get-VmsItemStateCompat -CamerasOnly -ErrorAction Stop })
     }
     catch {
         & $Log ($script:T.CS_LogError -f $_)
@@ -30,13 +73,16 @@ function Get-CameraStatus {
         if (& $Cancel) { & $Log ($script:T.CS_LogCancelled -f $count, $total) ; break }
 
         $count++
-        & $ReportProgress $count $total
+        # Progression limitee a ~200 mises a jour : chaque appel rafraichit l'interface
+        if (Test-ProgressDue -Current $count -Total $total) { & $ReportProgress $count $total }
 
-        $name = if ($state.Name -and $state.Name -ne 'Not available') { $state.Name }
-                else { $state.FQID.ObjectId.ToString() }
+        $name = Get-CameraStatusName -State $state
 
         switch ($state.State) {
-            'Responding' { $ok++ ; & $Log ($script:T.CS_LogOk -f $name) }
+            # Camera OK : journal detaille seulement. Avec des milliers de cameras, une ligne
+            # par camera noie le journal de l'interface (les problemes restent visibles, la
+            # liste complete est dans le CSV).
+            'Responding' { $ok++ ; Write-ActivityLog ($script:T.CS_LogOk -f $name).Trim() -Level 'DEBUG' }
             'Disabled'   { $disabled++ }
             default      { $ko++ ; & $Log ($script:T.CS_LogErr -f $name, $state.State) }
         }
@@ -60,15 +106,14 @@ function Get-CameraStatus {
     }
 
     if ($rows.Count -gt 0 -and -not (& $Cancel)) {
-        if (-not (Test-Path $Config.outputDirectory)) {
-            New-Item -Path $Config.outputDirectory -ItemType Directory -Force | Out-Null
-        }
-        $csvPath = Join-Path $Config.outputDirectory $script:T.CS_CsvFileName
+        $csvPath = New-OutputFilePath -Directory $Config.outputDirectory `
+            -FileName $script:T.CS_CsvFileName -Timestamp:([bool]$Config.timestampFiles)
         try {
             $rows | Export-Csv -Path $csvPath -NoTypeInformation `
                 -Encoding $Config.csvEncoding -Delimiter $Config.csvDelimiter
             & $Log ($script:T.CS_LogExported -f $csvPath)
+            Register-ActionOutput -Path $csvPath
         }
-        catch { & $Log ("ERREUR: Export CSV : $_") }
+        catch { & $Log ($script:T.Err_ExportCsv -f $_) }
     }
 }

@@ -1,4 +1,4 @@
-<#
+﻿<#
 .SYNOPSIS
     Deplace une camera PTZ vers un preset et verifie optionnellement la position.
 .DESCRIPTION
@@ -34,7 +34,8 @@ function Invoke-PtzPreset {
             throw "Impossible de parser l'ID camera depuis ParentItemPath '$($PtzPreset.ParentItemPath)'"
         }
 
-        $camera     = Get-Camera -Id $cameraId
+        # Get-VmsCamera : Get-Camera n'est plus qu'un alias depuis 24.1.5
+        $camera     = Get-VmsCamera -Id $cameraId
         $cameraItem = $camera | Get-PlatformItem
         $presetItem = [VideoOS.Platform.Configuration]::Instance.GetItem(
             [guid]::new($PtzPreset.Id),

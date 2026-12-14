@@ -1,7 +1,7 @@
-<#
+﻿<#
 .SYNOPSIS
-    Bootstrap interne de Milestone Toolkit. Appele par Launch.bat.
-    Ne pas executer directement — utiliser Launch.bat a la racine du projet.
+    Bootstrap interne de Milestone Toolkit. Appele par 'Demarrer Milestone Toolkit.bat'.
+    Ne pas executer directement : utiliser le fichier .bat a la racine du projet.
 #>
 
 #Requires -Version 5.1
@@ -24,6 +24,11 @@ $AppRoot = if ($PSScriptRoot) {
     Split-Path -Parent ([System.Diagnostics.Process]::GetCurrentProcess().MainModule.FileName)
 }
 
+
+# Journal des le demarrage : une erreur avant l'ouverture de la fenetre principale
+# est ainsi conservee dans Logs/ (et donc dans le pack diagnostic).
+. (Join-Path $PSScriptRoot 'Core/Write-ActivityLog.ps1')
+$script:ToolkitLogDirectory = Join-Path $AppRoot 'Logs'
 
 # Masquage console via helper partage (Hide-Console / Show-Console)
 . (Join-Path $PSScriptRoot 'Core/ConsoleWindow.ps1')
@@ -51,49 +56,47 @@ if ($PSVersionTable.PSVersion.Major -ge 6 -and -not $IsWindows) {
 }
 
 try {
-    . (Join-Path $AppRoot 'src/Core/RequiredModules.ps1')
-    . (Join-Path $AppRoot 'src/Core/Show-LanguagePicker.ps1')
-    . (Join-Path $AppRoot 'src/Core/Show-StartupCheck.ps1')
-
-    # Lire la langue sauvegardee dans config.json (evite de montrer le selecteur a chaque demarrage)
-    $_configPath = Join-Path $AppRoot 'config.json'
-    $script:Lang = $null
-    if (Test-Path $_configPath) {
-        try {
-            $_cfg = Get-Content $_configPath -Raw -Encoding UTF8 | ConvertFrom-Json
-            if ($_cfg.language -in @('fr', 'en')) { $script:Lang = $_cfg.language }
-        } catch {}
+    foreach ($core in @('RequiredModules', 'Initialize-Modules', 'UpdateCheck', 'ServerConnection',
+                        'Settings', 'UiHelpers', 'Show-Launcher')) {
+        . (Join-Path $AppRoot "src/Core/$core.ps1")
     }
 
-    if (-not $script:Lang) {
-        $script:Lang = Show-LanguagePicker
-        # Sauvegarder la preference pour les prochains demarrages
-        try {
-            if (Test-Path $_configPath) {
-                $_cfg = Get-Content $_configPath -Raw -Encoding UTF8 | ConvertFrom-Json
-            } else {
-                $_cfg = [PSCustomObject]@{ outputDirectory='./Output'; snapshotQuality=95; csvDelimiter=';'; csvEncoding='UTF8' }
-            }
-            Add-Member -InputObject $_cfg -NotePropertyName 'language' -NotePropertyValue $script:Lang -Force
-            ConvertTo-Json $_cfg -Depth 10 | Set-Content $_configPath -Encoding UTF8
-        } catch {}
-    }
+    # Parametres utilisateur (UserData/settings.json, migres depuis l'ancien config.json)
+    $script:Settings = Read-ToolkitSettings -AppRoot $AppRoot
 
+    # Premier lancement : langue deduite de celle de Windows (modifiable dans la fenetre
+    # de demarrage), memorisee pour les demarrages suivants. Plus de fenetre de choix.
+    if (-not $script:Settings.language) {
+        $script:Settings.language = Resolve-DefaultLanguage
+        try { $script:Settings = Save-ToolkitSettings -AppRoot $AppRoot -Settings $script:Settings }
+        catch { Write-Verbose "Langue non memorisee : $_" }
+    }
+    $script:Lang = $script:Settings.language
     . (Join-Path $AppRoot "src/Lang/$script:Lang.ps1")
 
-    $shouldContinue = Show-StartupCheck -AppRoot $AppRoot
+    # UNE seule fenetre : verifications, mise a jour (en fond) puis connexion.
+    # Au retour, les modules sont charges et la connexion est etablie.
+    $launch = Show-Launcher -AppRoot $AppRoot -Settings $script:Settings
 }
 catch {
-    Show-FatalError "Startup error: $_"
+    Write-ToolkitErrorLog $_ -Context 'Demarrage (fenetre de demarrage)'
+    Show-FatalError "Startup error: $_`n`nLogs: $script:ToolkitLogDirectory"
     exit 1
 }
 
-if (-not $shouldContinue) { exit 0 }
+# Fenetre fermee sans connexion : ce n'est pas une erreur
+if ($launch.Result -ne 'connected') { exit 0 }
+$script:Lang          = $launch.Lang
+$script:PendingUpdate = $launch.PendingUpdate
 
 try {
-    & (Join-Path $AppRoot 'src/App.ps1') -RootPath $AppRoot -Lang $script:Lang
+    # -Preconnected : modules deja charges et serveur deja connecte par le Launcher.
+    # -PendingUpdate : mise a jour detectee en arriere-plan, proposee dans la fenetre principale.
+    & (Join-Path $AppRoot 'src/App.ps1') -RootPath $AppRoot -Lang $script:Lang `
+        -Preconnected -PendingUpdate $script:PendingUpdate
 }
 catch {
-    Show-FatalError "Fatal error: $_`n`n$($_.ScriptStackTrace)"
+    Write-ToolkitErrorLog $_ -Context 'Erreur fatale (application)'
+    Show-FatalError "Fatal error: $_`n`n$($_.ScriptStackTrace)`n`nLogs: $script:ToolkitLogDirectory"
     exit 1
 }

@@ -1,18 +1,20 @@
-<div align="center">
+﻿<div align="center">
 
 # 🎥 Milestone Toolkit
 
-**Outil d'administration et d'export pour Milestone XProtect VMS**
+**Outil d'administration, d'audit et d'export pour Milestone XProtect VMS**
 
-Interface graphique moderne (WPF) construite sur le module PowerShell **MilestonePSTools** —
-exporte les caméras, le matériel, la rétention et les enregistrements vers **Excel / CSV**,
-capture des snapshots, gère les groupes et crée des alarmes **en masse**.
+Interface graphique (WPF) construite sur le module PowerShell **MilestonePSTools** :
+tableau de bord de santé du parc, exports **Excel / CSV / HTML**, snapshots en masse,
+création d'alarmes et de groupes, le tout **sans toucher à la configuration par erreur**.
 
 ![Windows](https://img.shields.io/badge/Windows-10%2F11%20%7C%20Server%202016%2B-0078D6?logo=windows)
 ![PowerShell](https://img.shields.io/badge/PowerShell-5.1-5391FE?logo=powershell)
 ![Langues](https://img.shields.io/badge/Langues-FR%20%7C%20EN-brightgreen)
+[![Tests](https://github.com/tonym1109/MilestonePSTools/actions/workflows/ci.yml/badge.svg)](https://github.com/tonym1109/MilestonePSTools/actions/workflows/ci.yml)
+[![Licence MIT](https://img.shields.io/badge/Licence-MIT-blue)](LICENSE)
 
-<img width="1244" alt="Interface Milestone Toolkit" src="https://github.com/user-attachments/assets/909442eb-a8ec-4d50-b90f-e99df0070a9c" />
+Créé et maintenu par **Tony MATTINA**
 
 </div>
 
@@ -20,83 +22,120 @@ capture des snapshots, gère les groupes et crée des alarmes **en masse**.
 
 ## ✨ Pourquoi cet outil
 
-Milestone XProtect ne propose pas nativement d'export simple et exploitable de la configuration.
-Milestone Toolkit comble ce manque et fait gagner un temps considérable sur les grosses installations :
+Milestone XProtect ne propose pas nativement de vue d'ensemble simple de l'état d'un parc,
+ni d'export exploitable de sa configuration. Milestone Toolkit comble ce manque :
 
-- 📊 **Export complet** des caméras et du matériel vers Excel (snapshots inclus)
-- 🕵️ **Audit** de la rétention et des enregistrements
-- 📸 **Snapshots** en masse (live ou historique)
-- 🚨 **Création d'alarmes en masse** en quelques clics
-- 🌍 Interface **bilingue** (français / anglais), thème sombre
+- 🩺 **Tableau de bord santé** : caméras hors ligne, licences, rétention, en un coup d'œil
+- 📊 **Exports** Excel / CSV et **rapport HTML** imprimable pour vos clients
+- 📸 **Snapshots** en masse (live ou à une date donnée, presets PTZ)
+- 🚨 **Création d'alarmes et de groupes en masse**, avec **mode simulation**
+- ⚙️ **Entièrement paramétrable** depuis l'interface, réglages conservés lors des mises à jour
+- 🌍 Interface **bilingue** (français / anglais), thème clair Windows 11
 
 ---
 
 ## 🚀 Lancement
 
-1. Télécharger la dernière version depuis la page [**Releases**](../../releases)
+1. Télécharger la dernière version : bouton vert **Code → Download ZIP** sur la branche `main`
+   (ou directement [main.zip](https://github.com/tonym1109/MilestonePSTools/archive/refs/heads/main.zip))
 2. Décompresser l'archive
 3. Double-cliquer sur **`Demarrer Milestone Toolkit.bat`**
 
-> Au premier lancement, l'écran de démarrage vérifie les dépendances et les installe
-> automatiquement si Internet est disponible. Aucune installation manuelle requise.
+Une **seule fenêtre** de démarrage : elle charge les modules inclus dans l'outil, cherche une
+mise à jour en arrière-plan, puis affiche le formulaire de connexion (serveur, compte Windows
+courant / autre compte Windows / utilisateur Milestone, reconnexion automatique). La langue se
+change en bas de la fenêtre (par défaut : celle de Windows). Une mise à jour éventuelle est proposée une fois connecté, dans un bandeau
+de l'accueil (« Voir les nouveautés » / « Télécharger sur GitHub »).
+
+La fenêtre principale a une **navigation à gauche** : **Accueil** (santé du parc et tâches courantes),
+**Caméras** (tableau filtrable et détail), **Exports et captures**, **Modifications** (alarmes et
+groupes, qui modifient le serveur) et **Journal**. Les actions tournent en arrière-plan : le panneau
+**Tâches en cours** (en bas à droite) montre la progression, avec **Annuler** et **Ouvrir**.
+
+> 💡 **Première utilisation sur un système en production ?** Activez le **mode simulation**
+> (⚙ Paramètres → Sécurité) : les actions qui modifient le serveur afficheront ce qu'elles
+> *feraient*, sans rien écrire.
 
 ---
 
-## 🧰 Fonctionnalités
+## 🩺 Tableau de bord santé
 
-### 📸 Snapshots
+Affiché dès la connexion (désactivable). Il interroge le serveur et présente :
 
-| Action | Description |
-|--------|-------------|
-| **Snapshot – Sélection** | Capture la caméra sélectionnée via le dialogue Milestone |
-| **Snapshot – Toutes les caméras** | Capture chaque caméra du système, avec progression et annulation |
-| **Snapshot – Presets PTZ** | Parcourt les presets PTZ et capture une image à chaque position |
+| Indicateur | Contenu |
+|---|---|
+| **Caméras en ligne** | Caméras actives qui répondent / total des caméras actives |
+| **Hors ligne** | Caméras actives qui ne répondent pas (détail dans la liste) |
+| **Serveurs d'enregistrement** | Nombre de serveurs |
+| **Alertes licence** | Licences expirées ou expirant sous *N* jours (réglable) |
+| **Rétention minimale** | *(option)* plus courte durée d'enregistrement disponible |
 
-Chaque action supporte deux modes : **Live** (dernière image) ou **Historique** (image la plus proche d'une date/heure).
-
-### 🛠️ Gestion
-
-| Action | Description |
-|--------|-------------|
-| **Export Hardware (Excel)** | Rapport Excel configurable : sélection des colonnes (matériel, flux vidéo, rétention, snapshots). Les mots de passe sont **exclus par défaut**. Détection fiable du flux **enregistré vs live** par caméra. |
-| **Grouper par Modèle** | Crée des groupes de caméras dans Milestone, organisés par modèle |
-| **🚨 Créer des alarmes** | **Création d'alarmes en masse** — voir section dédiée ci-dessous |
-
-<img width="513" alt="Sélecteur de colonnes de l'export" src="https://github.com/user-attachments/assets/5bb4cf19-e0f3-4684-9fce-6d1d328feff4" />
-
-### 📡 Monitoring
-
-| Action | Description |
-|--------|-------------|
-| **État des caméras** | État temps réel (OK / hors ligne / erreur) via l'Event Server. Caméras désactivées ignorées. Export CSV. |
-| **Dates d'enregistrement** | Premier et dernier enregistrement disponible par caméra, avec durée totale de rétention. Export CSV. |
-
-### 🔍 Diagnostic
-
-| Action | Description |
-|--------|-------------|
-| **Stats Enregistrement (7 j)** | Statistiques d'enregistrement et de mouvement par caméra sur 7 jours (FPS, bitrate, résolution). Export CSV. |
-| **Informations Licence** | Produits licenciés, dates d'expiration et canaux utilisés |
+Les **points d'attention** sont classés par gravité (Critique / Attention / Info).
+Chaque point d'attention s'accompagne d'un **conseil**. Le bouton **Rapport client** produit un rapport autonome, lisible dans un navigateur et
+imprimable en PDF : idéal à joindre à un compte rendu d'intervention.
 
 ---
 
-## 🚨 Création d'alarmes en masse
+## 🧰 Actions
 
-Le bouton **Créer des alarmes** ouvre une fenêtre complète et flexible pour générer plusieurs
-définitions d'alarme d'un coup — idéal pour appliquer une même alarme (ex. « caméra hors ligne »)
-à tout un parc.
+Chaque bouton affiche une **bulle d'aide** au survol. Les actions qui **modifient** le
+serveur portent la mention **Modifie le serveur** et demandent **toujours une confirmation**.
 
-**Deux modes :**
-- **Nouvelle alarme** — choix du groupe d'événement, du type, de la priorité et de la catégorie.
-  Les listes sont **peuplées dynamiquement depuis votre serveur** (aucune valeur codée en dur).
-- **Dupliquer une existante** — reprend les réglages d'une alarme déjà configurée.
+| Catégorie | Action | Modifie le serveur |
+|---|---|:-:|
+| 📸 Snapshots | Sélection · Toutes les caméras · Presets PTZ | — |
+| 🛠️ Gestion | **Export Hardware (Excel)** avec préréglages de colonnes | — |
+| 🛠️ Gestion | **Grouper par modèle** | ✅ |
+| 🛠️ Gestion | **Créer des alarmes** en masse | ✅ |
+| 📡 Monitoring | État des caméras · Dates d'enregistrement (CSV) | — |
+| 🔍 Diagnostic | Statistiques d'enregistrement 7 j (CSV) · Licences | — |
 
-**Portée au choix :**
-- Toutes les caméras · une sélection · **une seule alarme globale** ou **une alarme par caméra**
-  (nom via un modèle `{camera}`).
+À la fin d'une action, le bouton **Ouvrir** du panneau **Tâches en cours** ouvre directement le fichier produit.
 
-**Sûr par conception :** un test préalable valide le type d'événement choisi **avant** toute
-création en masse, et les alarmes restent supprimables (Management Client ou `Remove-VmsAlarmDefinition`).
+### Préréglages d'export
+
+L'export Excel propose des préréglages intégrés (*Standard, Inventaire matériel, Flux vidéo,
+Audit complet*) et vous permet d'enregistrer les vôtres. Le dernier préréglage utilisé est
+retenu. **Le mot de passe n'est jamais enregistré dans un préréglage** : l'exporter reste un
+choix délibéré à chaque fois.
+
+---
+
+## ⚙️ Paramètres
+
+Tout se règle depuis le bouton **⚙ Paramètres** (plus besoin d'éditer de fichier) :
+
+| Section | Réglages |
+|---|---|
+| Général | Langue · **Nom de la société** (titre et rapports) |
+| Fichiers de sortie | Dossier · horodatage des fichiers · ouverture automatique · qualité JPEG · séparateur et encodage CSV |
+| Sécurité | **Mode simulation** · connexion automatique au dernier serveur |
+| Diagnostic | **Journal détaillé** · ouverture du dossier des journaux |
+| Tableau de bord | Analyse à la connexion · rétention · seuils d'alerte licence et rétention |
+| Mises à jour | Vérification au démarrage |
+
+Les réglages sont enregistrés dans `UserData/settings.json`. Ce dossier n'est **jamais**
+remplacé par une mise à jour. Un ancien `config.json` (v4) est migré automatiquement.
+
+---
+
+## 🐞 Signaler un problème (journaux et pack diagnostic)
+
+Chaque lancement est enregistré dans `Logs/MilestoneToolkit_AAAA-MM-JJ.log` (conservé 30 jours) :
+versions (application, PowerShell, Windows, modules), paramètres, actions lancées et leur durée,
+et pour chaque erreur un **détail technique** (type d'erreur, fichier et ligne, pile d'appels).
+
+Pour signaler un problème :
+
+1. *(si le problème est difficile à reproduire)* **⚙ Paramètres → Journal détaillé**, puis refaire
+   la manipulation : les étapes internes et les messages des modules Milestone sont aussi enregistrés
+   (`Logs/Transcript_*.txt`). Penser à le désactiver ensuite.
+2. Onglet **Journal d'activité → Créer un pack diagnostic** : décrire le problème en une phrase.
+3. Envoyer le fichier `Diagnostic_AAAA-MM-JJ_HHmm.zip` créé dans le dossier de sortie.
+
+Le pack est **anonymisé** : nom du poste, de l'utilisateur, du domaine, du serveur Milestone et
+adresses IP sont remplacés par des repères (`[POSTE]`, `[SERVEUR]`, `[IP1]`…). La même adresse
+garde le même repère, ce qui permet de suivre un équipement sans le connaître.
 
 ---
 
@@ -104,71 +143,46 @@ création en masse, et les alarmes restent supprimables (Management Client ou `R
 
 - **Windows** 10 / 11 ou Windows Server 2016+
 - **PowerShell 5.1** (inclus dans Windows)
-- **Excel facultatif** : s'il est absent, l'export Hardware bascule automatiquement sur le module
-  *ImportExcel* (aucune installation d'Office requise)
 - Accès réseau au **Management Server** Milestone XProtect
+- **Excel facultatif** : sans Office, l'export bascule automatiquement sur le module *ImportExcel*
 
-> Les modules **MilestonePSTools** et **ImportExcel** sont installés automatiquement au premier
-> lancement si Internet est disponible.
-
----
-
-## 🌐 Modes d'installation
-
-### En ligne (par défaut)
-Les modules sont téléchargés automatiquement depuis PowerShell Gallery. Aucune action requise.
-
-### Hors ligne (machine sans Internet)
-1. Sur une machine **avec** Internet, cliquer **Préparer offline** dans l'écran de démarrage
-2. Copier le projet entier (avec le dossier `Dependencies/`) sur la machine cible
-3. Lancer normalement — le mode Offline est détecté automatiquement
-
-<img width="562" alt="Écran de démarrage / vérification des dépendances" src="https://github.com/user-attachments/assets/da83ab43-56b6-4d38-97b6-607831601588" />
+Rien à installer : les modules **MilestonePSTools** et **ImportExcel** sont inclus dans l'outil.
 
 ---
 
-## 🔄 Langues & mises à jour
+## 📦 Module embarqué (fonctionne sans Internet)
 
-- **Langues** — français et anglais. Le choix est demandé au premier lancement puis mémorisé dans
-  `config.json` (clé `language`).
-- **Mise à jour automatique** — au démarrage, l'outil vérifie la dernière release GitHub et propose
-  la mise à jour en un clic. L'archive est **vérifiée** (dépôt GitHub officiel figé + empreinte
-  **SHA256** publiée dans les notes de release), et l'ancienne version est **sauvegardée** avec
-  **restauration automatique** en cas d'échec.
+L'outil contient **la** version de MilestonePSTools pour laquelle il a été écrit et testé
+(actuellement **25.2.61**, avec ImportExcel 7.8.10) : paquets officiels de PowerShell Gallery dans
+`Dependencies/packages/`, avec leur empreinte SHA-512 dans `manifest.json`.
+
+- **Premier démarrage** : le module est vérifié puis décompressé dans `Dependencies/` (environ
+  260 Mo, une seule fois, progression affichée). Les démarrages suivants sont immédiats.
+- **Toujours cette version** : même si une autre version de MilestonePSTools est installée sur le
+  PC, l'outil charge celle du projet. Aucun téléchargement, aucun accès Internet nécessaire :
+  il suffit de copier le dossier de l'outil chez le client.
+- **Paquet endommagé** (téléchargement incomplet…) : la fenêtre de démarrage le signale ;
+  re-téléchargez l'outil. En attendant, la version installée sur le PC est utilisée si elle existe,
+  avec un avertissement.
+- Le module fonctionne avec les versions de XProtect encore supportées par Milestone ; un
+  XProtect très ancien peut poser problème.
+- Mainteneur : changer de version avec `tools/Update-BundledModules.ps1` (voir
+  [docs/MilestonePSTools-changelog.md](docs/MilestonePSTools-changelog.md)).
 
 ---
 
-## ⚙️ Configuration
+## 🔄 Mises à jour
 
-Fichier `config.json` :
+Au démarrage, l'outil compare en arrière-plan sa version avec celle de la branche `main` de ce
+dépôt. Si une version plus récente existe, l'accueil affiche un bandeau avec **« Télécharger sur
+GitHub »** et **« Voir les nouveautés »**. Il n'y a **pas d'installation automatique** :
 
-```json
-{
-    "outputDirectory": "./Output",
-    "snapshotQuality": 95,
-    "csvDelimiter": ";",
-    "csvEncoding": "UTF8",
-    "language": "fr",
-    "autoLogin": false,
-    "autoUpdate": {
-        "enabled": true,
-        "repo": "Nothinx-44/XProtect-Export-Tool-to-Excel-MilestonePSTools-GUI-"
-    }
-}
-```
+1. Fermer l'outil et télécharger l'archive proposée (`main.zip`).
+2. Décompresser l'archive et remplacer le dossier de l'outil.
+3. **Conserver le dossier `UserData`** (vos paramètres et préréglages). Le dossier
+   `Dependencies` peut aussi être gardé : les modules déjà décompressés y sont réutilisés.
 
-| Paramètre | Description | Défaut |
-|-----------|-------------|--------|
-| `outputDirectory` | Dossier de sortie (snapshots, Excel, CSV) | `./Output` |
-| `snapshotQuality` | Qualité JPEG des snapshots (1–100) | `95` |
-| `csvDelimiter` | Séparateur des fichiers CSV | `;` |
-| `csvEncoding` | Encodage des fichiers CSV | `UTF8` |
-| `language` | Langue de l'interface (`fr` / `en`), mémorisée au 1ᵉʳ lancement | — |
-| `autoLogin` | Connexion auto du dialogue Milestone au dernier serveur. Désactivée par défaut (un ancien serveur inaccessible ferait planter le démarrage) | `false` |
-| `autoUpdate.enabled` | Vérification de mise à jour au démarrage | `true` |
-| `autoUpdate.repo` | Informatif : le dépôt de mise à jour est **figé dans le code** par sécurité | — |
-
-Le dossier de sortie peut aussi être changé en cours d'utilisation via le bouton **Changer** dans la barre latérale.
+La vérification peut être désactivée dans ⚙ Paramètres (« Vérifier les mises à jour au démarrage »).
 
 ---
 
@@ -177,34 +191,64 @@ Le dossier de sortie peut aussi être changé en cours d'utilisation via le bout
 ```
 Milestone Toolkit/
 ├── Demarrer Milestone Toolkit.bat   # Point d'entrée (double-clic)
-├── config.json                      # Configuration
-├── Save-Dependencies.ps1            # Préparation du mode offline
-├── Dependencies/                    # Modules offline (optionnel)
-├── Logs/                            # Logs journaliers (auto, purge > 30 jours)
-├── Output/                          # Fichiers générés (auto)
-└── src/
-    ├── Bootstrap.ps1                # Démarrage : langue, vérification, mise à jour
-    ├── App.ps1                      # Chargement UI et événements
-    ├── Version.ps1                  # Numéro de version (source unique)
-    ├── UI/MainWindow.xaml           # Interface WPF (thème sombre Catppuccin)
-    ├── Lang/                        # Traductions fr.ps1 / en.ps1
-    ├── Actions/                     # Snapshots, export, alarmes, monitoring…
-    └── Core/                        # Modules, updater, logging, console…
+├── tools/                           # Mainteneur (branche DEV) : version embarquée, publication
+├── UserData/                        # Réglages et préréglages de l'utilisateur (auto)
+├── Dependencies/packages/           # Modules embarqués (paquets + manifest.json)
+├── Output/  Logs/                   # Résultats, journaux (auto)
+├── src/
+│   ├── Bootstrap.ps1                # Démarrage : ouvre la fenêtre unique (Launcher)
+│   ├── App.ps1                      # Fenêtre principale : connexion, actions, tableau de bord
+│   ├── Version.ps1                  # Numéro de version (source unique)
+│   ├── Core/                        # Services réutilisables
+│   │   ├── Show-Launcher.ps1        #   fenêtre de démarrage : vérifications puis connexion
+│   │   ├── Settings.ps1             #   paramètres (validation, migration, sauvegarde)
+│   │   ├── ExportPresets.ps1        #   préréglages d'export
+│   │   ├── HealthSummary.ps1        #   analyse de santé + rapport HTML
+│   │   ├── UiHelpers.ps1            #   chargement des fenêtres, garde-fou des modifications
+│   │   ├── Write-ActivityLog.ps1    #   journal (format, détail des erreurs)
+│   │   ├── Diagnostics.ps1          #   environnement, anonymisation, pack diagnostic
+│   │   └── ...                      #   modules, journal, mise à jour, PTZ
+│   ├── Actions/                     # Une fonctionnalité = un fichier
+│   ├── UI/                          # Fenêtres XAML + Theme.xaml (couleurs et styles)
+│   └── Lang/                        # Traductions fr.ps1 / en.ps1
+└── tests/                           # Tests automatiques (Pester, branche DEV uniquement)
 ```
 
 ---
 
-## 💡 Cas d'usage
+## 🧪 Développement
 
-- Audit de parc caméras · Vérification de la rétention · Export client
-- Analyse de fonctionnement · Maintenance système · Déploiement d'alarmes en masse
+Le dépôt a **deux branches** :
+
+| Branche | Rôle | Contenu |
+|---|---|---|
+| `main` | **Version livrable**, celle qu'on télécharge pour un site | uniquement les fichiers utiles au fonctionnement |
+| `claude/zen-albattani-td6w9g` | **Développement (DEV)** | tout : code, tests automatiques (`tests/`), documentation technique (`docs/`), outils du mainteneur (`tools/`), CI |
+
+Le contenu de `main` est défini par la liste blanche [`release-files.txt`](release-files.txt)
+(sur DEV). La publication se fait avec `tools/Publish-ToMain.sh` : il prend un commit de DEV,
+ne garde que les fichiers de la liste et l'ajoute **au-dessus** de `main` (l'historique n'est
+jamais réécrit). On développe et on teste sur DEV ; on publie sur `main` quand la CI est verte.
+
+Les tests tournent automatiquement sur GitHub (Windows PowerShell 5.1) à chaque modification
+de DEV. Pour les lancer localement (depuis la branche DEV) :
+
+```powershell
+Install-Module Pester -MinimumVersion 5.5.0 -Force -SkipPublisherCheck
+Invoke-Pester ./tests
+```
+
+Ils vérifient notamment que chaque texte existe dans les deux langues et que chaque contrôle
+utilisé dans le code existe bien dans sa fenêtre.
 
 ---
 
 <div align="center">
-
-**Made by Vincent Le Bonhomme**
-
-<sub>Milestone XProtect · export Excel · MilestonePSTools GUI · audit vidéosurveillance · rapport caméras</sub>
-
+<sub>Milestone XProtect · tableau de bord santé · export Excel · MilestonePSTools GUI · audit vidéosurveillance</sub>
 </div>
+
+---
+
+## 📄 Licence
+
+Distribué sous licence [MIT](LICENSE) © Tony MATTINA.

@@ -1,4 +1,4 @@
-function Get-PlaybackReport {
+﻿function Get-PlaybackReport {
     [CmdletBinding()]
     param(
         [Parameter(Mandatory)] [hashtable]$Config,
@@ -7,6 +7,7 @@ function Get-PlaybackReport {
         [Parameter()] [scriptblock]$ReportProgress = {}
     )
 
+    $clockTotal = [System.Diagnostics.Stopwatch]::StartNew()
     & $Log $script:T.PR_LogCams
     $cameras = @(Get-VmsCamera)
     $total   = $cameras.Count
@@ -15,8 +16,12 @@ function Get-PlaybackReport {
     $camByPath = @{}
     foreach ($cam in $cameras) { $camByPath[$cam.Path] = $cam.Name }
 
+    # Un seul appel pour toutes les cameras : le parallelisme du module s'applique
+    # vraiment (voir Get-ToolkitPlaybackInfo, src/Core/ParallelRunner.ps1)
+    $clock = [System.Diagnostics.Stopwatch]::StartNew()
     try {
-        $playbackData = @($cameras | Get-PlaybackInfo -Parallel -ErrorAction Stop)
+        $playbackData = @(Get-ToolkitPlaybackInfo -Cameras $cameras -Log $Log)
+        Write-ToolkitPhaseDuration -Action 'Lecture' -Phase 'Get-PlaybackInfo' -Stopwatch $clock -Count $playbackData.Count
         & $Log ($script:T.PR_LogDataReceived -f $playbackData.Count)
     }
     catch {
@@ -43,7 +48,8 @@ function Get-PlaybackReport {
             $ts       = $end - $begin
             $durStr   = if ([int]$ts.TotalDays -gt 0) { $script:T.PR_DurDays -f [int]$ts.TotalDays, $ts.Hours }
                         else                           { $script:T.PR_DurHours -f $ts.Hours, $ts.Minutes }
-            & $Log ($script:T.PR_LogRow -f $name, $beginStr, $endStr, $durStr)
+            # Une ligne par camera : journal detaille seulement (la fenetre garde le resume)
+            Write-ActivityLog ($script:T.PR_LogRow -f $name, $beginStr, $endStr, $durStr) -Level 'DEBUG'
         }
         else {
             $beginStr = 'N/A'
@@ -61,15 +67,15 @@ function Get-PlaybackReport {
     }
 
     if ($rows.Count -gt 0 -and -not (& $Cancel)) {
-        if (-not (Test-Path $Config.outputDirectory)) {
-            New-Item -Path $Config.outputDirectory -ItemType Directory -Force | Out-Null
-        }
-        $csvPath = Join-Path $Config.outputDirectory $script:T.PR_CsvFileName
+        $csvPath = New-OutputFilePath -Directory $Config.outputDirectory `
+            -FileName $script:T.PR_CsvFileName -Timestamp:([bool]$Config.timestampFiles)
         try {
             $rows | Export-Csv -Path $csvPath -NoTypeInformation `
                 -Encoding $Config.csvEncoding -Delimiter $Config.csvDelimiter
             & $Log ($script:T.PR_LogExported -f $csvPath)
+            Register-ActionOutput -Path $csvPath
         }
-        catch { & $Log ("ERREUR: Export CSV : $_") }
+        catch { & $Log ($script:T.Err_ExportCsv -f $_) }
     }
+    Write-ToolkitPhaseDuration -Action 'Lecture' -Phase 'total' -Stopwatch $clockTotal -Count $rows.Count
 }
