@@ -47,7 +47,7 @@
             if (& $Cancel) { & $Log $script:T.PTZ_LogCancelled ; break }
 
             $presets = $camera.PtzPresetFolder.PtzPresets
-            & $Log ($script:T.PTZ_LogCamera -f $camera.Name, $presets.Count)
+            Write-ToolkitItemProgress ($script:T.PTZ_LogCamera -f $camera.Name, $presets.Count) -Log $Log
 
             foreach ($ptzPreset in $presets) {
                 if (& $Cancel) { & $Log $script:T.PTZ_LogCancelled ; break }

@@ -51,7 +51,11 @@ $script:AlarmGroupFolderMap = @{
 
 function Show-AlarmBuilderDialog {
     [CmdletBinding()]
-    param([Parameter(Mandatory)] [scriptblock]$Log)
+    # Ouverte sur le fil de la fenetre principale : par defaut, journal de la fenetre
+    param([scriptblock]$Log = {
+        param($m)
+        if (Get-Command Write-UILog -ErrorAction SilentlyContinue) { Write-UILog $m } else { Write-ActivityLog -Message $m -Level 'INFO' }
+    })
 
     Add-Type -AssemblyName PresentationFramework -ErrorAction SilentlyContinue
     Add-Type -AssemblyName System.Windows.Forms      -ErrorAction SilentlyContinue
@@ -411,7 +415,8 @@ function New-BulkAlarm {
         [Parameter()] [scriptblock]$ReportProgress = {}
     )
 
-    $cfg = Show-AlarmBuilderDialog -Log $Log
+    # Fenetre ouverte par la fenetre principale : son journal y est ecrit directement
+    $cfg = Invoke-ToolkitUiRequest -Command 'Show-AlarmBuilderDialog'
     if (-not $cfg) { & $Log $script:T.AL_Cancelled ; return }
 
     function New-OneAlarm {

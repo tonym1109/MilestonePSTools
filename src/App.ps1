@@ -486,7 +486,11 @@ $script:LogBrushes = @{
     SUCCESS = New-SolidBrush '#0F7B0F'
     ACTION  = New-SolidBrush '#005FB8'
     INFO    = New-SolidBrush '#1B1F24'
+    PROGRESS = New-SolidBrush '#5F6368'
 }
+# Ligne "vivante" du journal : reecrite par chaque message PROGRESS, figee des qu'une
+# ligne normale arrive (la suivante repart en dessous)
+$script:LogLiveRun = $null
 
 $script:LogScrollPending = $false
 function Invoke-LogAutoScroll {
@@ -507,6 +511,33 @@ function Write-UILog {
         Erreur a detailler dans le fichier (prioritaire sur la detection automatique).
     #>
     param([string]$Message, [string]$Level = 'INFO', [switch]$NoFile, [switch]$NoErrorDetail, $ErrorRecord)
+
+    if ($Level -eq 'PROGRESS') {
+        $text = "[$(Get-Date -Format 'HH:mm:ss')] $([char]0x27F3) $Message"
+        if ($script:LogLiveRun) { $script:LogLiveRun.Text = $text }
+        else {
+            $script:LogLiveRun = [System.Windows.Documents.Run]::new($text)
+            $script:LogLiveRun.Foreground = $script:LogBrushes.PROGRESS
+            $livePara = [System.Windows.Documents.Paragraph]::new($script:LogLiveRun)
+            $livePara.Margin     = [System.Windows.Thickness]::new(0)
+            $livePara.LineHeight = 20
+            $C.LogOutput.Document.Blocks.Add($livePara)
+        }
+        $script:LogScrollPending = $true
+        if ($script:UiThreadTaskRunning) {
+            $now = [Environment]::TickCount
+            if (($now - $script:LastUIPump) -ge 50) {
+                $script:LastUIPump = $now
+                Invoke-LogAutoScroll
+                [System.Windows.Threading.Dispatcher]::CurrentDispatcher.Invoke(
+                    [System.Windows.Threading.DispatcherPriority]::Render, [Action]{})
+            }
+        }
+        if (-not $NoFile) { Write-ActivityLog -Message $Message -Level 'DEBUG' -LogDirectory $script:Config.logDirectory }
+        return
+    }
+    # Une ligne normale fige la ligne vivante a sa place
+    $script:LogLiveRun = $null
 
     $run = [System.Windows.Documents.Run]::new("[$(Get-Date -Format 'HH:mm:ss')] $Message")
     $run.Foreground = if ($script:LogBrushes.ContainsKey($Level)) { $script:LogBrushes[$Level] } else { $script:LogBrushes.INFO }
@@ -586,6 +617,14 @@ $script:ReportProgress = {
     if ($running) { $running.LastActivityAt = Get-Date }
     Set-UIProgress -Current $Current -Total $Total
     Update-UiNow
+}
+
+# Element en cours (mode classique) : ligne vivante du journal
+$script:ReportItem = {
+    param([string]$Text)
+    $running = Get-RunningToolkitTask -Queue $script:TaskQueue
+    if ($running) { Set-ToolkitTaskActivity -Target $running -Message $Text }
+    Write-UILog -Message $Text -Level 'PROGRESS'
 }
 
 # Etape en cours (mode classique ; en arriere-plan, le runspace a la sienne) : $null = effacer
@@ -847,7 +886,15 @@ function Update-TaskPanel {
             $text = if ($live.Activity) {
                 if ($live.StepSince) { "$($live.Activity) ($($live.StepSince))" } else { $live.Activity }
             } else { '' }
-            if ($live.Stale) {
+            if ($cancelling) {
+                # Annulation : l'action s'arrete au prochain point de controle, sinon arret force
+                $left = $null
+                if ($script:TaskEngine -and $script:TaskEngine.CancelClock) {
+                    $left = [int][Math]::Max(0, [Math]::Ceiling($script:ToolkitTaskCancelGraceSeconds - $script:TaskEngine.CancelClock.Elapsed.TotalSeconds))
+                }
+                $text = if ($null -ne $left) { $script:T.TK_CancelCountdown -f $left } else { $script:T.TK_CancelWaiting }
+            }
+            elseif ($live.Stale) {
                 $text = (($text, ($script:T.TK_LiveStale -f $live.Idle)) | Where-Object { $_ }) -join "`n"
             }
             $v.LiveText.Text = $text
@@ -895,6 +942,7 @@ function Invoke-TaskPanelAction {
 
 function Request-TaskCancel {
     # Annule la tache EN COURS (les taches en attente restent dans la file)
+    if (-not $script:CancelRequested) { Write-UILog $script:T.TK_CancelRequested 'WARN' }
     $script:CancelRequested = $true
     # Demarre aussi le compte a rebours : si l'action n'obeit pas, arret force (voir minuterie)
     if ($script:TaskEngine -and $script:TaskEngine.Phase -eq 'Running') { Request-ToolkitEngineCancel -Engine $script:TaskEngine }
@@ -1107,7 +1155,13 @@ function Update-TaskEngineTick {
     try {
         $engine = $script:TaskEngine
         $sync   = $engine.Sync
-        foreach ($m in (Get-ToolkitTaskMessage -Sync $sync)) { Write-UILog -Message $m.Text -Level $m.Level -NoFile }
+        foreach ($m in (Select-ToolkitDisplayMessage (Get-ToolkitTaskMessage -Sync $sync))) { Write-UILog -Message $m.Text -Level $m.Level -NoFile }
+
+        # Fenetre de choix demandee par l'action : ouverte apres ce tick, sur ce fil
+        if ($sync.UiRequest -and -not $script:UiRequestBusy) {
+            $script:PendingUiRequest = $sync.UiRequest
+            $sync.UiRequest = $null
+        }
 
         $running = $engine.Task
         if ($running -and $engine.Phase -eq 'Running') {
@@ -1130,7 +1184,7 @@ function Update-TaskEngineTick {
             Update-TaskPanel
         }
         if ($wd -and $wd.Action -eq 'HardStop') {
-            foreach ($m in (Get-ToolkitTaskMessage -Sync $sync -Max 100000)) { Write-UILog -Message $m.Text -Level $m.Level -NoFile }
+            foreach ($m in (Select-ToolkitDisplayMessage (Get-ToolkitTaskMessage -Sync $sync -Max 100000))) { Write-UILog -Message $m.Text -Level $m.Level -NoFile }
             $r = $wd.Report
             Write-UILog ($script:T.TK_HardStop -f $r.Task.Name, $script:ToolkitTaskCancelGraceSeconds) 'WARN'
             Write-ActivityLog ("Arret force de '{0}' (delai depasse : {1}, runspace recree : {2})" -f $r.Task.Name, $r.TimedOut, $r.Recycled) -Level 'WARN'
@@ -1148,7 +1202,7 @@ function Update-TaskEngineTick {
         $report = Receive-ToolkitTaskEngine -Engine $engine
         if (-not $report) { return }
         # Derniers messages ecrits juste avant la fin
-        foreach ($m in (Get-ToolkitTaskMessage -Sync $sync -Max 100000)) { Write-UILog -Message $m.Text -Level $m.Level -NoFile }
+        foreach ($m in (Select-ToolkitDisplayMessage (Get-ToolkitTaskMessage -Sync $sync -Max 100000))) { Write-UILog -Message $m.Text -Level $m.Level -NoFile }
         if ($script:LogDebugEnabled) {
             foreach ($v in $report.Verbose)  { Write-ActivityLog "[arriere-plan] $v" -Level 'DEBUG' }
             foreach ($w in $report.Warnings) { Write-ActivityLog "[arriere-plan] AVERTISSEMENT : $w" -Level 'DEBUG' }
@@ -1174,6 +1228,44 @@ function Update-TaskEngineTick {
     }
     catch { Write-ToolkitErrorLog $_ -Context 'Minuterie des taches' }
     finally { $script:InTaskTick = $false }
+    # Hors du tick : la fenetre de choix est modale, la minuterie continue de tourner
+    # pendant qu'elle est ouverte (journal, panneau des taches, annulation)
+    if ($script:PendingUiRequest) {
+        $req = $script:PendingUiRequest
+        $script:PendingUiRequest = $null
+        if (-not ($script:TaskEngine -and $script:TaskEngine.Phase -eq 'Running')) { return }   # tache deja terminee
+        Invoke-UiRequestForTask -Request $req -Sync $script:TaskEngine.Sync
+    }
+}
+
+$script:PendingUiRequest = $null
+$script:UiRequestBusy    = $false
+function Invoke-UiRequestForTask {
+    <#
+    .SYNOPSIS
+        Ouvre, sur le fil de la fenetre principale, la fenetre de choix demandee par
+        l'action en arriere-plan (voir Invoke-ToolkitUiRequest) et lui renvoie la reponse.
+    #>
+    param([Parameter(Mandatory)] $Request, $Sync)
+    if ($Request.Command -notin $script:ToolkitUiRequestCommands) {
+        if ($Sync) { $Sync.UiResponse = @{ Id = $Request.Id; Result = $null; Error = "Fenetre non autorisee : $($Request.Command)" } }
+        return
+    }
+    $script:UiRequestBusy = $true
+    $response = @{ Id = $Request.Id; Result = $null; Error = $null }
+    try {
+        $arguments = if ($Request.Arguments) { $Request.Arguments } else { @{} }
+        $response.Result = & $Request.Command @arguments
+    }
+    catch {
+        Write-ToolkitErrorLog $_ -Context "Fenetre de choix ($($Request.Command))"
+        $response.Error = $_.Exception.Message
+    }
+    finally {
+        $script:UiRequestBusy = $false
+        # La tache a pu etre annulee ou arretee pendant que la fenetre etait ouverte
+        if ($Sync) { $Sync.UiResponse = $response }
+    }
 }
 
 $script:TaskTimer = [System.Windows.Threading.DispatcherTimer]::new()
@@ -1689,7 +1781,7 @@ $C.DbDetailServers.AddHandler([System.Windows.Controls.Primitives.ButtonBase]::C
     })
 
 # --- Journal
-$C.BtnClearLog.Add_Click({ $C.LogOutput.Document.Blocks.Clear() })
+$C.BtnClearLog.Add_Click({ $C.LogOutput.Document.Blocks.Clear(); $script:LogLiveRun = $null })
 
 # --- Diagnostic : dossier des journaux et pack a envoyer pour analyse
 $C.BtnLogFolder.Add_Click({
@@ -1774,6 +1866,8 @@ $C.BtnOutputDir.Add_Click({
 function Open-SettingsDialog {
     if (-not $C.BtnSettings.IsEnabled) { return }
     $result = Show-SettingsWindow -AppRoot $script:AppRoot -Settings $script:Settings -Owner $script:Window
+    # Mise a jour trouvee depuis "A propos" : bandeau de l'accueil
+    if ($script:PendingUpdate) { Show-UpdateBanner }
     if ($result) {
         $script:Settings = $result
         Update-RuntimeConfig

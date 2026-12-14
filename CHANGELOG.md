@@ -1,5 +1,25 @@
 ﻿# Release Notes
 
+## v5.4.1
+> Fenêtres de choix fiables (plus de tâche « en cours » sans fin), annulation visible, journal plus lisible, inventaire sans Excel réparé, « À propos » enrichi.
+
+### Fenêtres de choix et annulation
+- Les fenêtres ouvertes par une action (choix des colonnes de l'inventaire, choix des dossiers caméras, création d'alarmes) s'ouvrent désormais depuis la fenêtre principale, et non plus depuis la tâche en arrière-plan. En les fermant, la tâche se termine normalement au lieu de rester « en cours » indéfiniment.
+- Pendant que la fenêtre est ouverte, le panneau des tâches indique « En attente de votre choix ».
+- Annuler : une ligne « Annulation demandée » apparaît dans le journal, et le panneau affiche le compte à rebours avant l'arrêt forcé (15 s au lieu de 30) si l'action ne s'arrête pas d'elle-même.
+
+### Journal
+- Une seule ligne qui se met à jour (⟳ [37/250] Caméra…) au lieu d'une ligne par caméra : inventaire, captures, préréglages PTZ, statistiques. Avertissements et erreurs restent en lignes complètes. Le détail caméra par caméra reste dans le fichier journal en mode « Journal détaillé ».
+
+### Inventaire Excel sur un PC sans Excel
+- La raison exacte d'un échec du fichier Excel est maintenant écrite dans le journal (au lieu de « Sous-processus Excel code N »).
+- Un fichier CSV est toujours écrit à côté de l'Excel. Si l'Excel n'a pas pu être créé, les captures sont copiées dans un dossier `…_captures` et le CSV donne le nom de chaque image ; « Ouvrir le résultat » ouvre alors le CSV.
+- Création de l'Excel sans Excel testée automatiquement sur Windows (3 feuilles, images, en-têtes accentués) ; corrections : lettres de colonnes au-delà de Z, en-têtes en double, lancement sans profil PowerShell.
+
+### À propos (Paramètres)
+- Bouton « Rechercher une mise à jour » : indique si vous avez la dernière version, sinon propose « Télécharger la version X » (lien GitHub) et « Voir les nouveautés ». Pas d'installation automatique.
+- Versions des modules PowerShell utilisés (MilestonePSTools, MipSdkRedist, ImportExcel, Windows PowerShell) avec leur origine, en orange si la version diffère de celle fournie avec l'outil. Bouton « Copier » pour un ticket de support.
+
 ## v5.4.0
 > Accueil plus détaillé : les cartes « Serveurs » et « Licences » s'ouvrent sur un panneau de détail.
 

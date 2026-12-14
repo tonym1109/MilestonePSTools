@@ -66,8 +66,8 @@
         $status = Get-SnapshotResultStatus $r
         if ($status -eq 'Ok') {
             $count.Received++
-            # Une ligne par camera : on voit l'action avancer en direct
-            & $Log ($script:T.SA_LogOk -f $count.Received, $total, $name)
+            # Ligne de progression qui se met a jour : on voit l'action avancer sans noyer le journal
+            Write-ToolkitItemProgress ($script:T.SA_LogOk -f $count.Received, $total, $name) -Log $Log
         }
         else {
             $count.Errors++
@@ -83,7 +83,7 @@
         param($done, $count)
         & $ReportProgress ($skipped + $done) $total
         if (Test-ToolkitProgressStep -Done $done -Total $count) {
-            & $Log ($script:T.PAR_LogProgress -f $done, $count, [int](100 * $done / [Math]::Max(1, $count)))
+            Write-ToolkitItemProgress ($script:T.PAR_LogProgress -f $done, $count, [int](100 * $done / [Math]::Max(1, $count))) -Log $Log
         }
     }
     & $ReportProgress $skipped $total

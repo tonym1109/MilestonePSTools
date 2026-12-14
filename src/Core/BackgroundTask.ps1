@@ -225,6 +225,8 @@ function Reset-ToolkitTaskSync {
     $Sync.ErrorMessage     = $null
     $Sync.CancelMessage    = $null
     $Sync.Status           = 'Idle'
+    $Sync.UiRequest        = $null
+    $Sync.UiResponse       = $null
     $Sync.Step             = $null
     $Sync.StepStartedAt    = $null
     $Sync.LastMessage      = $null
@@ -330,6 +332,90 @@ function Get-ToolkitTaskMessage {
     return , $list.ToArray()
 }
 
+function Select-ToolkitDisplayMessage {
+    <#
+    .SYNOPSIS
+        Pure : retire d'un lot de messages les lignes de progression (niveau PROGRESS)
+        aussitot remplacees par une autre ligne de progression. Seule la derniere d'une
+        suite est affichee : la fenetre ne redessine pas des centaines de fois la meme ligne.
+    #>
+    param([AllowNull()] [AllowEmptyCollection()] [object[]]$Messages)
+    $list = @($Messages | Where-Object { $_ })
+    $out = [System.Collections.Generic.List[object]]::new()
+    for ($i = 0; $i -lt $list.Count; $i++) {
+        $isProgress = $list[$i].Level -eq 'PROGRESS'
+        $nextIsProgress = ($i + 1 -lt $list.Count) -and $list[$i + 1].Level -eq 'PROGRESS'
+        if ($isProgress -and $nextIsProgress) { continue }
+        $out.Add($list[$i])
+    }
+    return , $out.ToArray()
+}
+
+function Write-ToolkitItemProgress {
+    <#
+    .SYNOPSIS
+        Element en cours d'une action ("[37/250] Cam Entree") : une seule ligne du journal
+        qui se met a jour (canal $script:ReportItem), au lieu d'une ligne par element.
+        Sans ce canal (tests, ancien appelant), le texte part dans le journal normal.
+    #>
+    param([Parameter(Mandatory)] [AllowEmptyString()] [string]$Text, [scriptblock]$Log)
+    if ($script:ReportItem) {
+        try { & $script:ReportItem $Text; return } catch { Write-Verbose "$_" }
+    }
+    if ($Log) { & $Log $Text }
+}
+
+# Fenetres de choix autorisees a etre ouvertes par la fenetre principale pour le compte
+# d'une action en arriere-plan (liste fermee : rien d'autre ne peut etre demande)
+$script:ToolkitUiRequestCommands = @('Show-ExportColumnSelector', 'Show-CameraGroupSelector', 'Show-AlarmBuilderDialog')
+
+function Invoke-ToolkitUiRequest {
+    <#
+    .SYNOPSIS
+        Ouvre une fenetre de choix et renvoie son resultat ($null si fermee ou annulee).
+    .DESCRIPTION
+        Pourquoi : une fenetre ouverte depuis le fil d'arriere-plan, rattachee a la fenetre
+        principale (autre fil), pouvait bloquer ce fil a sa fermeture : la tache restait
+        "en cours" sans fin et ne pouvait plus etre annulee. En arriere-plan, la demande
+        est donc deposee dans l'objet partage ; la fenetre principale ouvre la fenetre sur
+        SON fil et renvoie la reponse. Ici on attend, en surveillant l'annulation.
+        En mode classique (ou dans les tests), la fonction est appelee directement.
+    .PARAMETER Arguments
+        Donnees simples uniquement (textes, nombres, tables, objets de donnees) : jamais de
+        bloc de script, qui ne peut pas changer de fil.
+    #>
+    param(
+        [Parameter(Mandatory)] [ValidateScript({ $_ -in $script:ToolkitUiRequestCommands })] [string]$Command,
+        [hashtable]$Arguments = @{},
+        [int]$PollMilliseconds = 100
+    )
+    $sync = $script:TaskSync
+    if (-not ($script:ToolkitInBackground -and $sync)) { return (& $Command @Arguments) }
+
+    $id = [guid]::NewGuid().ToString('N')
+    $sync.UiResponse = $null
+    $sync.UiRequest  = @{ Id = $id; Command = $Command; Arguments = $Arguments }
+    $stepText = if ($script:T -and $script:T['TK_WaitingDialog']) { $script:T['TK_WaitingDialog'] } else { 'En attente de votre choix' }
+    Set-ToolkitTaskActivity -Target $sync -Step $stepText
+    try {
+        while ($true) {
+            $resp = $sync.UiResponse
+            if ($resp -and $resp.Id -eq $id) {
+                $sync.UiResponse = $null
+                if ($resp.Error) { throw "$($resp.Error)" }
+                return $resp.Result
+            }
+            if ($sync.CancelRequested) {
+                $sync.UiRequest = $null
+                return $null
+            }
+            Start-Sleep -Milliseconds $PollMilliseconds
+            $sync.LastActivityAt = Get-Date   # attente normale : pas d'alerte "aucune nouvelle"
+        }
+    }
+    finally { Set-ToolkitTaskActivity -Target $sync -ClearStep }
+}
+
 function Get-ToolkitMessageLevel {
     <#
     .SYNOPSIS
@@ -388,6 +474,14 @@ $script:ReportStep = {
     param([string]$Text)
     if ($Text) { Set-ToolkitTaskActivity -Target $script:TaskSync -Step $Text }
     else { Set-ToolkitTaskActivity -Target $script:TaskSync -ClearStep }
+}
+# Element en cours : une ligne du journal qui se met a jour (niveau PROGRESS) ; le
+# detail ligne par ligne reste dans le fichier en DEBUG (mode "Journal detaille")
+$script:ReportItem = {
+    param([string]$Text)
+    if (Get-Command Write-ActivityLog -ErrorAction SilentlyContinue) { Write-ActivityLog -Message $Text -Level 'DEBUG' }
+    Add-ToolkitTaskMessage -Sync $script:TaskSync -Message $Text -Level 'PROGRESS'
+    Set-ToolkitTaskActivity -Target $script:TaskSync -Message $Text
 }
 $logCallback = {
     param([string]$Message)
@@ -617,7 +711,7 @@ function Receive-ToolkitTaskEngine {
 # Le meme arret force s'applique quand l'utilisateur clique "Annuler" et que l'action
 # n'en tient pas compte.
 
-$script:ToolkitTaskCancelGraceSeconds   = 30     # delai laisse a l'action pour s'arreter seule
+$script:ToolkitTaskCancelGraceSeconds   = 15     # delai laisse a l'action pour s'arreter seule
 $script:ToolkitTaskStopWaitMilliseconds = 2000   # attente de PowerShell.Stop() avant d'abandonner le fil
 $script:ToolkitRetiredEngines = [System.Collections.Generic.List[object]]::new()
 
@@ -867,6 +961,9 @@ foreach ($f in $ActionFiles) { . (Join-Path $SrcPath "Actions/$f.ps1") }
 foreach ($m in $ModulePaths) {
     if ($m) { Import-Module $m -ErrorAction Stop -WarningAction SilentlyContinue | Out-Null }
 }
+# Les fenetres de choix ne s'ouvrent JAMAIS dans ce fil : elles sont demandees a la
+# fenetre principale (Invoke-ToolkitUiRequest)
+$script:ToolkitInBackground = $true
 # Assemblys des boites de dialogue (Windows uniquement ; deja chargees dans le processus)
 if ([System.Environment]::OSVersion.Platform -eq 'Win32NT') {
     try { Add-Type -AssemblyName PresentationFramework, PresentationCore, WindowsBase, System.Windows.Forms }
