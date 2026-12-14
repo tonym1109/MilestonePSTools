@@ -40,7 +40,9 @@ function Get-CameraModelList {
             $hardware.Add($hw)
         }
     }
-    $cameras = @(Measure-VmsCall 'Groupes par modele / Get-VmsCamera' { Get-VmsCameraAllCompat -ErrorAction Stop })
+    # Cameras ACTIVES uniquement (comportement historique de l'action) : on ne modifie pas
+    # les groupes de cameras desactivees sans que l'utilisateur l'ait demande.
+    $cameras = @(Measure-VmsCall 'Groupes par modele / Get-VmsCamera' { Get-VmsCamera -ErrorAction Stop })
     return @(ConvertTo-CameraModelList -Cameras $cameras -Hardware $hardware.ToArray())
 }
 
