@@ -51,6 +51,8 @@ function Show-SettingsWindow {
     $c.BtnOpenLogs.Content    = $script:T.ST_OpenLogs
     $c.LblTaskTimeout.Text    = $script:T.ST_TaskTimeout
     $c.LblTaskTimeoutHint.Text = $script:T.ST_TaskTimeoutHint
+    $c.LblParallelism.Text     = $script:T.ST_Parallelism
+    $c.LblParallelismHint.Text = $script:T.ST_ParallelismHint
     $c.LblSecDashboard.Text   = $script:T.ST_SecDashboard
     $c.ChkDbRefresh.Content   = $script:T.ST_DbRefresh
     $c.ChkDbRetention.Content = $script:T.ST_DbRetention
@@ -107,6 +109,8 @@ function Show-SettingsWindow {
         $c.ChkBackgroundTasks.IsChecked = $s.backgroundTasks
         # Cle ajoutee en v5.2 : repli a 60 min si un ancien objet de parametres ne l'a pas
         $c.TxtTaskTimeout.Text     = if ($s.Contains('taskTimeoutMinutes')) { "$($s.taskTimeoutMinutes)" } else { '60' }
+        # Cle ajoutee apres la v5.2 : repli a 4 si un ancien objet de parametres ne l'a pas
+        $c.TxtParallelism.Text     = if ($s.Contains('parallelism')) { "$($s.parallelism)" } else { '4' }
         $c.ChkDbRefresh.IsChecked  = $s.dashboard.refreshOnStart
         $c.ChkDbRetention.IsChecked = $s.dashboard.includeRetention
         $c.TxtDbLicDays.Text       = "$($s.dashboard.licenseWarningDays)"
@@ -158,9 +162,12 @@ function Show-SettingsWindow {
     $script:_ST_Result = $null
     $c.BtnSave.Add_Click({
         # Champs numeriques : on refuse une saisie non numerique plutot que de la corriger en silence
-        $lic = 0; $ret = 0; $timeout = 0
+        $lic = 0; $ret = 0; $timeout = 0; $parallel = 0
         if (-not [int]::TryParse($c.TxtTaskTimeout.Text, [ref]$timeout) -or $timeout -lt 0 -or $timeout -gt 1440) {
             Show-ToolkitMessage -Text ($script:T.ST_InvalidNumber -f $script:T.ST_TaskTimeout) -Icon Warning -Owner $win | Out-Null; return
+        }
+        if (-not [int]::TryParse($c.TxtParallelism.Text, [ref]$parallel) -or $parallel -lt 1 -or $parallel -gt 16) {
+            Show-ToolkitMessage -Text ($script:T.ST_InvalidNumber -f $script:T.ST_Parallelism) -Icon Warning -Owner $win | Out-Null; return
         }
         if (-not [int]::TryParse($c.TxtDbLicDays.Text, [ref]$lic)) {
             Show-ToolkitMessage -Text ($script:T.ST_InvalidNumber -f $script:T.ST_DbLicDays) -Icon Warning -Owner $win | Out-Null; return
@@ -184,6 +191,7 @@ function Show-SettingsWindow {
         $new.debugLogging    = [bool]$c.ChkDebugLog.IsChecked
         $new.backgroundTasks = [bool]$c.ChkBackgroundTasks.IsChecked
         $new['taskTimeoutMinutes'] = $timeout
+        $new['parallelism']        = $parallel
         $new.dashboard.refreshOnStart       = [bool]$c.ChkDbRefresh.IsChecked
         $new.dashboard.includeRetention     = [bool]$c.ChkDbRetention.IsChecked
         $new.dashboard.licenseWarningDays   = $lic

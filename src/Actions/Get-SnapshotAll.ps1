@@ -35,52 +35,67 @@
     # Horodatage dans le nom : une nouvelle capture n'ecrase pas la precedente
     $stamp = '_' + $(if ($SnapshotTime) { $SnapshotTime } else { Get-Date }).ToString('yyyy-MM-dd_HH-mm-ss')
 
-    $received = 0
-    $errors   = 0
+    # Compteurs dans une table : ils sont modifies depuis les rappels d'Invoke-ToolkitParallel
+    $count    = @{ Received = 0; Errors = 0 }
     $skipped  = 0
+    $clock    = [System.Diagnostics.Stopwatch]::StartNew()
 
-    for ($i = 0; $i -lt $cameras.Count; $i++) {
-        $cam = $cameras[$i]
-
-        # Annulation verifiee entre chaque camera
-        if (& $Cancel) { & $Log $script:T.SA_LogCancelled ; break }
-
+    # 1. Tri (rapide, sans serveur) : cameras a ignorer d'un cote, captures de l'autre
+    $work = [System.Collections.Generic.List[object]]::new()
+    foreach ($cam in $cameras) {
         $skip = Get-SnapshotSkipReason -Camera $cam -StateById $stateById -SkipOffline
         if ($skip) {
             $skipped++
             & $Log ($script:T.SNAP_LogSkipped -f $cam.Name, $(if ($skip -eq 'Offline') { $script:T.SNAP_Offline } else { $script:T.SNAP_Disabled }))
-            & $ReportProgress ($i + 1) $total
             continue
         }
-
         # Nom de fichier = nom + Id court : deux cameras homonymes (sites multi-serveurs)
         # ne s'ecrasent plus l'une l'autre.
-        $snapParams = @{
-            Behavior = $behavior
-            Quality  = $quality
-            Save     = $true
-            Path     = $snapshotDir
-            FileName = (Get-CameraFileName -Name $cam.Name -Id "$($cam.Id)" -Suffix $stamp)
-        }
-        if ($SnapshotTime) { $snapParams['Time'] = $SnapshotTime }
-        $sw = [System.Diagnostics.Stopwatch]::StartNew()
-        try {
-            $cam | Get-Snapshot @snapParams @timeoutParams -ErrorAction Stop | Out-Null
-            $received++
-            & $Log ($script:T.SA_LogOk -f $received, $total, $cam.Name)
-        } catch {
-            $errors++
-            & $Log ($script:T.SA_LogError -f $cam.Name, $_)
-        }
-        if ($sw.Elapsed.TotalSeconds -ge $script:SnapshotTimeoutSeconds) {
-            Write-ActivityLog ("Capture lente : '{0}' ({1:N0} s)" -f $cam.Name, $sw.Elapsed.TotalSeconds) -Level 'WARN'
-        }
-
-        & $ReportProgress ($i + 1) $total
+        $work.Add(@{ Camera = $cam; Recorder = ''; FileName = (Get-CameraFileName -Name $cam.Name -Id "$($cam.Id)" -Suffix $stamp) })
     }
+
+    # 2. Captures, plusieurs cameras a la fois (parametre "parallelism")
+    $snap = @{ Behavior = $behavior; Quality = $quality }
+    if ($SnapshotTime) { $snap['Timestamp'] = $SnapshotTime }
+    foreach ($k in $timeoutParams.Keys) { $snap[$k] = $timeoutParams[$k] }
+    $shared = @{ Mode = 'Save'; Folder = $snapshotDir; Snap = $snap; Tracker = $null }
+
+    $onResult = {
+        param($r)
+        $name = $r.Item.Camera.Name
+        $status = Get-SnapshotResultStatus $r
+        if ($status -eq 'Ok') {
+            $count.Received++
+            # Succes : journal detaille seulement (la fenetre garde les problemes + un resume)
+            Write-ActivityLog ($script:T.SA_LogOk -f $count.Received, $total, $name) -Level 'DEBUG'
+        }
+        else {
+            $count.Errors++
+            $why = if ($r.Error) { $r.Error } else { $status }
+            & $Log ($script:T.SA_LogError -f $name, $why)
+        }
+        if ($r.Seconds -ge $script:SnapshotTimeoutSeconds) {
+            Write-ActivityLog ("Capture lente : '{0}' ({1:N0} s)" -f $name, $r.Seconds) -Level 'WARN'
+        }
+    }
+    $workTotal = $work.Count
+    $onProgress = {
+        param($done, $count)
+        & $ReportProgress ($skipped + $done) $total
+        if (Test-ToolkitProgressStep -Done $done -Total $count) {
+            & $Log ($script:T.PAR_LogProgress -f $done, $count, [int](100 * $done / [Math]::Max(1, $count)))
+        }
+    }
+    & $ReportProgress $skipped $total
+    $results = @(Invoke-ToolkitParallel -InputObject $work.ToArray() -ScriptBlock (Get-SnapshotWorkScript) -Arguments $shared `
+        -ThrottleLimit (Get-ToolkitParallelism -Config $Config) -Modules (Get-ToolkitParallelModulePath) `
+        -Cancel $Cancel -OnResult $onResult -OnProgress $onProgress -Name 'Captures')
+    if ((& $Cancel) -and $results.Count -lt $workTotal) { & $Log $script:T.SA_LogCancelled }
+    Write-ToolkitPhaseDuration -Action 'Captures' -Phase 'total' -Stopwatch $clock -Count $results.Count
+
     if ($skipped -gt 0) { & $Log ($script:T.SNAP_LogSkippedTotal -f $skipped) }
 
-    $msg = if ($errors -gt 0) { $script:T.SA_LogDoneErr -f $received, $errors, $snapshotDir }
-           else                { $script:T.SA_LogDone    -f $received, $snapshotDir }
+    $msg = if ($count.Errors -gt 0) { $script:T.SA_LogDoneErr -f $count.Received, $count.Errors, $snapshotDir }
+           else                      { $script:T.SA_LogDone    -f $count.Received, $snapshotDir }
     & $Log $msg
 }

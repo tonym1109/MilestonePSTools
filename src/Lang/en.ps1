@@ -721,3 +721,11 @@ $script:T['Err_ExportCsv']          = 'ERROR: CSV export failed: {0}'
 # --- Optim A ---
 $script:T['LN_ModuleBelowRecommended'] = '{0} (version {1} recommended)'
 $script:T['GM_LogReadError']           = 'ERROR: unable to read cameras and models, no group changed: {0}'
+# --- Optim B ---
+$script:T['ST_Parallelism']       = 'Cameras processed at the same time (1 to 16)'
+$script:T['ST_ParallelismHint']   = 'Snapshots, statistics and video streams: several cameras are queried in parallel. 4 by default; 1 = one at a time (use it if the server is overloaded).'
+$script:T['PAR_LogProgress']      = 'Progress: {0}/{1} ({2} %)'
+$script:T['PAR_LogPartialErrors'] = 'WARNING: {0}: {1} error(s), details in the log. First: {2}'
+$script:T['RS_LogRecWarnCam']     = "  WARNING: Recording stats '{0}': {1}"
+$script:T['RS_LogMotWarnCam']     = "  WARNING: Motion stats '{0}': {1}"
+$script:T['RS_LogSummary']        = 'Done: {0} camera(s) analysed out of {1}.'

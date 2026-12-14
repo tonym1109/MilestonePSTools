@@ -439,17 +439,34 @@ function Export-HardwareReport {
         if ($activeColumns[$i].Name -eq 'ImagesRef')  { $refImgColIndex = $i + 1 }
     }
 
+    # Mesure des etapes (journal DEBUG) : collecte, flux, lecture, captures, Excel
+    $clockTotal = [System.Diagnostics.Stopwatch]::StartNew()
+    $parallelism = Get-ToolkitParallelism -Config $Config
+
     & $Log $script:T.EH_LogGenerating
+    # NB : -IncludeSnapshots / -IncludeRetentionInfo de Get-VmsCameraReport ne sont pas
+    # utilises : leurs captures sont redimensionnees (300 px, une camera a la fois) et
+    # leurs dates de retention etaient parfois vides avant la version 25.2.61.
+    $clock = [System.Diagnostics.Stopwatch]::StartNew()
     if ($includePassword) {
         $camReport = @(Get-VmsCameraReport -IncludePlainTextPassword)
     } else {
         $camReport = @(Get-VmsCameraReport)
     }
     $total = $camReport.Count
+    Write-ToolkitPhaseDuration -Action 'Inventaire' -Phase 'Get-VmsCameraReport' -Stopwatch $clock -Count $total
     & $Log ($script:T.EH_LogFound -f $total)
 
-    & $Log $script:T.EH_LogLoadCams
-    $vmsCameras   = @(Get-VmsCamera)
+    # Get-VmsCamera seulement si une colonne en a besoin (flux, retention, images) :
+    # les colonnes de base viennent toutes de Get-VmsCameraReport.
+    $needCameras = $needStreams -or $needRetention -or $includeSnapshots -or $includeSnapshotsJ7 -or $includeRefImages
+    $vmsCameras  = @()
+    if ($needCameras) {
+        & $Log $script:T.EH_LogLoadCams
+        $clock = [System.Diagnostics.Stopwatch]::StartNew()
+        $vmsCameras = @(Get-VmsCamera)
+        Write-ToolkitPhaseDuration -Action 'Inventaire' -Phase 'Get-VmsCamera' -Stopwatch $clock -Count $vmsCameras.Count
+    }
     # Index par Id (Guid) et non par nom : sur un site multi-serveurs, deux cameras
     # peuvent porter le meme nom (l'une ecrasait l'autre).
     $camResolver  = New-CameraKeyResolver -Cameras $vmsCameras
@@ -460,8 +477,9 @@ function Export-HardwareReport {
     $streamLookup = @{}
     if ($needStreams) {
         & $Log $script:T.EH_LogStreams
+        $clock = [System.Diagnostics.Stopwatch]::StartNew()
         try {
-            $allStreams = @($vmsCameras | Get-VmsCameraStream -Enabled -ErrorAction Stop)
+            $allStreams = @(Get-ToolkitCameraStream -Cameras $vmsCameras -Parallelism $parallelism -Cancel $Cancel)
 
             # Regroupe d'abord TOUS les flux par camera, puis identifie enregistre/live
             # de maniere INDEPENDANTE via les drapeaux de configuration reels — un meme
@@ -505,13 +523,15 @@ function Export-HardwareReport {
             & $Log ($script:T.EH_LogStreamsOk -f $allStreams.Count, $streamLookup.Count)
         }
         catch { & $Log ($script:T.EH_LogStreamsErr -f $_) }
+        Write-ToolkitPhaseDuration -Action 'Inventaire' -Phase 'flux' -Stopwatch $clock -Count $streamLookup.Count
     }
 
     $retentionLookup = @{}
     if ($needRetention) {
         & $Log $script:T.EH_LogPlayback
+        $clock = [System.Diagnostics.Stopwatch]::StartNew()
         try {
-            $playbackData = @($vmsCameras | Get-PlaybackInfo -Parallel -ErrorAction Stop)
+            $playbackData = @(Get-ToolkitPlaybackInfo -Cameras $vmsCameras -Log $Log)
             foreach ($pb in $playbackData) {
                 $name = $vmsCamByPath[$pb.Path]
                 if ($name) {
@@ -525,10 +545,12 @@ function Export-HardwareReport {
             & $Log ($script:T.EH_LogPlaybackOk -f $retentionLookup.Count)
         }
         catch { & $Log ($script:T.EH_LogPlaybackErr -f $_) }
+        Write-ToolkitPhaseDuration -Action 'Inventaire' -Phase 'lecture (retention)' -Stopwatch $clock -Count $retentionLookup.Count
     }
 
     # Dossier temporaire DEDIE a cet export (images + fichiers du sous-processus Excel,
     # qui peuvent contenir les mots de passe des cameras) : supprime dans le finally.
+    $clockExcel  = $null
     $workDir     = New-ToolkitTempFolder
     $snapPaths   = @{}
     $snapJ7Paths = @{}
@@ -539,7 +561,10 @@ function Export-HardwareReport {
         # ne peut pas la corrompre.)
         # Ignore les cameras desactivees (et hors ligne pour le live), applique un delai par
         # camera, saute les serveurs d'enregistrement qui ne repondent plus, verifie
-        # l'annulation entre chaque camera et fait avancer la barre de progression.
+        # l'annulation entre chaque resultat et fait avancer la barre de progression.
+        # Les captures se font a plusieurs en meme temps (Invoke-ToolkitParallel) ; le suivi
+        # des serveurs lents est mis a jour ICI, au fil des resultats, et consulte par les
+        # captures encore en attente.
         $captureAll = {
             param([string]$Folder, [nullable[datetime]]$At, [hashtable]$Paths)
             New-Item -Path $Folder -ItemType Directory -Force | Out-Null
@@ -548,45 +573,74 @@ function Export-HardwareReport {
             $timeoutPrm = Get-SnapshotTimeoutParameter -Parameters (Get-Command Get-Snapshot -ErrorAction SilentlyContinue).Parameters
             $tracker    = New-SnapshotRecorderTracker
             $snapTotal  = $camReport.Count
-            $done = 0; $recv = 0
+            $snapCount  = @{ Done = 0; Recv = 0 }
+            $snapClock  = [System.Diagnostics.Stopwatch]::StartNew()
+
+            # 1. Tri sans serveur : cameras ignorees / a capturer
+            $work = [System.Collections.Generic.List[object]]::new()
             foreach ($cam in $camReport) {
-                if (& $Cancel) { & $Log ($script:T.EH_LogSnapCancelled -f $done, $snapTotal); break }
-                $done++
-                & $ReportProgress $done $snapTotal
                 $key       = Resolve-CameraKey -Resolver $camResolver -Camera $cam
                 $vmsCamera = $vmsCamById[$key]
                 # Get-VmsCamera ne renvoie que les cameras actives : absente = desactivee
                 $skip = if (-not $vmsCamera) { 'Disabled' } else { Get-SnapshotSkipReason -Camera $vmsCamera -StateById $stateById -SkipOffline:$live }
-                $recorder = "$($cam.RecorderName)"
-                if (-not $skip -and (Test-SnapshotRecorderBlocked -Tracker $tracker -Recorder $recorder)) { $skip = 'Recorder' }
                 if ($skip) {
-                    $why = switch ($skip) { 'Offline' { $script:T.SNAP_Offline } 'Recorder' { $script:T.SNAP_RecorderDown } default { $script:T.SNAP_Disabled } }
+                    $snapCount.Done++
+                    $why = if ($skip -eq 'Offline') { $script:T.SNAP_Offline } else { $script:T.SNAP_Disabled }
                     & $Log ($script:T.SNAP_LogSkipped -f $cam.Name, $why)
                     continue
                 }
+                $work.Add(@{
+                    Camera   = $vmsCamera
+                    Name     = "$($cam.Name)"
+                    Key      = $key
+                    Recorder = "$($cam.RecorderName)"
+                    FilePath = (Join-Path $Folder (Get-CameraFileName -Name $cam.Name -Id $key))
+                })
+            }
+            & $ReportProgress $snapCount.Done $snapTotal
 
-                $filePath = Join-Path $Folder (Get-CameraFileName -Name $cam.Name -Id $key)
-                $sw = [System.Diagnostics.Stopwatch]::StartNew()
-                $ok = $false
-                try {
-                    $snap = if ($live) { $vmsCamera | Get-Snapshot -Behavior GetEnd -Quality $quality @timeoutPrm -ErrorAction Stop }
-                            else       { $vmsCamera | Get-Snapshot -Behavior GetNearest -Time $At -Quality $quality @timeoutPrm -ErrorAction Stop }
-                    if ($snap -and $snap.Bytes -and $snap.Bytes.Length -gt 0) {
-                        [System.IO.File]::WriteAllBytes($filePath, $snap.Bytes)
-                        $Paths[$key] = $filePath
-                        $recv++; $ok = $true
-                        & $Log ($script:T.EH_LogSnapOk -f $recv, $snapTotal, $cam.Name)
-                    } else {
-                        & $Log ($script:T.EH_LogSnapEmpty -f $cam.Name)
+            # 2. Captures en parallele
+            $snap = @{ Quality = $quality }
+            if ($live) { $snap['Behavior'] = 'GetEnd' } else { $snap['Behavior'] = 'GetNearest'; $snap['Timestamp'] = $At }
+            foreach ($k in $timeoutPrm.Keys) { $snap[$k] = $timeoutPrm[$k] }
+            $shared = @{ Mode = 'Bytes'; Folder = $Folder; Snap = $snap; Tracker = $tracker }
+
+            $onResult = {
+                param($r)
+                $it     = $r.Item
+                $status = Get-SnapshotResultStatus $r
+                $snapCount.Done++
+                switch ($status) {
+                    'Ok' {
+                        $Paths[$it.Key] = $it.FilePath
+                        $snapCount.Recv++
+                        # Succes : journal detaille seulement
+                        Write-ActivityLog ($script:T.EH_LogSnapOk -f $snapCount.Recv, $snapTotal, $it.Name) -Level 'DEBUG'
                     }
-                } catch {
-                    & $Log ($script:T.EH_LogSnapErr -f $cam.Name, $_)
+                    'Recorder' { & $Log ($script:T.SNAP_LogSkipped -f $it.Name, $script:T.SNAP_RecorderDown) }
+                    'Empty'    { & $Log ($script:T.EH_LogSnapEmpty -f $it.Name) }
+                    default    { & $Log ($script:T.EH_LogSnapErr -f $it.Name, $r.Error) }
                 }
-                if (Add-SnapshotRecorderResult -Tracker $tracker -Recorder $recorder -ElapsedSeconds $sw.Elapsed.TotalSeconds -Success $ok) {
-                    & $Log ($script:T.SNAP_LogRecorderDown -f $recorder, $tracker.MaxSlow)
+                if ($status -ne 'Recorder' -and
+                    (Add-SnapshotRecorderResult -Tracker $tracker -Recorder $it.Recorder -ElapsedSeconds $r.Seconds -Success ($status -eq 'Ok'))) {
+                    & $Log ($script:T.SNAP_LogRecorderDown -f $it.Recorder, $tracker.MaxSlow)
+                }
+                & $ReportProgress $snapCount.Done $snapTotal
+            }
+            $onProgress = {
+                param($done, $count)
+                if (Test-ToolkitProgressStep -Done $done -Total $count) {
+                    & $Log ($script:T.PAR_LogProgress -f $done, $count, [int](100 * $done / [Math]::Max(1, $count)))
                 }
             }
+            $results = @(Invoke-ToolkitParallel -InputObject $work.ToArray() -ScriptBlock (Get-SnapshotWorkScript) -Arguments $shared `
+                -ThrottleLimit $parallelism -Modules (Get-ToolkitParallelModulePath) `
+                -Cancel $Cancel -OnResult $onResult -OnProgress $onProgress -Name 'Captures inventaire')
+            if ((& $Cancel) -and $results.Count -lt $work.Count) {
+                & $Log ($script:T.EH_LogSnapCancelled -f $snapCount.Done, $snapTotal)
+            }
             & $Log ($script:T.EH_LogSnapsDone -f $Paths.Count, $snapTotal)
+            Write-ToolkitPhaseDuration -Action 'Inventaire' -Phase ("captures " + $(if ($live) { 'live' } else { 'J-7' })) -Stopwatch $snapClock -Count $results.Count
         }
 
         $quality = $Config.snapshotQuality
@@ -624,7 +678,7 @@ function Export-HardwareReport {
                 }
                 if ($match) {
                     $refImgPaths[$key] = $match.FullName
-                    & $Log ($script:T.EH_LogSnapOk -f $refImgPaths.Count, $refTotal, $cam.Name)
+                    Write-ActivityLog ($script:T.EH_LogSnapOk -f $refImgPaths.Count, $refTotal, $cam.Name) -Level 'DEBUG'
                 } else {
                     & $Log ($script:T.EH_LogRefImgMissing -f $cam.Name)
                 }
@@ -632,6 +686,7 @@ function Export-HardwareReport {
             & $Log ($script:T.EH_LogRefImagesDone -f $refImgPaths.Count, $refTotal)
         }
 
+        $clockExcel = [System.Diagnostics.Stopwatch]::StartNew()
         $xlsxPath = New-OutputFilePath -Directory $Config.outputDirectory `
             -FileName $script:T.XL_FileName -Timestamp:([bool]$Config.timestampFiles)
 
@@ -945,7 +1000,11 @@ try {
                 $count++
                 $camOnSheet++
                 & $ReportProgress $count $total
-                & $Log ($script:T.EH_LogCamRow -f $count, $total, $cam.Name)
+                # Une ligne par camera : journal detaille ; la fenetre recoit un resume tous les 10 %
+                Write-ActivityLog ($script:T.EH_LogCamRow -f $count, $total, $cam.Name) -Level 'DEBUG'
+                if (Test-ToolkitProgressStep -Done $count -Total $total) {
+                    & $Log ($script:T.PAR_LogProgress -f $count, $total, [int](100 * $count / [Math]::Max(1, $total)))
+                }
 
                 $values = Get-CameraRowValues $cam $streamLookup $retentionLookup $includePassword (Resolve-CameraKey -Resolver $camResolver -Camera $cam)
 
@@ -1014,6 +1073,8 @@ try {
         }
     }
     finally {
+        if ($clockExcel) { Write-ToolkitPhaseDuration -Action 'Inventaire' -Phase 'Excel' -Stopwatch $clockExcel -Count $total }
+        Write-ToolkitPhaseDuration -Action 'Inventaire' -Phase 'total' -Stopwatch $clockTotal -Count $total
         # Toujours execute (succes, erreur, annulation, arret force) : images et JSON
         # (mots de passe eventuels) ne doivent pas rester dans %TEMP%.
         if (-not (Remove-ToolkitTempFolder -Path $workDir)) {
