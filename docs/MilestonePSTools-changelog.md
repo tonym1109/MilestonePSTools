@@ -3,6 +3,8 @@
 > Aide-mémoire tenu à jour pour le développement. Source : https://milestonepstools.com/changelog/
 > (relevé le 14/12/2026). Résumé en français des versions **23.2.1 → vNext**, avec, pour chaque point,
 > l'impact sur Milestone Toolkit. Le changelog officiel fait foi.
+> Dépôt officiel du module : https://github.com/milestonesys/MilestonePSTools (Apache 2.0).
+> Catalogue de toutes les commandes et idées de fonctionnalités : [MilestonePSTools-capacites.md](MilestonePSTools-capacites.md).
 
 ## Où en est l'outil
 
