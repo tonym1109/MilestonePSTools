@@ -131,6 +131,22 @@ function Get-VmsLicenseDetailsCompat {
     & $name -ErrorAction $ErrorActionPreference
 }
 
+function Get-VmsLicenseInfoCompat {
+    # Produit principal, SLC, niveau Care (Get-VmsLicenseInfo ; ancien nom Get-LicenseInfo)
+    [CmdletBinding()]
+    param()
+    $name = Resolve-VmsCommandName -Candidates @('Get-VmsLicenseInfo', 'Get-LicenseInfo')
+    & $name -ErrorAction $ErrorActionPreference
+}
+
+function Get-VmsLicenseOverviewCompat {
+    # Utilisation par type de licence (Get-VmsLicenseOverview ; ancien nom Get-LicenseOverview)
+    [CmdletBinding()]
+    param()
+    $name = Resolve-VmsCommandName -Candidates @('Get-VmsLicenseOverview', 'Get-LicenseOverview')
+    & $name -ErrorAction $ErrorActionPreference
+}
+
 function Get-VmsItemStateCompat {
     [CmdletBinding()]
     param([switch]$CamerasOnly, [int]$TimeoutSeconds = $script:VmsItemStateTimeoutSeconds)

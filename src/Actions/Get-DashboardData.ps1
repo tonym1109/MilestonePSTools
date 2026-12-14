@@ -29,6 +29,8 @@ function Get-DashboardData {
         RecordingServers = @()
         Licenses         = @()
         LicenseDetails   = @()
+        LicenseInfo      = $null
+        LicenseOverview  = @()
         Retention        = $null
         Errors           = $errors
     }
@@ -76,6 +78,7 @@ function Get-DashboardData {
             # Modele, adresse et serveur d'enregistrement : facultatifs (vue Cameras). Un echec
             # ici ne doit pas faire echouer la collecte des cameras.
             $hwByPath = @{}
+            $script:_DB_HwCount = @{}
             if ($null -ne $script:_DB_Recorders) {
                 foreach ($rs in $script:_DB_Recorders) {
                     # Un try/catch PAR serveur : un serveur injoignable (site distant, VPN coupe)
@@ -86,8 +89,9 @@ function Get-DashboardData {
                         $hwWatch = [System.Diagnostics.Stopwatch]::StartNew()
                         $hwList = @(Measure-VmsCall "Tableau de bord / Get-VmsHardware ($($rs.Name))" { Get-VmsHardwareCompat -RecordingServer $rs -ErrorAction Stop })
                         foreach ($hw in $hwList) {
-                            $hwByPath["$($hw.Path)"] = [pscustomobject]@{ Model = "$($hw.Model)"; Address = "$($hw.Address)"; Server = "$($rs.Name)" }
+                            $hwByPath["$($hw.Path)"] = [pscustomobject]@{ Model = "$($hw.Model)"; Address = "$($hw.Address)"; Server = "$($rs.Name)"; ServerId = "$($rs.Id)" }
                         }
+                        $script:_DB_HwCount["$($rs.Id)"] = $hwList.Count
                         # Une ligne par serveur : on voit l'analyse avancer sur un site a plusieurs serveurs
                         & $Log ($script:T.DB_LogRecorderHw -f $rs.Name, $hwList.Count, (Format-ToolkitDuration $hwWatch.Elapsed.TotalSeconds))
                     }
@@ -106,15 +110,18 @@ function Get-DashboardData {
                     Model = if ($hw) { $hw.Model } else { '' }
                     Address = if ($hw) { $hw.Address } else { '' }
                     RecordingServer = if ($hw) { $hw.Server } else { '' }
+                    RecordingServerId = if ($hw) { $hw.ServerId } else { '' }
                 }
             })
         }
         $vmsCameras = @($script:_DB_Cams | Where-Object { $_ })
         if (& $Cancel) { return $data }
 
-        # --- Etat temps reel (Event Server) : delai limite si le module le permet (25.2.38+)
+        # --- Etat temps reel (Event Server) : delai limite si le module le permet (25.2.38+).
+        # UN seul appel pour tout (cameras ET serveurs d'enregistrement) : les etats sont
+        # ensuite retrouves par identifiant (Get-HealthSummary).
         & $runSection $script:T.DB_SectionStates {
-            $data.States = @(Measure-VmsCall 'Tableau de bord / Get-ItemState' { Get-VmsItemStateCompat -CamerasOnly -ErrorAction Stop } | ForEach-Object {
+            $data.States = @(Measure-VmsCall 'Tableau de bord / Get-ItemState' { Get-VmsItemStateCompat -ErrorAction Stop } | ForEach-Object {
                 [pscustomobject]@{ Id = "$($_.FQID.ObjectId)"; State = "$($_.State)" }
             })
         }
@@ -123,8 +130,16 @@ function Get-DashboardData {
         # --- Serveurs d'enregistrement (deja lus plus haut ; l'erreur eventuelle est signalee ici)
         & $runSection $script:T.DB_SectionServers {
             if ($null -eq $script:_DB_Recorders) { throw $script:_DB_RecordersError }
-            $data.RecordingServers = @($script:_DB_Recorders | ForEach-Object {
-                [pscustomobject]@{ Name = $_.Name }
+            $data.RecordingServers = @(foreach ($rs in $script:_DB_Recorders) {
+                if (& $Cancel) { break }
+                [pscustomobject]@{
+                    Id            = "$($rs.Id)"
+                    Name          = "$($rs.Name)"
+                    HostName      = "$($rs.HostName)"
+                    Enabled       = if ($null -ne $rs.Enabled) { [bool]$rs.Enabled } else { $true }
+                    HardwareCount = if ($script:_DB_HwCount.ContainsKey("$($rs.Id)")) { [int]$script:_DB_HwCount["$($rs.Id)"] } else { $null }
+                    Storages      = @(Get-DashboardRecorderStorage -RecordingServer $rs -Log $Log)
+                }
             })
         }
         if (& $Cancel) { return $data }
@@ -132,7 +147,10 @@ function Get-DashboardData {
         # --- Licences (noms Vms depuis 25.1.39, repli sur les anciens noms)
         & $runSection $script:T.DB_SectionLicenses {
             $data.Licenses = @(Measure-VmsCall 'Tableau de bord / licences' { Get-VmsLicensedProductsCompat -ErrorAction Stop } | ForEach-Object {
-                [pscustomobject]@{ Name = $_.DisplayName; ExpirationDate = $_.ExpirationDate }
+                [pscustomobject]@{
+                    Name = $_.DisplayName; ExpirationDate = $_.ExpirationDate; Slc = "$($_.Slc)"
+                    CarePlus = $_.CarePlus; CarePremium = $_.CarePremium
+                }
             })
             # Detail facultatif : son absence ne doit pas faire perdre la liste des produits
             try {
@@ -140,10 +158,29 @@ function Get-DashboardData {
                     [pscustomobject]@{
                         LicenseType = $_.LicenseType; Activated = $_.Activated
                         InGrace = $_.InGrace; NotLicensed = $_.NotLicensed
+                        GraceExpired = $_.GraceExpired; ChangesWithoutActivation = "$($_.ChangesWithoutActivation)"
                     }
                 })
             }
             catch { Write-ActivityLog "Tableau de bord : details de licence indisponibles : $($_.Exception.Message)" -Level 'DEBUG' }
+            # Produit principal et niveau Care (facultatif, VMS 2020 R2+)
+            try {
+                $info = @(Measure-VmsCall 'Tableau de bord / informations licence' { Get-VmsLicenseInfoCompat -ErrorAction Stop }) | Select-Object -First 1
+                if ($info) {
+                    $data.LicenseInfo = [pscustomobject]@{
+                        DisplayName = "$($info.DisplayName)"; Slc = "$($info.Slc)"; Sku = "$($info.Sku)"
+                        CareLevel = "$($info.CareLevel)"; CareId = "$($info.CareId)"
+                    }
+                }
+            }
+            catch { Write-ActivityLog "Tableau de bord : informations de licence indisponibles : $($_.Exception.Message)" -Level 'DEBUG' }
+            # Utilisation par type de licence ("369 out of 6000"), facultatif
+            try {
+                $data.LicenseOverview = @(Measure-VmsCall 'Tableau de bord / vue d ensemble licences' { Get-VmsLicenseOverviewCompat -ErrorAction Stop } | ForEach-Object {
+                    [pscustomobject]@{ LicenseType = "$($_.LicenseType)"; Activated = "$($_.Activated)" }
+                })
+            }
+            catch { Write-ActivityLog "Tableau de bord : vue d'ensemble des licences indisponible : $($_.Exception.Message)" -Level 'DEBUG' }
         }
         if (& $Cancel) { return $data }
 
@@ -174,4 +211,48 @@ function Get-DashboardData {
     finally {
         Write-ActivityLog ("Tableau de bord : duree totale {0:N1} s" -f $dbTotalWatch.Elapsed.TotalSeconds) -Level 'DEBUG'
     }
+}
+
+function Get-DashboardRecorderStorage {
+    <#
+    .SYNOPSIS
+        Stockages d'un serveur d'enregistrement : taille maximale, retention configuree et
+        espace utilise (en Mo). Au mieux : un serveur injoignable donne une liste vide
+        (journalisee), une valeur illisible donne $null (affichee "inconnu").
+    .NOTES
+        Espace utilise : methode ReadStorageInformation() du MIP SDK (guide officiel
+        MilestonePSTools "working-with-storage"). MaxSize et UsedSpace sont en Mo.
+    #>
+    param([Parameter(Mandatory)] $RecordingServer, [scriptblock]$Log = {})
+    $list = [System.Collections.Generic.List[object]]::new()
+    try {
+        $storages = @(Measure-VmsCall "Tableau de bord / Get-VmsStorage ($($RecordingServer.Name))" { Get-VmsStorage -RecordingServer $RecordingServer -ErrorAction Stop })
+    }
+    catch {
+        Write-ActivityLog ("Tableau de bord : stockages indisponibles pour '{0}' : {1}" -f $RecordingServer.Name, $_.Exception.Message) -Level 'WARN'
+        return @()
+    }
+    foreach ($st in $storages) {
+        $used = $null; $retention = $null; $archives = 0
+        try {
+            $info = $st.ReadStorageInformation()
+            $v = $info.GetProperty('UsedSpace') -as [double]
+            if ($null -ne $v) { $used = $v }
+        }
+        catch { Write-ActivityLog ("Stockage '{0}' ({1}) : espace utilise illisible : {2}" -f $st.Name, $RecordingServer.Name, $_.Exception.Message) -Level 'DEBUG' }
+        try { $retention = ($st | Get-VmsStorageRetention -ErrorAction Stop).TotalDays }
+        catch { Write-ActivityLog ("Stockage '{0}' : retention illisible : {1}" -f $st.Name, $_.Exception.Message) -Level 'DEBUG' }
+        try { $archives = @($st | Get-VmsArchiveStorage -ErrorAction Stop).Count }
+        catch { Write-ActivityLog ("Stockage '{0}' : archives illisibles : {1}" -f $st.Name, $_.Exception.Message) -Level 'DEBUG' }
+        $list.Add([pscustomobject]@{
+            Name          = "$($st.Name)"
+            IsDefault     = [bool]$st.IsDefault
+            MaxSizeMB     = ($st.MaxSize -as [double])
+            UsedMB        = $used
+            RetentionDays = $retention
+            Archives      = $archives
+        })
+    }
+    & $Log ($script:T.DB_LogRecorderStorage -f $RecordingServer.Name, $list.Count)
+    return $list.ToArray()
 }

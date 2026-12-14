@@ -32,15 +32,207 @@ function New-HealthIssue {
     }
 }
 
+function ConvertTo-HealthDate {
+    <#
+    .SYNOPSIS
+        Pure : date d'une licence ou d'un contrat Care ; $null si absente, perpetuelle
+        ("N/A", "Unrestricted") ou illisible.
+    #>
+    param([AllowNull()] $Raw)
+    if ($null -eq $Raw -or "$Raw".Trim() -in @('', 'N/A', 'Unrestricted')) { return $null }
+    if ($Raw -is [datetime]) { return $Raw }
+    $parsed = [datetime]::MinValue
+    if ([datetime]::TryParse("$Raw", [Globalization.CultureInfo]::InvariantCulture,
+            [Globalization.DateTimeStyles]::None, [ref]$parsed)) { return $parsed }
+    return $null
+}
+
+function ConvertFrom-LicenseUsageText {
+    <#
+    .SYNOPSIS
+        Pure : "369 out of 6000" -> @{ Used = 369; Total = 6000 } (Total $null si absent).
+    #>
+    param([AllowNull()] [AllowEmptyString()] [string]$Text)
+    $m = [regex]::Matches("$Text", '\d+')
+    $used  = if ($m.Count -ge 1) { [int]$m[0].Value } else { $null }
+    $total = if ($m.Count -ge 2) { [int]$m[1].Value } else { $null }
+    return @{ Used = $used; Total = $total }
+}
+
+function Get-RecorderStateKind {
+    <#
+    .SYNOPSIS
+        Pure : etat Event Server d'un serveur ("Server Responding", "Server Not Responding"...)
+        -> Online / Offline / Unknown.
+    #>
+    param([AllowNull()] [AllowEmptyString()] [string]$State)
+    if (-not $State) { return 'Unknown' }
+    if ($State -match '(?i)not\s*responding|stopped|error|offline|disconnected') { return 'Offline' }
+    if ($State -match '(?i)responding|running|online|started') { return 'Online' }
+    return 'Unknown'
+}
+
+function Format-StorageSize {
+    <#
+    .SYNOPSIS
+        Pure : taille en Mo -> texte lisible ("350 Go", "1,2 To"). Unites de $Strings
+        (UNIT_GB / UNIT_TB), "?" si inconnue.
+    #>
+    param([AllowNull()] $MB, [hashtable]$Strings = @{})
+    if ($null -eq $MB -or "$MB" -eq '') { return '?' }
+    $gb = [double]$MB / 1024
+    $unitGb = if ($Strings['UNIT_GB']) { $Strings['UNIT_GB'] } else { 'GB' }
+    $unitTb = if ($Strings['UNIT_TB']) { $Strings['UNIT_TB'] } else { 'TB' }
+    if ($gb -ge 1024) { return ('{0:N1} {1}' -f ($gb / 1024), $unitTb) }
+    return ('{0:N0} {1}' -f $gb, $unitGb)
+}
+
+function Format-RecorderStorageLine {
+    <#
+    .SYNOPSIS
+        Pure : "Local default (par defaut) : 1,2 To / 2,0 To - retention 30 j + 1 archive(s)".
+    #>
+    param([Parameter(Mandatory)] $Storage, [hashtable]$Strings = @{})
+    $name = "$($Storage.Name)"
+    if ($Storage.IsDefault -and $Strings['HS_StorageDefault']) { $name += ' ' + $Strings['HS_StorageDefault'] }
+    $used = Format-StorageSize $Storage.UsedMB -Strings $Strings
+    $max  = Format-StorageSize $Storage.MaxSizeMB -Strings $Strings
+    $ret  = if ($null -ne $Storage.RetentionDays) { [Math]::Round([double]$Storage.RetentionDays, 1) } else { '?' }
+    $tpl  = if ($Strings['HS_StorageLine']) { $Strings['HS_StorageLine'] } else { '{0}: {1} / {2} - {3} d' }
+    $line = $tpl -f $name, $used, $max, $ret
+    if ($Storage.Archives -gt 0 -and $Strings['HS_StorageArchives']) { $line += ' ' + ($Strings['HS_StorageArchives'] -f $Storage.Archives) }
+    return $line
+}
+
+function Get-StorageUsagePercent {
+    <# .SYNOPSIS Pure : occupation d'un stockage en % (0-100), $null si inconnue. #>
+    param([Parameter(Mandatory)] $Storage)
+    if ($null -eq $Storage.UsedMB -or -not ($Storage.MaxSizeMB -gt 0)) { return $null }
+    return [Math]::Min(100, [Math]::Round(100.0 * [double]$Storage.UsedMB / [double]$Storage.MaxSizeMB))
+}
+
+function Get-RecorderHealthRows {
+    <#
+    .SYNOPSIS
+        Pure : une ligne par serveur d'enregistrement (etat, cameras, materiel, stockages,
+        retention minimale observee) a partir des donnees de Get-DashboardData.
+    #>
+    param([Parameter(Mandatory)] $Data, [datetime]$Now = (Get-Date))
+    $stateById = @{}
+    foreach ($st in @($Data.States | Where-Object { $_ })) {
+        if ($st.Id) { $stateById["$($st.Id)".ToLowerInvariant()] = "$($st.State)" }
+    }
+    $retById = @{}
+    foreach ($r in @($Data.Retention | Where-Object { $_ })) {
+        if ($r.Id -and $r.Begin -and $r.End) { $retById["$($r.Id)".ToLowerInvariant()] = ([datetime]$r.End - [datetime]$r.Begin).TotalDays }
+    }
+    $cameras = @($Data.Cameras | Where-Object { $_ })
+    foreach ($rs in @($Data.RecordingServers | Where-Object { $_ })) {
+        $rsId = "$($rs.Id)".ToLowerInvariant()
+        # Cameras du serveur : par identifiant si connu, sinon par nom
+        $cams = @($cameras | Where-Object {
+            ($rsId -and $_.PSObject.Properties['RecordingServerId'] -and "$($_.RecordingServerId)".ToLowerInvariant() -eq $rsId) -or
+            (-not ($_.PSObject.Properties['RecordingServerId'] -and $_.RecordingServerId) -and $_.RecordingServer -and $_.RecordingServer -eq $rs.Name)
+        })
+        $enabled = @($cams | Where-Object { $_.Enabled })
+        $online = 0; $offline = 0
+        $retDays = [System.Collections.Generic.List[double]]::new()
+        foreach ($c in $enabled) {
+            $k = "$($c.Id)".ToLowerInvariant()
+            if ($stateById.ContainsKey($k)) { if ($stateById[$k] -eq 'Responding') { $online++ } else { $offline++ } }
+            if ($retById.ContainsKey($k)) { $retDays.Add($retById[$k]) }
+        }
+        $enabledFlag = if ($rs.PSObject.Properties['Enabled'] -and $null -ne $rs.Enabled) { [bool]$rs.Enabled } else { $true }
+        $state = if (-not $enabledFlag) { 'Disabled' }
+                 elseif ($rsId -and $stateById.ContainsKey($rsId)) { Get-RecorderStateKind $stateById[$rsId] }
+                 else { 'Unknown' }
+        [pscustomobject]@{
+            Id             = "$($rs.Id)"
+            Name           = "$($rs.Name)"
+            HostName       = if ($rs.PSObject.Properties['HostName']) { "$($rs.HostName)" } else { '' }
+            State          = $state
+            CamerasTotal   = $cams.Count
+            CamerasEnabled = $enabled.Count
+            CamerasOnline  = $online
+            CamerasOffline = $offline
+            HardwareCount  = if ($rs.PSObject.Properties['HardwareCount']) { $rs.HardwareCount } else { $null }
+            Storages       = @(if ($rs.PSObject.Properties['Storages']) { @($rs.Storages | Where-Object { $_ }) })
+            MinRetentionDays = if ($retDays.Count) { [Math]::Round(($retDays | Measure-Object -Minimum).Minimum, 1) } else { $null }
+        }
+    }
+}
+
+function Get-LicenseHealthInfo {
+    <#
+    .SYNOPSIS
+        Pure : detail des licences (produit, Care, utilisation par type, produits).
+    #>
+    param([Parameter(Mandatory)] $Data, [datetime]$Now = (Get-Date))
+    $detailsByType = @{}
+    foreach ($d in @($Data.LicenseDetails | Where-Object { $_ })) { $detailsByType["$($d.LicenseType)"] = $d }
+
+    $types = [System.Collections.Generic.List[object]]::new()
+    $seen = @{}
+    $addType = {
+        param([string]$Type, $Overview, $Detail)
+        $u = if ($Overview) { ConvertFrom-LicenseUsageText "$($Overview.Activated)" } else { @{ Used = $null; Total = $null } }
+        $toInt = { param($v) $n = 0; if ([int]::TryParse("$v", [ref]$n)) { $n } else { $null } }
+        $pct = if ($null -ne $u.Used -and $u.Total -gt 0) { [Math]::Round(100.0 * $u.Used / $u.Total) } else { $null }
+        $types.Add([pscustomobject]@{
+            LicenseType  = $Type
+            Used         = $u.Used
+            Total        = $u.Total
+            Percent      = $pct
+            Activated    = if ($Detail) { & $toInt $Detail.Activated } else { $null }
+            InGrace      = if ($Detail) { & $toInt $Detail.InGrace } else { $null }
+            GraceExpired = if ($Detail -and $Detail.PSObject.Properties['GraceExpired']) { & $toInt $Detail.GraceExpired } else { $null }
+            NotLicensed  = if ($Detail) { & $toInt $Detail.NotLicensed } else { $null }
+            Changes      = if ($Detail -and $Detail.PSObject.Properties['ChangesWithoutActivation']) { "$($Detail.ChangesWithoutActivation)" } else { '' }
+        })
+        $seen[$Type] = $true
+    }
+    foreach ($o in @($Data.LicenseOverview | Where-Object { $_ })) { & $addType "$($o.LicenseType)" $o $detailsByType["$($o.LicenseType)"] }
+    foreach ($k in $detailsByType.Keys) { if (-not $seen.ContainsKey($k)) { & $addType $k $null $detailsByType[$k] } }
+
+    # Fin du contrat Care : date la plus proche parmi les produits (Care Plus ou Premium)
+    $careEnd = $null
+    $products = @(foreach ($p in @($Data.Licenses | Where-Object { $_ })) {
+        $cp = if ($p.PSObject.Properties['CarePlus']) { ConvertTo-HealthDate $p.CarePlus } else { $null }
+        $cr = if ($p.PSObject.Properties['CarePremium']) { ConvertTo-HealthDate $p.CarePremium } else { $null }
+        foreach ($d in @($cp, $cr)) { if ($d -and (-not $careEnd -or $d -lt $careEnd)) { $careEnd = $d } }
+        $exp = ConvertTo-HealthDate $p.ExpirationDate
+        [pscustomobject]@{
+            Name       = "$($p.Name)"
+            Slc        = if ($p.PSObject.Properties['Slc']) { "$($p.Slc)" } else { '' }
+            Expiration = $exp
+            DaysLeft   = if ($exp) { [int][Math]::Floor(($exp.Date - $Now.Date).TotalDays) } else { $null }
+            CareEnd    = if ($cp) { $cp } else { $cr }
+        }
+    })
+    $info = $Data.LicenseInfo
+    [pscustomobject]@{
+        Product   = if ($info) { "$($info.DisplayName)" } else { '' }
+        Slc       = if ($info) { "$($info.Slc)" } else { '' }
+        Sku       = if ($info) { "$($info.Sku)" } else { '' }
+        CareLevel = if ($info) { "$($info.CareLevel)" } else { '' }
+        CareEnd   = $careEnd
+        CareDaysLeft = if ($careEnd) { [int][Math]::Floor(($careEnd.Date - $Now.Date).TotalDays) } else { $null }
+        Types     = $types.ToArray()
+        Products  = $products
+    }
+}
+
 function Get-HealthSummary {
     <#
     .PARAMETER Data
         Objet produit par Get-DashboardData (ou fictif dans les tests) :
           Cameras          : @{ Id; Name; Enabled }
           States           : @{ Id; State }               (etat temps reel)
-          RecordingServers : @{ Name }
-          Licenses         : @{ Name; ExpirationDate }    ($null/'N/A' = perpetuelle)
-          LicenseDetails   : @{ LicenseType; Activated; InGrace; NotLicensed }
+          RecordingServers : @{ Id; Name; HostName; Enabled; HardwareCount; Storages }
+          Licenses         : @{ Name; ExpirationDate; Slc; CarePlus; CarePremium } ($null/'N/A' = perpetuelle)
+          LicenseDetails   : @{ LicenseType; Activated; InGrace; GraceExpired; NotLicensed; ChangesWithoutActivation }
+          LicenseInfo      : @{ DisplayName; Slc; Sku; CareLevel; CareId } (facultatif)
+          LicenseOverview  : @{ LicenseType; Activated = "369 out of 6000" } (facultatif)
           Retention        : @{ Id; Begin; End } ou $null si non analysee
           Errors           : @{ Section; Message }
     .PARAMETER Thresholds
@@ -119,6 +311,36 @@ function Get-HealthSummary {
         }
     }
 
+    # ------------------------------------------------------------------ serveurs
+    $recorders = @(Get-RecorderHealthRows -Data $Data -Now $Now)
+    foreach ($r in $recorders) {
+        if ($r.State -eq 'Offline') {
+            $issues.Add((New-HealthIssue -Severity Critical -Category 'Server' -Subject $r.Name `
+                -MessageKey 'HS_SrvNotResponding' -MessageArgs @($r.CamerasEnabled)))
+        }
+        elseif ($r.State -eq 'Disabled') {
+            $issues.Add((New-HealthIssue -Severity Info -Category 'Server' -Subject $r.Name -MessageKey 'HS_SrvDisabled'))
+        }
+    }
+
+    # ------------------------------------------------------------------ licences (detail)
+    $licenseInfo = Get-LicenseHealthInfo -Data $Data -Now $Now
+    foreach ($t in $licenseInfo.Types) {
+        if ($t.GraceExpired -gt 0) {
+            $issues.Add((New-HealthIssue -Severity Critical -Category 'License' -Subject $t.LicenseType `
+                -MessageKey 'HS_LicGraceExpired' -MessageArgs @($t.GraceExpired)))
+        }
+        if ($null -ne $t.Percent -and $t.Percent -ge 90) {
+            $issues.Add((New-HealthIssue -Severity Warning -Category 'License' -Subject $t.LicenseType `
+                -MessageKey 'HS_LicUsageHigh' -MessageArgs @($t.Used, $t.Total, $t.Percent)))
+        }
+    }
+    if ($null -ne $licenseInfo.CareDaysLeft -and $licenseInfo.CareDaysLeft -le $licWarnDays) {
+        $careSubject = if ($licenseInfo.Product) { $licenseInfo.Product } else { 'Care' }
+        $issues.Add((New-HealthIssue -Severity Info -Category 'License' -Subject $careSubject `
+            -MessageKey 'HS_CareEnding' -MessageArgs @($licenseInfo.CareEnd.ToString('dd/MM/yyyy'), $licenseInfo.CareDaysLeft)))
+    }
+
     # ------------------------------------------------------------------ retention
     $retention = $null
     if ($null -ne $Data.Retention) {
@@ -189,6 +411,9 @@ function Get-HealthSummary {
             Unknown  = $unknown
         }
         RecordingServers = @($Data.RecordingServers | Where-Object { $_ }).Count
+        Recorders        = $recorders
+        RecordersOffline = @($recorders | Where-Object { $_.State -eq 'Offline' }).Count
+        LicenseInfo      = $licenseInfo
         Licenses = [pscustomobject]@{
             Products     = @($Data.Licenses | Where-Object { $_ }).Count
             Expired      = $licExpired
@@ -334,6 +559,53 @@ function ConvertTo-HealthReportHtml {
         }
         [void]$sb.Append("</table>`n")
     }
+    # ------------------------------------------------------------- serveurs d'enregistrement
+    $recorders = @($Summary.PSObject.Properties['Recorders'] | ForEach-Object { $_.Value } | Where-Object { $_ })
+    if ($recorders.Count) {
+        $stateColor = @{ Online = '#2e7d32'; Offline = '#c62828'; Disabled = '#6b7280'; Unknown = '#ef6c00' }
+        [void]$sb.Append("<h2>$(& $e $Strings.HS_SectionServers)</h2>`n<table><tr><th>$(& $e $Strings.HS_ColServer)</th><th>$(& $e $Strings.HS_ColState)</th><th>$(& $e $Strings.HS_ColCameras)</th><th>$(& $e $Strings.HS_ColHardware)</th><th>$(& $e $Strings.HS_ColStorage)</th><th>$(& $e $Strings.HS_ColRetention)</th></tr>`n")
+        foreach ($r in $recorders) {
+            $stores = (@($r.Storages) | ForEach-Object { & $e (Format-RecorderStorageLine -Storage $_ -Strings $Strings) }) -join '<br>'
+            $hw  = if ($null -ne $r.HardwareCount) { "$($r.HardwareCount)" } else { '-' }
+            $ret = if ($null -ne $r.MinRetentionDays) { "$($r.MinRetentionDays) j" } else { '-' }
+            [void]$sb.Append("<tr><td><b>$(& $e $r.Name)</b><br><span style='color:#6b7280'>$(& $e $r.HostName)</span></td><td style='color:$($stateColor[$r.State]);font-weight:600'>$(& $e $Strings["HS_SrvState_$($r.State)"])</td><td>$($r.CamerasOnline) / $($r.CamerasEnabled)</td><td>$hw</td><td>$stores</td><td>$ret</td></tr>`n")
+        }
+        [void]$sb.Append("</table>`n")
+    }
+
+    # ------------------------------------------------------------- licences
+    $li = if ($Summary.PSObject.Properties['LicenseInfo']) { $Summary.LicenseInfo } else { $null }
+    if ($li -and ($li.Product -or @($li.Types).Count -or @($li.Products).Count)) {
+        [void]$sb.Append("<h2>$(& $e $Strings.HS_SectionLicenses)</h2>`n")
+        $head = @()
+        if ($li.Product) { $head += "<b>$(& $e $li.Product)</b>" }
+        if ($li.Slc)     { $head += "SLC $(& $e $li.Slc)" }
+        if ($li.CareLevel) {
+            $careTxt = "Care $(& $e $li.CareLevel)"
+            if ($li.CareEnd) { $careTxt += ' &middot; ' + (& $e ($Strings.HS_CareUntil -f $li.CareEnd.ToString('dd/MM/yyyy'))) }
+            $head += $careTxt
+        }
+        if ($head.Count) { [void]$sb.Append("<p>$($head -join ' &middot; ')</p>`n") }
+        if (@($li.Types).Count) {
+            [void]$sb.Append("<table><tr><th>$(& $e $Strings.HS_ColLicType)</th><th>$(& $e $Strings.HS_ColUsage)</th><th>$(& $e $Strings.HS_ColInGrace)</th><th>$(& $e $Strings.HS_ColNotLicensed)</th><th>$(& $e $Strings.HS_ColChanges)</th></tr>`n")
+            foreach ($t in $li.Types) {
+                $usage = if ($null -ne $t.Total) { "$($t.Used) / $($t.Total)" + $(if ($null -ne $t.Percent) { " ($($t.Percent) %)" }) } elseif ($null -ne $t.Activated) { "$($t.Activated)" } else { '-' }
+                $col = if ($t.Percent -ge 90) { '#c62828' } elseif ($t.Percent -ge 75) { '#ef6c00' } else { 'inherit' }
+                $fmt = { param($v) if ($null -ne $v) { "$v" } else { '-' } }
+                [void]$sb.Append("<tr><td>$(& $e $t.LicenseType)</td><td style='color:$col'>$(& $e $usage)</td><td>$(& $fmt $t.InGrace)</td><td>$(& $fmt $t.NotLicensed)</td><td>$(& $e $(if ($t.Changes) { $t.Changes } else { '-' }))</td></tr>`n")
+            }
+            [void]$sb.Append("</table>`n")
+        }
+        if (@($li.Products).Count) {
+            [void]$sb.Append("<table style='margin-top:12px'><tr><th>$(& $e $Strings.HS_ColProduct)</th><th>$(& $e $Strings.HS_ColExpiration)</th></tr>`n")
+            foreach ($p in $li.Products) {
+                $exp = if ($p.Expiration) { $p.Expiration.ToString('dd/MM/yyyy') } else { $Strings.HS_Perpetual }
+                [void]$sb.Append("<tr><td>$(& $e $p.Name)</td><td>$(& $e $exp)</td></tr>`n")
+            }
+            [void]$sb.Append("</table>`n")
+        }
+    }
+
     [void]$sb.Append("<footer>Milestone Toolkit $(& $e $AppVersion)</footer></body></html>")
     return $sb.ToString()
 }

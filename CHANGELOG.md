@@ -1,5 +1,25 @@
 ﻿# Release Notes
 
+## v5.4.0
+> Accueil plus détaillé : les cartes « Serveurs » et « Licences » s'ouvrent sur un panneau de détail.
+
+### Serveurs d'enregistrement
+- Un clic sur la carte **Serveurs** ouvre, sous les cartes, une fiche par serveur : état (en ligne, ne répond pas, désactivé), nom d'hôte, caméras en ligne / actives, nombre de boîtiers, rétention minimale observée.
+- Stockages de chaque serveur : espace utilisé / taille maximale avec barre d'occupation (orange à 85 %, rouge à 95 %), rétention configurée, archives.
+- Lien **« Voir les caméras »** : ouvre la page Caméras filtrée sur ce serveur.
+- La carte affiche « x hors ligne » en rouge si un serveur ne répond pas.
+- L'état des serveurs est lu dans le même appel que celui des caméras (aucune attente en plus).
+
+### Licences
+- Un clic sur la carte **Licences** affiche : produit (ex. XProtect Corporate 2025 R1), SLC, niveau et fin du contrat Care ; pour chaque type de licence, licences utilisées / total avec barre colorée, en grâce, grâce expirée, sans licence, changements sans activation ; liste des produits avec leur expiration.
+
+### Points d'attention
+- Nouveaux : serveur d'enregistrement qui ne répond pas (critique), serveur désactivé (info), appareils en grâce expirée (critique), type de licence utilisé à 90 % ou plus (attention), fin du contrat Care proche (info). Chacun avec son conseil.
+- Les points « serveur » et « licence » ont un lien « Détail » qui ouvre le panneau correspondant.
+
+### Rapport client
+- Le rapport HTML contient deux nouvelles sections : « Serveurs d'enregistrement » et « Licences ».
+
 ## v5.3.2
 > Voir en direct ce que fait l'outil ; premier lancement et actions en parallèle plus rapides ; textes de l'accueil qui ne sont plus coupés.
 

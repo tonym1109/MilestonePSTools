@@ -216,6 +216,7 @@ $textKeys = [ordered]@{
     DbTitle = 'DB_Title'; DbIssuesTitle = 'HS_IssuesTitle'; DbPlaceholder = 'HS_NoIssues'; RingSub = 'HM_RingOnline'
     Kpi1Title = 'HS_CardCameras'; Kpi2Title = 'HS_CardOffline'; Kpi3Title = 'HM_KpiLicense'
     Kpi4Title = 'HS_CardServers'; Kpi5Title = 'HS_CardRetention'
+    Kpi3Hint = 'DB_DetailHint'; Kpi4Hint = 'DB_DetailHint'; DbLicProductsTitle = 'DB_LicProducts'
     TxtCamTitle = 'CV_Title'; TxtCamEmptyTitle = 'CV_EmptyTitle'; TxtCamEmptyBody = 'CV_EmptyBody'
     TxtCamNoRows = 'CV_NoRows'; TxtDetTitle = 'CV_DetailTitle'; DetEmpty = 'CV_DetailNone'
     LblDetModel = 'CV_ColModel'; LblDetServer = 'CV_ColServer'; LblDetAddress = 'CV_Address'
@@ -265,6 +266,10 @@ function Set-AutomationName {
 }
 Set-AutomationName $C.BtnUpdateClose $script:T.HM_Dismiss
 Set-AutomationName $C.BtnTasksHide   $script:T.TK_BtnHide
+Set-AutomationName $C.BtnDbDetailClose $script:T.DB_DetailClose
+Set-AutomationName $C.BtnKpiServers  $script:T.HS_CardServers $script:T.DB_DetailServersTitle
+Set-AutomationName $C.BtnKpiLicenses $script:T.HM_KpiLicense $script:T.DB_DetailLicensesTitle
+$C.BtnDbDetailClose.ToolTip = $script:T.DB_DetailClose
 Set-AutomationName $C.CamFilter      $script:T.CV_FilterHint $script:T.MW_TipSearch
 Set-AutomationName $C.SnapshotHour   $script:T.MW_AutoHour
 Set-AutomationName $C.SnapshotMinute $script:T.MW_AutoMinute
@@ -1238,6 +1243,119 @@ function Show-NotAnalysed {
     Update-CameraView
 }
 
+# --- Accueil : panneau de detail (serveurs d'enregistrement ou licences)
+$script:DashboardDetailKind = ''   # '', 'Servers' ou 'Licenses'
+
+function Switch-DashboardDetail {
+    # Clic sur une carte : ouvre son detail, ou le referme s'il est deja affiche
+    param([ValidateSet('Servers', 'Licenses', '')] [string]$Kind)
+    $script:DashboardDetailKind = if ($Kind -and $script:DashboardDetailKind -ne $Kind) { $Kind } else { '' }
+    Update-DashboardDetail
+}
+
+function Get-DashboardDetailBrush {
+    param([ValidateSet('Ok', 'Warn', 'Bad', 'Muted')] [string]$Kind)
+    New-SolidBrush (@{ Ok = '#0F7B0F'; Warn = '#9A5B00'; Bad = '#A4262C'; Muted = '#6B6B6B' }[$Kind])
+}
+
+function Update-DashboardDetail {
+    $kind    = $script:DashboardDetailKind
+    $summary = $script:DashboardSummary
+    $C.DbDetailPanel.Visibility    = if ($kind -and $summary) { 'Visible' } else { 'Collapsed' }
+    $C.Kpi3Hint.Text = if ($kind -eq 'Licenses') { $script:T.DB_DetailClose } else { $script:T.DB_DetailHint }
+    $C.Kpi4Hint.Text = if ($kind -eq 'Servers')  { $script:T.DB_DetailClose } else { $script:T.DB_DetailHint }
+    $C.DbDetailServers.Visibility  = 'Collapsed'
+    $C.DbDetailLicenses.Visibility = 'Collapsed'
+    $C.DbDetailEmpty.Visibility    = 'Collapsed'
+    if (-not $kind -or -not $summary) { return }
+
+    if ($kind -eq 'Servers') {
+        $C.DbDetailTitle.Text = $script:T.DB_DetailServersTitle
+        $rows = @($summary.Recorders | Where-Object { $_ } | ForEach-Object {
+            $r = $_
+            $stateBrush = switch ($r.State) { 'Online' { 'Ok' } 'Offline' { 'Bad' } 'Disabled' { 'Muted' } default { 'Warn' } }
+            $stores = @(foreach ($st in @($r.Storages)) {
+                $pct = Get-StorageUsagePercent -Storage $st
+                [pscustomobject]@{
+                    Line          = Format-RecorderStorageLine -Storage $st -Strings $script:T
+                    Percent       = if ($null -ne $pct) { [double]$pct } else { 0.0 }
+                    BarBrush      = Get-DashboardDetailBrush $(if ($pct -ge 95) { 'Bad' } elseif ($pct -ge 85) { 'Warn' } else { 'Ok' })
+                    BarVisibility = if ($null -ne $pct) { 'Visible' } else { 'Collapsed' }
+                }
+            })
+            if (-not $stores.Count) {
+                $stores = @([pscustomobject]@{ Line = $script:T.DB_SrvNoStorage; Percent = 0.0; BarBrush = $null; BarVisibility = 'Collapsed' })
+            }
+            $hw = if ($null -ne $r.HardwareCount) { $r.HardwareCount } else { '?' }
+            [pscustomobject]@{
+                Name                = $r.Name
+                HostLine            = $r.HostName
+                DotBrush            = Get-DashboardDetailBrush $stateBrush
+                StateBrush          = Get-DashboardDetailBrush $stateBrush
+                StateText           = $script:T["HS_SrvState_$($r.State)"]
+                CamerasLine         = $script:T.DB_SrvCamerasLine -f $r.CamerasOnline, $r.CamerasEnabled, $hw
+                RetentionLine       = if ($null -ne $r.MinRetentionDays) { $script:T.DB_SrvRetentionMin -f $r.MinRetentionDays } else { '' }
+                RetentionVisibility = if ($null -ne $r.MinRetentionDays) { 'Visible' } else { 'Collapsed' }
+                Storages            = $stores
+                LinkText            = $script:T.DB_SeeCameras
+            }
+        })
+        $C.DbDetailServers.ItemsSource = $rows
+        if ($rows.Count) { $C.DbDetailServers.Visibility = 'Visible' }
+        else { $C.DbDetailEmpty.Text = $script:T.DB_NoRecorders; $C.DbDetailEmpty.Visibility = 'Visible' }
+        return
+    }
+
+    # Licences
+    $C.DbDetailTitle.Text = $script:T.DB_DetailLicensesTitle
+    $li = $summary.LicenseInfo
+    $hasAny = $li -and ($li.Product -or @($li.Types).Count -or @($li.Products).Count)
+    if (-not $hasAny) {
+        $C.DbDetailEmpty.Text = $script:T.DB_NoLicenseDetail
+        $C.DbDetailEmpty.Visibility = 'Visible'
+        return
+    }
+    $head = @($li.Product, $(if ($li.Slc) { "SLC $($li.Slc)" }), $(if ($li.Sku) { "SKU $($li.Sku)" }) | Where-Object { $_ })
+    $C.DbLicHeader.Text = $head -join '  ·  '
+    $care = ''
+    if ($li.CareLevel) {
+        $care = "Care $($li.CareLevel)"
+        if ($li.CareEnd) { $care += ' ' + ($script:T.HS_CareUntil -f $li.CareEnd.ToString('dd/MM/yyyy')) }
+    }
+    $C.DbLicCare.Text = $care
+    $C.DbLicCare.Visibility = if ($care) { 'Visible' } else { 'Collapsed' }
+
+    $types = @(foreach ($t in @($li.Types)) {
+        $usage = if ($null -ne $t.Total) { "  $($t.Used) / $($t.Total)" + $(if ($null -ne $t.Percent) { " ($($t.Percent) %)" }) }
+                 elseif ($null -ne $t.Activated) { "  $($t.Activated)" } else { '' }
+        $brush = if ($t.Percent -ge 90) { 'Bad' } elseif ($t.Percent -ge 75) { 'Warn' } else { 'Ok' }
+        $parts = @()
+        if ($null -ne $t.InGrace)      { $parts += "$($script:T.HS_ColInGrace) : $($t.InGrace)" }
+        if ($t.GraceExpired -gt 0)     { $parts += "$($script:T.HS_LicGraceExpired -f $t.GraceExpired)" }
+        if ($null -ne $t.NotLicensed)  { $parts += "$($script:T.HS_ColNotLicensed) : $($t.NotLicensed)" }
+        if ($t.Changes -and $t.Changes -ne 'N/A') { $parts += "$($script:T.HS_ColChanges) : $($t.Changes)" }
+        [pscustomobject]@{
+            LicenseType   = $t.LicenseType
+            UsageText     = $usage
+            UsageBrush    = Get-DashboardDetailBrush $brush
+            Percent       = if ($null -ne $t.Percent) { [double]$t.Percent } else { 0.0 }
+            BarVisibility = if ($null -ne $t.Percent) { 'Visible' } else { 'Collapsed' }
+            DetailText    = $parts -join '  ·  '
+        }
+    })
+    $C.DbLicTypes.ItemsSource = $types
+
+    $warnDays = [int]$script:Settings.dashboard.licenseWarningDays
+    $products = @(foreach ($p in @($li.Products)) {
+        $exp = if ($p.Expiration) { "$($script:T.HS_ColExpiration) : $($p.Expiration.ToString('dd/MM/yyyy'))" } else { $script:T.HS_Perpetual }
+        $brush = if ($null -eq $p.DaysLeft) { 'Muted' } elseif ($p.DaysLeft -lt 0) { 'Bad' } elseif ($p.DaysLeft -le $warnDays) { 'Warn' } else { 'Muted' }
+        [pscustomobject]@{ Line = "$($p.Name)  —  $exp"; Brush = Get-DashboardDetailBrush $brush }
+    })
+    $C.DbLicProducts.ItemsSource = $products
+    $C.DbLicProductsTitle.Visibility = if ($products.Count) { 'Visible' } else { 'Collapsed' }
+    $C.DbDetailLicenses.Visibility = 'Visible'
+}
+
 function Show-DashboardSummary {
     param([Parameter(Mandatory)] $Summary, [datetime]$At = (Get-Date), [double]$Seconds = 0)
 
@@ -1278,8 +1396,12 @@ function Show-DashboardSummary {
     Set-CardTint $C.Kpi3Card $C.Kpi3Title $C.Kpi3Value $false $licColor
 
     $C.Kpi4Value.Text = "$($Summary.RecordingServers)"
-    $C.Kpi4Sub.Text   = ''
-    Set-CardTint $C.Kpi4Card $C.Kpi4Title $C.Kpi4Value $false
+    $srvOff = [int]$Summary.RecordersOffline
+    $C.Kpi4Sub.Text   = if ($srvOff -gt 0) { $script:T.DB_Kpi4Offline -f $srvOff } else { '' }
+    Set-CardTint $C.Kpi4Card $C.Kpi4Title $C.Kpi4Value ($srvOff -gt 0) $(if ($srvOff -gt 0) { '#A4262C' } else { '' })
+
+    # Panneau de detail : rafraichi s'il est ouvert (nouvelle analyse)
+    if ($script:DashboardDetailKind) { Update-DashboardDetail }
 
     if ($Summary.Retention -and $null -ne $Summary.Retention.MinDays) {
         $C.Kpi5Card.Visibility = 'Visible'
@@ -1301,6 +1423,8 @@ function Show-DashboardSummary {
         $style  = $script:SeverityStyle[$_.Severity]
         $advice = Get-HealthAdvice -Issue $_ -Strings $script:T
         $isCam  = ($_.Category -eq 'Camera')
+        # Serveur ou licence : le lien ouvre le panneau de detail correspondant
+        $detailKind = @{ Server = 'Servers'; License = 'Licenses' }[$_.Category]
         [pscustomobject]@{
             ChipBg           = $style.Bg
             ChipFg           = $style.Fg
@@ -1309,9 +1433,9 @@ function Show-DashboardSummary {
             Detail           = ' - ' + (Format-HealthIssue -Issue $_ -Strings $script:T)
             Advice           = if ($advice) { $script:T.HM_Advice -f $advice } else { '' }
             AdviceVisibility = if ($advice) { 'Visible' } else { 'Collapsed' }
-            LinkKind         = if ($isCam) { 'Cameras' } else { '' }
-            LinkText         = if ($isCam) { $script:T.HM_LinkCameras } else { '' }
-            LinkVisibility   = if ($isCam) { 'Visible' } else { 'Collapsed' }
+            LinkKind         = if ($isCam) { 'Cameras' } elseif ($detailKind) { $detailKind } else { '' }
+            LinkText         = if ($isCam) { $script:T.HM_LinkCameras } elseif ($detailKind) { $script:T.DB_DetailHint } else { '' }
+            LinkVisibility   = if ($isCam -or $detailKind) { 'Visible' } else { 'Collapsed' }
         }
     })
     $C.DbIssues.ItemsSource     = $rows
@@ -1532,8 +1656,34 @@ $C.DbIssues.AddHandler([System.Windows.Controls.Primitives.ButtonBase]::ClickEve
         param($eventSource, $e)
         [void]$eventSource
         $btn = $e.OriginalSource
-        if ($btn -is [System.Windows.Controls.Button] -and "$($btn.Tag)" -eq 'Cameras') {
-            $C.ChipOffline.IsChecked = $true
+        if ($btn -isnot [System.Windows.Controls.Button]) { return }
+        switch ("$($btn.Tag)") {
+            'Cameras' {
+                $C.ChipOffline.IsChecked = $true
+                Show-Page -Name 'Cameras'
+            }
+            { $_ -in 'Servers', 'Licenses' } {
+                # Toujours ouvrir (jamais refermer) depuis un point d'attention, puis faire defiler jusqu'au panneau
+                $script:DashboardDetailKind = ''
+                Switch-DashboardDetail -Kind "$($btn.Tag)"
+                $C.DbDetailPanel.BringIntoView()
+            }
+        }
+    })
+
+# Cartes cliquables de l'accueil et panneau de detail
+$C.BtnKpiServers.Add_Click({ Switch-DashboardDetail -Kind 'Servers' })
+$C.BtnKpiLicenses.Add_Click({ Switch-DashboardDetail -Kind 'Licenses' })
+$C.BtnDbDetailClose.Add_Click({ Switch-DashboardDetail -Kind '' })
+# "Voir les cameras" d'un serveur : page Cameras filtree sur le nom du serveur
+$C.DbDetailServers.AddHandler([System.Windows.Controls.Primitives.ButtonBase]::ClickEvent,
+    [System.Windows.RoutedEventHandler]{
+        param($eventSource, $e)
+        [void]$eventSource
+        $btn = $e.OriginalSource
+        if ($btn -is [System.Windows.Controls.Button] -and "$($btn.Tag)") {
+            $C.ChipAll.IsChecked = $true
+            $C.CamFilter.Text = "$($btn.Tag)"
             Show-Page -Name 'Cameras'
         }
     })
@@ -1695,6 +1845,8 @@ $C.BtnChangeServer.Add_Click({
         $script:DashboardData    = $null
         $script:CameraRows       = @()
         $C.DbIssues.ItemsSource  = $null
+        $script:DashboardDetailKind = ''
+        Update-DashboardDetail
         $C.DbStatusPill.Visibility = 'Collapsed'
         $C.DbLastRefresh.Text      = ''
         Show-NotAnalysed
