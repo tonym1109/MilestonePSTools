@@ -220,24 +220,34 @@
                             </WrapPanel>
                         </StackPanel>
                     </Border>
-                    <Border x:Name="Kpi3Card" Background="{DynamicResource LCard}" BorderBrush="{DynamicResource LBorder}" BorderThickness="1" CornerRadius="8" Padding="16,12" Margin="0,0,12,12">
+                    <Button x:Name="BtnKpiLicenses" Style="{DynamicResource LCardButton}" Margin="0,0,12,12">
+                    <Border x:Name="Kpi3Card" Background="{DynamicResource LCard}" BorderBrush="{DynamicResource LBorder}" BorderThickness="1" CornerRadius="8" Padding="16,12">
                         <StackPanel>
-                            <TextBlock x:Name="Kpi3Title" Text="Licences" FontSize="13" Foreground="{DynamicResource LTextMuted}" TextWrapping="Wrap"/>
+                            <DockPanel>
+                                <TextBlock x:Name="Kpi3Hint" DockPanel.Dock="Right" Text="Détail ▾" FontSize="12" Foreground="{DynamicResource LAccent}" Margin="8,1,0,0" TextTrimming="CharacterEllipsis"/>
+                                <TextBlock x:Name="Kpi3Title" Text="Licences" FontSize="13" Foreground="{DynamicResource LTextMuted}" TextWrapping="Wrap"/>
+                            </DockPanel>
                             <WrapPanel Orientation="Horizontal">
                                 <TextBlock x:Name="Kpi3Value" Text="-" FontSize="30" FontWeight="Bold" Foreground="{DynamicResource LText}"/>
                                 <TextBlock x:Name="Kpi3Sub" Text="" FontSize="15" Foreground="{DynamicResource LTextMuted}" VerticalAlignment="Bottom" Margin="8,0,0,6"/>
                             </WrapPanel>
                         </StackPanel>
                     </Border>
-                    <Border x:Name="Kpi4Card" Background="{DynamicResource LCard}" BorderBrush="{DynamicResource LBorder}" BorderThickness="1" CornerRadius="8" Padding="16,12" Margin="0,0,0,12">
+                    </Button>
+                    <Button x:Name="BtnKpiServers" Style="{DynamicResource LCardButton}" Margin="0,0,0,12">
+                    <Border x:Name="Kpi4Card" Background="{DynamicResource LCard}" BorderBrush="{DynamicResource LBorder}" BorderThickness="1" CornerRadius="8" Padding="16,12">
                         <StackPanel>
-                            <TextBlock x:Name="Kpi4Title" Text="Serveurs" FontSize="13" Foreground="{DynamicResource LTextMuted}" TextWrapping="Wrap"/>
+                            <DockPanel>
+                                <TextBlock x:Name="Kpi4Hint" DockPanel.Dock="Right" Text="Détail ▾" FontSize="12" Foreground="{DynamicResource LAccent}" Margin="8,1,0,0" TextTrimming="CharacterEllipsis"/>
+                                <TextBlock x:Name="Kpi4Title" Text="Serveurs" FontSize="13" Foreground="{DynamicResource LTextMuted}" TextWrapping="Wrap"/>
+                            </DockPanel>
                             <WrapPanel Orientation="Horizontal">
                                 <TextBlock x:Name="Kpi4Value" Text="-" FontSize="30" FontWeight="Bold" Foreground="{DynamicResource LText}"/>
                                 <TextBlock x:Name="Kpi4Sub" Text="" FontSize="15" Foreground="{DynamicResource LTextMuted}" VerticalAlignment="Bottom" Margin="8,0,0,6"/>
                             </WrapPanel>
                         </StackPanel>
                     </Border>
+                    </Button>
                     <Border x:Name="Kpi5Card" Background="{DynamicResource LCard}" BorderBrush="{DynamicResource LBorder}" BorderThickness="1" CornerRadius="8" Padding="16,12" Margin="0,0,12,12">
                         <StackPanel>
                             <TextBlock x:Name="Kpi5Title" Text="Rétention minimale" FontSize="13" Foreground="{DynamicResource LTextMuted}" TextWrapping="Wrap"/>
@@ -249,6 +259,83 @@
                     </Border>
                                     </UniformGrid>
                                 </Grid>
+
+                                <!-- Detail des serveurs ou des licences (clic sur une carte) -->
+                                <Border x:Name="DbDetailPanel" Style="{DynamicResource LCardBorder}" Padding="18,8,8,14" Margin="0,0,0,12" Visibility="Collapsed">
+                                    <StackPanel>
+                                        <DockPanel>
+                                            <Button x:Name="BtnDbDetailClose" DockPanel.Dock="Right" Style="{DynamicResource LIconButton}" VerticalAlignment="Top">
+                                                <Path Data="M0,0 L10,10 M10,0 L0,10" Stroke="{DynamicResource LTextSoft}" StrokeThickness="1.6" Width="10" Height="10"/>
+                                            </Button>
+                                            <TextBlock x:Name="DbDetailTitle" Text="" FontSize="16" FontWeight="SemiBold" Margin="0,8,0,4" TextWrapping="Wrap"/>
+                                        </DockPanel>
+                                        <TextBlock x:Name="DbDetailEmpty" Text="" Foreground="{DynamicResource LTextMuted}" Margin="0,4,10,4" TextWrapping="Wrap" Visibility="Collapsed"/>
+
+                                        <!-- Serveurs d'enregistrement : une carte par serveur -->
+                                        <ItemsControl x:Name="DbDetailServers" Visibility="Collapsed">
+                                            <ItemsControl.ItemsPanel>
+                                                <ItemsPanelTemplate><WrapPanel Orientation="Horizontal"/></ItemsPanelTemplate>
+                                            </ItemsControl.ItemsPanel>
+                                            <ItemsControl.ItemTemplate>
+                                                <DataTemplate>
+                                                    <Border Width="330" BorderBrush="{DynamicResource LBorder}" BorderThickness="1" CornerRadius="6" Padding="12,10" Margin="0,6,10,4">
+                                                        <StackPanel>
+                                                            <DockPanel>
+                                                                <Ellipse DockPanel.Dock="Left" Width="10" Height="10" Fill="{Binding DotBrush}" Margin="0,5,8,0" VerticalAlignment="Top"/>
+                                                                <TextBlock Text="{Binding Name}" FontWeight="SemiBold" TextWrapping="Wrap"/>
+                                                            </DockPanel>
+                                                            <TextBlock Text="{Binding HostLine}" FontSize="12" Foreground="{DynamicResource LTextMuted}" TextWrapping="Wrap" Margin="18,0,0,0"/>
+                                                            <TextBlock Text="{Binding StateText}" Foreground="{Binding StateBrush}" FontSize="13" FontWeight="SemiBold" TextWrapping="Wrap" Margin="0,6,0,0"/>
+                                                            <TextBlock Text="{Binding CamerasLine}" FontSize="13" TextWrapping="Wrap" Margin="0,2,0,0"/>
+                                                            <TextBlock Text="{Binding RetentionLine}" FontSize="13" Foreground="{DynamicResource LTextSoft}" TextWrapping="Wrap" Visibility="{Binding RetentionVisibility}"/>
+                                                            <ItemsControl ItemsSource="{Binding Storages}" Margin="0,6,0,0">
+                                                                <ItemsControl.ItemTemplate>
+                                                                    <DataTemplate>
+                                                                        <StackPanel Margin="0,2,0,4">
+                                                                            <TextBlock Text="{Binding Line}" FontSize="12" Foreground="{DynamicResource LTextSoft}" TextWrapping="Wrap"/>
+                                                                            <ProgressBar Height="5" Minimum="0" Maximum="100" Value="{Binding Percent, Mode=OneWay}" Foreground="{Binding BarBrush}" Margin="0,3,0,0" Visibility="{Binding BarVisibility}"/>
+                                                                        </StackPanel>
+                                                                    </DataTemplate>
+                                                                </ItemsControl.ItemTemplate>
+                                                            </ItemsControl>
+                                                            <Button Tag="{Binding Name}" Content="{Binding LinkText}" Style="{DynamicResource LLinkButton}" HorizontalAlignment="Left" Margin="0,4,0,0"/>
+                                                        </StackPanel>
+                                                    </Border>
+                                                </DataTemplate>
+                                            </ItemsControl.ItemTemplate>
+                                        </ItemsControl>
+
+                                        <!-- Licences : produit, types (utilisation) et produits -->
+                                        <StackPanel x:Name="DbDetailLicenses" Visibility="Collapsed" Margin="0,0,10,0">
+                                            <TextBlock x:Name="DbLicHeader" Text="" FontWeight="SemiBold" TextWrapping="Wrap" Margin="0,4,0,0"/>
+                                            <TextBlock x:Name="DbLicCare" Text="" FontSize="13" Foreground="{DynamicResource LTextSoft}" TextWrapping="Wrap" Margin="0,2,0,6"/>
+                                            <ItemsControl x:Name="DbLicTypes">
+                                                <ItemsControl.ItemTemplate>
+                                                    <DataTemplate>
+                                                        <Border BorderBrush="{DynamicResource LBg}" BorderThickness="0,1,0,0" Padding="0,8">
+                                                            <StackPanel>
+                                                                <TextBlock TextWrapping="Wrap">
+                                                                    <Run Text="{Binding LicenseType, Mode=OneWay}" FontWeight="SemiBold"/>
+                                                                    <Run Text="{Binding UsageText, Mode=OneWay}" Foreground="{Binding UsageBrush}"/>
+                                                                </TextBlock>
+                                                                <ProgressBar Height="6" Minimum="0" Maximum="100" Value="{Binding Percent, Mode=OneWay}" Foreground="{Binding UsageBrush}" Margin="0,4,0,2" MaxWidth="420" HorizontalAlignment="Stretch" Visibility="{Binding BarVisibility}"/>
+                                                                <TextBlock Text="{Binding DetailText}" FontSize="12" Foreground="{DynamicResource LTextMuted}" TextWrapping="Wrap"/>
+                                                            </StackPanel>
+                                                        </Border>
+                                                    </DataTemplate>
+                                                </ItemsControl.ItemTemplate>
+                                            </ItemsControl>
+                                            <TextBlock x:Name="DbLicProductsTitle" Text="Produits sous licence" FontWeight="SemiBold" Margin="0,10,0,2" TextWrapping="Wrap"/>
+                                            <ItemsControl x:Name="DbLicProducts">
+                                                <ItemsControl.ItemTemplate>
+                                                    <DataTemplate>
+                                                        <TextBlock Text="{Binding Line}" Foreground="{Binding Brush}" FontSize="13" TextWrapping="Wrap" Margin="0,2"/>
+                                                    </DataTemplate>
+                                                </ItemsControl.ItemTemplate>
+                                            </ItemsControl>
+                                        </StackPanel>
+                                    </StackPanel>
+                                </Border>
 
                                 <!-- Points d'attention -->
                                 <Border Style="{DynamicResource LCardBorder}" Padding="18,8" Margin="0,0,0,8">
