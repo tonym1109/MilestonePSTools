@@ -166,6 +166,18 @@
                                      TextAlignment="Center" Margin="0,4"
                                      AutomationProperties.LabeledBy="{Binding ElementName=LblDbRetDays}"/>
                         </Grid>
+                        <!-- Controle de la retention : jours exiges (0 = retention configuree) -->
+                        <Grid Margin="0,8,0,4">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*"/>
+                                <ColumnDefinition Width="96"/>
+                            </Grid.ColumnDefinitions>
+                            <TextBlock x:Name="LblRetentionRequired" Text="Rétention exigée en jours (0 = rétention configurée)"
+                                       Style="{DynamicResource LFieldLabel}" VerticalAlignment="Center" Margin="0,0,12,0"/>
+                            <TextBox x:Name="TxtRetentionRequired" Grid.Column="1" Style="{DynamicResource LTextBox}" TextAlignment="Center"
+                                     AutomationProperties.LabeledBy="{Binding ElementName=LblRetentionRequired}"/>
+                        </Grid>
+                        <TextBlock x:Name="LblRetentionRequiredHint" Text="" Style="{DynamicResource LHint}" TextWrapping="Wrap"/>
                     </StackPanel>
                 </Border>
 

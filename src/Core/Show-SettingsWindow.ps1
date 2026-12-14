@@ -58,6 +58,8 @@ function Show-SettingsWindow {
     $c.ChkDbRetention.Content = $script:T.ST_DbRetention
     $c.LblDbLicDays.Text      = $script:T.ST_DbLicDays
     $c.LblDbRetDays.Text      = $script:T.ST_DbRetDays
+    $c.LblRetentionRequired.Text     = $script:T.ST_RetentionRequired
+    $c.LblRetentionRequiredHint.Text = $script:T.ST_RetentionRequiredHint
     $c.LblSecUpdate.Text      = $script:T.ST_SecUpdate
     $c.ChkAutoUpdate.Content  = $script:T.ST_AutoUpdate
     $c.BtnDefaults.Content    = $script:T.ST_BtnDefaults
@@ -115,6 +117,8 @@ function Show-SettingsWindow {
         $c.ChkDbRetention.IsChecked = $s.dashboard.includeRetention
         $c.TxtDbLicDays.Text       = "$($s.dashboard.licenseWarningDays)"
         $c.TxtDbRetDays.Text       = "$($s.dashboard.retentionWarningDays)"
+        # Cle ajoutee avec le controle de la retention : repli a 0 (retention configuree)
+        $c.TxtRetentionRequired.Text = if ($s.Contains('retentionRequiredDays')) { "$($s.retentionRequiredDays)" } else { '0' }
         $c.ChkAutoUpdate.IsChecked = $s.autoUpdate.enabled
     }
 
@@ -162,12 +166,15 @@ function Show-SettingsWindow {
     $script:_ST_Result = $null
     $c.BtnSave.Add_Click({
         # Champs numeriques : on refuse une saisie non numerique plutot que de la corriger en silence
-        $lic = 0; $ret = 0; $timeout = 0; $parallel = 0
+        $lic = 0; $ret = 0; $timeout = 0; $parallel = 0; $retReq = 0
         if (-not [int]::TryParse($c.TxtTaskTimeout.Text, [ref]$timeout) -or $timeout -lt 0 -or $timeout -gt 1440) {
             Show-ToolkitMessage -Text ($script:T.ST_InvalidNumber -f $script:T.ST_TaskTimeout) -Icon Warning -Owner $win | Out-Null; return
         }
         if (-not [int]::TryParse($c.TxtParallelism.Text, [ref]$parallel) -or $parallel -lt 1 -or $parallel -gt 16) {
             Show-ToolkitMessage -Text ($script:T.ST_InvalidNumber -f $script:T.ST_Parallelism) -Icon Warning -Owner $win | Out-Null; return
+        }
+        if (-not [int]::TryParse($c.TxtRetentionRequired.Text, [ref]$retReq) -or $retReq -lt 0 -or $retReq -gt 3650) {
+            Show-ToolkitMessage -Text ($script:T.ST_InvalidNumber -f $script:T.ST_RetentionRequired) -Icon Warning -Owner $win | Out-Null; return
         }
         if (-not [int]::TryParse($c.TxtDbLicDays.Text, [ref]$lic)) {
             Show-ToolkitMessage -Text ($script:T.ST_InvalidNumber -f $script:T.ST_DbLicDays) -Icon Warning -Owner $win | Out-Null; return
@@ -192,6 +199,7 @@ function Show-SettingsWindow {
         $new.backgroundTasks = [bool]$c.ChkBackgroundTasks.IsChecked
         $new['taskTimeoutMinutes'] = $timeout
         $new['parallelism']        = $parallel
+        $new['retentionRequiredDays'] = $retReq
         $new.dashboard.refreshOnStart       = [bool]$c.ChkDbRefresh.IsChecked
         $new.dashboard.includeRetention     = [bool]$c.ChkDbRetention.IsChecked
         $new.dashboard.licenseWarningDays   = $lic

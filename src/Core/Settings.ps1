@@ -55,6 +55,7 @@ function Get-DefaultSettings {
         backgroundTasks = $true           # Actions en arriere-plan (fenetre jamais figee) ; $false = mode classique
         taskTimeoutMinutes = 60           # Duree maximale d'une action avant arret force ; 0 = illimite
         parallelism     = 4               # Cameras traitees en meme temps (captures, statistiques) ; 1 = une par une
+        retentionRequiredDays = 0         # Controle de la retention : jours exiges ; 0 = retention configuree du stockage
         autoUpdate      = [ordered]@{ enabled = $true }
         dashboard       = [ordered]@{
             refreshOnStart       = $false  # L'analyse de sante se lance a la demande (bouton Actualiser)
@@ -256,6 +257,7 @@ function Test-ToolkitSettings {
     $s.backgroundTasks = ConvertTo-SafeBool $s.backgroundTasks $d.backgroundTasks
     $s.taskTimeoutMinutes = ConvertTo-SafeInt $s.taskTimeoutMinutes $d.taskTimeoutMinutes 0 1440
     $s.parallelism     = ConvertTo-SafeInt $s.parallelism $d.parallelism 1 16
+    $s.retentionRequiredDays = ConvertTo-SafeInt $s.retentionRequiredDays $d.retentionRequiredDays 0 3650
 
     $s.autoUpdate.enabled = ConvertTo-SafeBool $s.autoUpdate.enabled $d.autoUpdate.enabled
 

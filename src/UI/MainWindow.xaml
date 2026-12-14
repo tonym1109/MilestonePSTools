@@ -347,6 +347,23 @@
                         <TextBlock x:Name="TagTileGroupContent" Text="Lecture seule" FontSize="12" FontWeight="SemiBold" Foreground="{DynamicResource LOk}"/>
                     </StackPanel>
                 </Button>
+                <!-- Sante (lecture seule) : etat detaille et controle de la retention -->
+                <Button x:Name="TileDetailedStatus" Style="{DynamicResource LTile}" Margin="0,0,12,12">
+                    <StackPanel>
+                        <Path Data="M4,5 H20 V16 H4 Z M9,20 H15 M12,16 V20 M7,12 L10,9 L13,12 L17,8" Stroke="{DynamicResource LAccent}" StrokeThickness="1.8" Width="22" Height="22" Stretch="Uniform" StrokeLineJoin="Round" StrokeStartLineCap="Round" StrokeEndLineCap="Round" Margin="0,0,0,8" VerticalAlignment="Center"/>
+                        <TextBlock x:Name="TxtTileDetailedStatus" Text="État détaillé des caméras" FontWeight="SemiBold" TextWrapping="Wrap"/>
+                        <TextBlock x:Name="DescTileDetailedStatus" Text="" FontSize="13" Foreground="{DynamicResource LTextMuted}" TextWrapping="Wrap" Margin="0,4,0,8"/>
+                        <TextBlock x:Name="TagTileDetailedStatus" Text="Lecture seule" FontSize="12" FontWeight="SemiBold" Foreground="{DynamicResource LOk}"/>
+                    </StackPanel>
+                </Button>
+                <Button x:Name="TileRetention" Style="{DynamicResource LTile}" Margin="0,0,12,12">
+                    <StackPanel>
+                        <Path Data="M5,4 H19 V20 H5 Z M5,9 H19 M9,2 V6 M15,2 V6 M8,14 L11,17 L16,12" Stroke="{DynamicResource LAccent}" StrokeThickness="1.8" Width="22" Height="22" Stretch="Uniform" StrokeLineJoin="Round" StrokeStartLineCap="Round" StrokeEndLineCap="Round" Margin="0,0,0,8" VerticalAlignment="Center"/>
+                        <TextBlock x:Name="TxtTileRetention" Text="Contrôle de la rétention" FontWeight="SemiBold" TextWrapping="Wrap"/>
+                        <TextBlock x:Name="DescTileRetention" Text="" FontSize="13" Foreground="{DynamicResource LTextMuted}" TextWrapping="Wrap" Margin="0,4,0,8"/>
+                        <TextBlock x:Name="TagTileRetention" Text="Lecture seule" FontSize="12" FontWeight="SemiBold" Foreground="{DynamicResource LOk}"/>
+                    </StackPanel>
+                </Button>
                             </UniformGrid>
                         </StackPanel>
                     </ScrollViewer>
@@ -532,6 +549,27 @@
                     <StackPanel>
                         <TextBlock x:Name="TxtGroupContent" Text="Contenu des dossiers caméra" FontWeight="SemiBold"/>
                         <TextBlock x:Name="DescGroupContent" Text="" FontSize="13" Foreground="{DynamicResource LTextMuted}" TextWrapping="Wrap" Margin="0,3,0,0"/>
+                    </StackPanel>
+                </DockPanel>
+            </Border>
+            <!-- Sante (lecture seule) -->
+            <Border Style="{DynamicResource LCardBorder}" Padding="18,14" Margin="0,0,0,10">
+                <DockPanel>
+                    <Button x:Name="BtnDetailedStatus" DockPanel.Dock="Right" Style="{DynamicResource LSecondaryButton}" MinWidth="96" MinHeight="34"
+                            Content="Lancer" VerticalAlignment="Center" Margin="20,0,0,0"/>
+                    <StackPanel>
+                        <TextBlock x:Name="TxtDetailedStatus" Text="État détaillé des caméras" FontWeight="SemiBold"/>
+                        <TextBlock x:Name="DescDetailedStatus" Text="" FontSize="13" Foreground="{DynamicResource LTextMuted}" TextWrapping="Wrap" Margin="0,3,0,0"/>
+                    </StackPanel>
+                </DockPanel>
+            </Border>
+            <Border Style="{DynamicResource LCardBorder}" Padding="18,14" Margin="0,0,0,10">
+                <DockPanel>
+                    <Button x:Name="BtnRetention" DockPanel.Dock="Right" Style="{DynamicResource LSecondaryButton}" MinWidth="96" MinHeight="34"
+                            Content="Lancer" VerticalAlignment="Center" Margin="20,0,0,0"/>
+                    <StackPanel>
+                        <TextBlock x:Name="TxtRetention" Text="Contrôle de la rétention" FontWeight="SemiBold"/>
+                        <TextBlock x:Name="DescRetention" Text="" FontSize="13" Foreground="{DynamicResource LTextMuted}" TextWrapping="Wrap" Margin="0,3,0,0"/>
                     </StackPanel>
                 </DockPanel>
             </Border>
