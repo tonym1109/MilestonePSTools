@@ -1,6 +1,23 @@
 ﻿# Release Notes
 
-## Prochaine version
+## v5.3.0
+> Module MilestonePSTools embarqué, actions plus rapides sur les grands sites, trois nouvelles actions en lecture seule.
+
+### Nouvelles actions (lecture seule)
+- **Contenu des dossiers caméra** : arborescence des groupes de caméras à cocher (recherche, sous-dossiers), export CSV + Excel (un onglet par dossier) avec modèle, IP et serveur d'enregistrement.
+- **État détaillé des caméras** : interroge chaque serveur d'enregistrement ; distingue boîtier injoignable et caméra sans flux, indique enregistrement et mouvement. Excel coloré.
+- **Contrôle de la rétention** : jours d'images disponibles comparés à la rétention configurée (ou au minimum du nouveau paramètre `retentionRequiredDays`) ; Conforme / Insuffisante / Aucun enregistrement / Inconnue.
+
+### Optimisations
+- Traitement de plusieurs caméras en parallèle (paramètre `parallelism`, 4 par défaut, 1 = une par une ; repli automatique) : captures, statistiques d'enregistrement, flux de l'inventaire.
+- Statistiques d'enregistrement demandées par lots ; rétention en un seul appel (l'ancien `-Parallel` n'était jamais réellement parallèle).
+- Inventaire Excel : n'interroge le serveur que pour les colonnes choisies ; une caméra en échec ne vide plus les autres.
+- Tableau de bord, état des caméras, groupes par modèle et licences : moins d'appels au serveur, noms de commandes modernes (plus d'avertissement « obsolète »), délai maximum sur l'état des caméras.
+- Journal : une ligne par caméra seulement en mode détaillé ; durées de chaque étape journalisées (niveau DEBUG). Pack diagnostic : journaux du module Milestone inclus.
+
+### Documentation
+- `docs/MilestonePSTools-changelog.md` (versions du module et impacts) et `docs/MilestonePSTools-capacites.md` (catalogue des 291 commandes et idées).
+
 ### Module MilestonePSTools embarqué
 - Les paquets officiels **MilestonePSTools 25.2.61** et **ImportExcel 7.8.10** sont inclus dans l'outil (`Dependencies/packages`, empreinte SHA-512 vérifiée). L'outil fonctionne sans Internet et charge **toujours** cette version, même si une autre est installée sur le PC.
 - Premier démarrage : décompression unique en arrière-plan, avec progression. Paquet endommagé : message clair, puis secours sur la version du PC avec avertissement.
