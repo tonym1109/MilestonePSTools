@@ -717,3 +717,12 @@ $script:T['SC_AppUpdateBadLayout']  = "Mise à jour refusée : l'archive ne cont
 $script:T['SC_AppUpdateCancelled']  = 'Fermeture annulée : la mise à jour préparée est abandonnee.'
 $script:T['LN_ModuleOutOfRange']    = '{0} (version non testée, attendu {1})'
 $script:T['Err_ExportCsv']          = 'ERREUR : échec de l''export CSV : {0}'
+
+# --- Optim B ---
+$script:T['ST_Parallelism']       = 'Caméras traitées en même temps (1 à 16)'
+$script:T['ST_ParallelismHint']   = "Captures, statistiques et flux vidéo : plusieurs caméras sont interrogées en parallèle. 4 par défaut ; 1 = une par une (à utiliser si le serveur sature)."
+$script:T['PAR_LogProgress']      = 'Progression : {0}/{1} ({2} %)'
+$script:T['PAR_LogPartialErrors'] = 'AVERTISSEMENT: {0} : {1} erreur(s), détail dans le journal. Première : {2}'
+$script:T['RS_LogRecWarnCam']     = "  AVERTISSEMENT: Stats enregistrement '{0}' : {1}"
+$script:T['RS_LogMotWarnCam']     = "  AVERTISSEMENT: Stats mouvement '{0}' : {1}"
+$script:T['RS_LogSummary']        = 'Terminé : {0} caméra(s) analysée(s) sur {1}.'

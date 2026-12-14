@@ -57,6 +57,13 @@ Describe 'Test-ToolkitSettings' {
         (Test-ToolkitSettings @{ taskTimeoutMinutes = 99999 }).taskTimeoutMinutes | Should -Be 1440
         (Test-ToolkitSettings @{ taskTimeoutMinutes = 'abc' }).taskTimeoutMinutes | Should -Be 60
     }
+    It 'borne le nombre de cameras traitees en meme temps (1 a 16)' {
+        (Get-DefaultSettings).parallelism | Should -Be 4
+        (Test-ToolkitSettings @{ parallelism = '8' }).parallelism | Should -Be 8
+        (Test-ToolkitSettings @{ parallelism = 0 }).parallelism | Should -Be 1
+        (Test-ToolkitSettings @{ parallelism = 99 }).parallelism | Should -Be 16
+        (Test-ToolkitSettings @{ parallelism = 'abc' }).parallelism | Should -Be 4
+    }
     It 'tronque un nom de societe trop long' {
         (Test-ToolkitSettings @{ branding = @{ companyName = ('x' * 100) } }).branding.companyName.Length | Should -Be 60
     }

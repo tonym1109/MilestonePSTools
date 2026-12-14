@@ -267,3 +267,52 @@ function Test-SnapshotRecorderBlocked {
     param([Parameter(Mandatory)] [hashtable]$Tracker, [AllowEmptyString()] [string]$Recorder)
     return (-not [string]::IsNullOrEmpty($Recorder)) -and $Tracker.Blocked.ContainsKey($Recorder)
 }
+
+function Get-SnapshotWorkScript {
+    <#
+    .SYNOPSIS
+        Bloc de capture d'UNE camera, pour Invoke-ToolkitParallel (src/Core/ParallelRunner.ps1).
+    .DESCRIPTION
+        Bloc AUTONOME : il tourne dans un runspace du pool, ou seules les commandes de
+        MilestonePSTools existent (aucune fonction de l'outil, pas de $script:T).
+        Element ($Item) : @{ Camera; Recorder; FileName (mode Save) ou FilePath (mode Bytes) }
+        Partage ($Shared) : @{ Mode = 'Save'|'Bytes'; Folder; Snap = parametres de
+        Get-Snapshot (Behavior, Quality, Timestamp...) ; Tracker = suivi des serveurs lents }
+        Retourne @{ Status = 'Ok' | 'Empty' | 'Recorder'; Path }.
+    #>
+    return {
+        param($Item, $Shared)
+        # Serveur declare "ne repond plus" pendant que cette camera attendait son tour :
+        # lecture seule de la table (ecrite par un seul fil, le fil de l'action).
+        if ($Shared.Tracker -and $Item.Recorder -and $Shared.Tracker.Blocked.ContainsKey($Item.Recorder)) {
+            return [pscustomobject]@{ Status = 'Recorder'; Path = $null }
+        }
+        $p = @{}
+        foreach ($k in $Shared.Snap.Keys) { $p[$k] = $Shared.Snap[$k] }
+        if ($Shared.Mode -eq 'Save') {
+            $p['Save'] = $true; $p['Path'] = $Shared.Folder; $p['FileName'] = $Item.FileName
+            $Item.Camera | Get-Snapshot @p -ErrorAction Stop | Out-Null
+            return [pscustomobject]@{ Status = 'Ok'; Path = (Join-Path $Shared.Folder $Item.FileName) }
+        }
+        $snap = $Item.Camera | Get-Snapshot @p -ErrorAction Stop
+        if ($snap -and $snap.Bytes -and $snap.Bytes.Length -gt 0) {
+            [System.IO.File]::WriteAllBytes($Item.FilePath, $snap.Bytes)
+            return [pscustomobject]@{ Status = 'Ok'; Path = $Item.FilePath }
+        }
+        return [pscustomobject]@{ Status = 'Empty'; Path = $null }
+    }
+}
+
+function Get-SnapshotResultStatus {
+    <#
+    .SYNOPSIS
+        Statut d'un resultat d'Invoke-ToolkitParallel pour une capture :
+        'Error' (avec l'erreur), sinon le Status retourne par le bloc ('Ok', 'Empty', 'Recorder').
+    #>
+    param([AllowNull()] $Result)
+    if ($null -eq $Result) { return 'Error' }
+    if ($Result.Error) { return 'Error' }
+    $r = @($Result.Result) | Select-Object -Last 1
+    if ($r -and $r.PSObject.Properties['Status']) { return "$($r.Status)" }
+    return 'Empty'
+}

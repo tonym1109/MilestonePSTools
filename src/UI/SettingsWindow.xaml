@@ -124,6 +124,17 @@
                                      AutomationProperties.LabeledBy="{Binding ElementName=LblTaskTimeout}"/>
                         </Grid>
                         <TextBlock x:Name="LblTaskTimeoutHint" Text="" Style="{DynamicResource LHint}" Margin="0,0,0,10"/>
+                        <Grid Margin="0,0,0,4">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*"/>
+                                <ColumnDefinition Width="96"/>
+                            </Grid.ColumnDefinitions>
+                            <TextBlock x:Name="LblParallelism" Text="Caméras traitées en même temps (1 à 16)"
+                                       Style="{DynamicResource LFieldLabel}" VerticalAlignment="Center" Margin="0,0,12,0"/>
+                            <TextBox x:Name="TxtParallelism" Grid.Column="1" Style="{DynamicResource LTextBox}" TextAlignment="Center"
+                                     AutomationProperties.LabeledBy="{Binding ElementName=LblParallelism}"/>
+                        </Grid>
+                        <TextBlock x:Name="LblParallelismHint" Text="" Style="{DynamicResource LHint}" TextWrapping="Wrap" Margin="0,0,0,10"/>
                         <Button x:Name="BtnOpenLogs" Content="Ouvrir le dossier des journaux" HorizontalAlignment="Left"
                                 Style="{DynamicResource LSecondaryButton}"/>
                     </StackPanel>
