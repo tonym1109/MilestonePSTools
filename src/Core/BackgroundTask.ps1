@@ -80,6 +80,12 @@ function Add-ToolkitTask {
         QueuedAt    = Get-Date
         StartedAt   = $null
         EndedAt     = $null
+        # Suivi en direct (panneau "Taches en cours") : etape, derniere activite
+        Step           = $null
+        StepStartedAt  = $null
+        LastActivityAt = $null
+        LastMessage    = $null
+        EngineWaitLogged = $false
     }
     $Queue.NextId++
     $Queue.Items.Add($task)
@@ -128,7 +134,10 @@ function Set-ToolkitTaskStatus {
         throw "Transition de tache invalide : $from -> $Status"
     }
     $Task.Status = $Status
-    if ($Status -eq 'Running') { $Task.StartedAt = Get-Date }
+    if ($Status -eq 'Running') {
+        $Task.StartedAt = Get-Date
+        if ($Task.PSObject.Properties['LastActivityAt']) { $Task.LastActivityAt = $Task.StartedAt }
+    }
     else { $Task.EndedAt = Get-Date }
 }
 
@@ -175,6 +184,10 @@ function Get-ToolkitTaskState {
             QueuedAt   = $_.QueuedAt
             StartedAt  = $_.StartedAt
             EndedAt    = $_.EndedAt
+            Step           = $_.Step
+            StepStartedAt  = $_.StepStartedAt
+            LastActivityAt = $_.LastActivityAt
+            LastMessage    = $_.LastMessage
         }
     })
 }
@@ -212,6 +225,87 @@ function Reset-ToolkitTaskSync {
     $Sync.ErrorMessage     = $null
     $Sync.CancelMessage    = $null
     $Sync.Status           = 'Idle'
+    $Sync.Step             = $null
+    $Sync.StepStartedAt    = $null
+    $Sync.LastMessage      = $null
+    $Sync.LastActivityAt   = Get-Date
+}
+
+function Set-ToolkitTaskActivity {
+    <#
+    .SYNOPSIS
+        Note une activite de la tache (fil d'arriere-plan ou de la fenetre) : sert a
+        afficher en direct ce que fait le script et depuis quand il n'a rien dit.
+    .PARAMETER Target
+        Objet partage (hashtable) ou tache de la file (mode classique).
+    .PARAMETER Step
+        Nouvelle etape (texte) ; -ClearStep l'efface (on affiche alors le dernier message).
+    #>
+    param(
+        [Parameter(Mandatory)] $Target,
+        [AllowNull()] [AllowEmptyString()] [string]$Step,
+        [AllowNull()] [AllowEmptyString()] [string]$Message,
+        [switch]$ClearStep
+    )
+    $now = Get-Date
+    if ($ClearStep) { $Target.Step = $null; $Target.StepStartedAt = $null }
+    elseif ($Step) { $Target.Step = $Step; $Target.StepStartedAt = $now }
+    if ($Message) { $Target.LastMessage = $Message }
+    $Target.LastActivityAt = $now
+}
+
+function Format-ToolkitDuration {
+    <#
+    .SYNOPSIS
+        Pure : duree lisible ("8 s", "1 min 05 s", "1 h 03 min").
+    #>
+    param([double]$Seconds)
+    $t = [int][Math]::Max(0, [Math]::Round($Seconds))
+    if ($t -lt 60)   { return "$t s" }
+    if ($t -lt 3600) { return ('{0} min {1:00} s' -f [Math]::Floor($t / 60), ($t % 60)) }
+    return ('{0} h {1:00} min' -f [Math]::Floor($t / 3600), [Math]::Floor(($t % 3600) / 60))
+}
+
+function Get-ToolkitTaskEtaSeconds {
+    <#
+    .SYNOPSIS
+        Pure : temps restant estime d'apres le rythme observe, ou $null si on ne sait pas
+        encore (moins de 2 elements traites ou moins de 5 s ecoulees).
+    #>
+    param([int]$Done, [int]$Total, [double]$ElapsedSeconds)
+    if ($Total -le 0 -or $Done -lt 2 -or $Done -ge $Total -or $ElapsedSeconds -lt 5) { return $null }
+    return [double]($ElapsedSeconds / $Done * ($Total - $Done))
+}
+
+function Get-ToolkitTaskLiveInfo {
+    <#
+    .SYNOPSIS
+        Pure : ce que le panneau affiche pour une tache en cours.
+    .OUTPUTS
+        @{ Elapsed = 'x' ; Activity = texte (etape ou dernier message) ;
+           StepSince = duree de l'etape ou $null ; Progress = '120 / 450' ou $null ;
+           Eta = 'x' ou $null ; IdleSeconds ; Stale = $true si rien depuis StaleAfter s }
+    #>
+    param([Parameter(Mandatory)] $Task, [datetime]$Now = (Get-Date), [int]$StaleAfterSeconds = 20)
+    $elapsed = if ($Task.StartedAt) { ($Now - $Task.StartedAt).TotalSeconds } else { 0 }
+    $last = if ($Task.LastActivityAt) { $Task.LastActivityAt } elseif ($Task.StartedAt) { $Task.StartedAt } else { $Now }
+    $idle = [Math]::Max(0, ($Now - $last).TotalSeconds)
+    $info = @{
+        Elapsed     = Format-ToolkitDuration $elapsed
+        Activity    = if ($Task.Step) { "$($Task.Step)" } elseif ($Task.LastMessage) { "$($Task.LastMessage)".Trim() } else { $null }
+        StepSince   = if ($Task.Step -and $Task.StepStartedAt) { Format-ToolkitDuration ($Now - $Task.StepStartedAt).TotalSeconds } else { $null }
+        Progress    = $null
+        Eta         = $null
+        IdleSeconds = $idle
+        Idle        = Format-ToolkitDuration $idle
+        Stale       = ($idle -ge $StaleAfterSeconds)
+    }
+    if ($Task.Total -gt 0) {
+        $info.Progress = "$($Task.Progress) / $($Task.Total)"
+        $eta = Get-ToolkitTaskEtaSeconds -Done $Task.Progress -Total $Task.Total -ElapsedSeconds $elapsed
+        if ($null -ne $eta) { $info.Eta = Format-ToolkitDuration $eta }
+    }
+    return $info
 }
 
 function Add-ToolkitTaskMessage {
@@ -287,6 +381,13 @@ $script:ReportProgress = {
     param([int]$Current, [int]$Total)
     $script:TaskSync.ProgressCurrent = $Current
     $script:TaskSync.ProgressTotal   = $Total
+    $script:TaskSync.LastActivityAt  = Get-Date
+}
+# Etape en cours (affichee en direct dans le panneau) ; $null = effacer
+$script:ReportStep = {
+    param([string]$Text)
+    if ($Text) { Set-ToolkitTaskActivity -Target $script:TaskSync -Step $Text }
+    else { Set-ToolkitTaskActivity -Target $script:TaskSync -ClearStep }
 }
 $logCallback = {
     param([string]$Message)
@@ -300,6 +401,7 @@ $logCallback = {
         }
     }
     Add-ToolkitTaskMessage -Sync $script:TaskSync -Message $Message -Level $level
+    Set-ToolkitTaskActivity -Target $script:TaskSync -Message $Message
 }
 
 $script:TaskSync.Status = 'Running'

@@ -158,19 +158,13 @@ function Get-RecordingStatsMap {
     $modules = Get-ToolkitParallelModulePath
 
     if ($batchOk) {
-        # Un seul pool pour tous les lots (sinon le module en cree un par appel, et chaque
-        # runspace recharge MilestonePSTools) ; parametre -RunspacePool verifie a l'execution.
+        # Pool PARTAGE de l'outil (sinon le module en cree un par appel, et chaque runspace
+        # recharge MilestonePSTools) ; parametre -RunspacePool verifie a l'execution.
         $pool = $null
         $poolPrm = @{}
         if (@($cmd.Parameters.Keys) -contains 'RunspacePool') {
             try {
-                $iss = [System.Management.Automation.Runspaces.InitialSessionState]::CreateDefault()
-                if ([System.Environment]::OSVersion.Platform -eq 'Win32NT') {
-                    try { $iss.ExecutionPolicy = [Microsoft.PowerShell.ExecutionPolicy]::Bypass } catch { Write-Verbose "$_" }
-                }
-                if (@($modules).Count -gt 0) { $iss.ImportPSModule([string[]]$modules) }
-                $pool = [runspacefactory]::CreateRunspacePool(1, [Math]::Max(1, $Parallelism), $iss, $Host)
-                $pool.Open()
+                $pool = (Get-ToolkitSharedPool -Modules $modules -ThrottleLimit ([Math]::Max(1, $Parallelism))).Pool
                 $poolPrm['RunspacePool'] = $pool
             }
             catch {
@@ -211,9 +205,8 @@ function Get-RecordingStatsMap {
                 }
                 $out.Done += $batch.Count
                 & $ReportProgress $out.Done $total
-                if (Test-ToolkitProgressStep -Done $out.Done -Total $total) {
-                    & $Log ($script:T.PAR_LogProgress -f $out.Done, $total, [int](100 * $out.Done / $total))
-                }
+                # Une ligne par lot (quelques dizaines de cameras) : l'avancement reste visible
+                & $Log ($script:T.PAR_LogProgress -f $out.Done, $total, [int](100 * $out.Done / $total))
             }
             return $out
         }
@@ -222,10 +215,8 @@ function Get-RecordingStatsMap {
             Write-ActivityLog "Statistiques : appel groupe impossible, repli camera par camera : $($_.Exception.Message)" -Level 'WARN'
         }
         finally {
-            if ($pool) {
-                try { $pool.Close() } catch { Write-Verbose "$_" }
-                try { $pool.Dispose() } catch { Write-Verbose "$_" }
-            }
+            # Le pool partage reste ouvert pour la suite (repli ci-dessous, actions suivantes)
+            [void]$pool
         }
     }
 

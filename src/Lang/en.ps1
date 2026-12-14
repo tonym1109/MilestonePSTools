@@ -867,3 +867,16 @@ $script:T['LN_WarnSystemFallback']      = "The {0} module package included with 
 
 # --- Mise a jour manuelle (lien GitHub) ---
 $script:T['HM_UpdateDownloadHint'] = 'Download of version {0} opened in the browser. Close the tool, unzip the archive and replace the tool folder, keeping the UserData folder (your settings).'
+
+# --- Live task tracking (v5.3.2) ---
+$script:T['TK_StepServerCall']  = 'Querying the server: {0}'
+$script:T['TK_LiveEta']         = '~{0} left'
+$script:T['TK_LiveRunning']     = 'Running for {0}'
+$script:T['TK_LiveStale']       = 'No news for {0}: waiting for the server to answer (the tool is not frozen).'
+$script:T['TK_LiveEngineWait']  = 'Preparing the background engine ({0})...'
+$script:T['TK_EngineWait']      = '{0}: waiting, preparing the background engine (loading MilestonePSTools, once per session).'
+$script:T['TK_EngineReady']     = 'Background engine ready ({0}): the action starts.'
+$script:T['PAR_LogPrepare']     = 'Preparing parallel processing ({0} at a time, loading the module)...'
+$script:T['PAR_LogReady']       = 'Parallel processing ready ({0}).'
+$script:T['DB_LogRecorderHw']   = 'Hardware of server {0}: {1} device(s) ({2})'
+$script:T['LN_PkgWarm']         = 'Preparing (first time) {0} %'

@@ -1,5 +1,24 @@
 ﻿# Release Notes
 
+## v5.3.2
+> Voir en direct ce que fait l'outil ; premier lancement et actions en parallèle plus rapides ; textes de l'accueil qui ne sont plus coupés.
+
+### Suivi en direct
+- Panneau « Tâches en cours » : durée écoulée, étape en cours (par exemple « Interrogation du serveur : Get-VmsCamera (25 s) »), progression avec temps restant estimé.
+- Si l'action ne donne plus de nouvelles depuis 20 s, le panneau l'indique en orange (« attente de réponse du serveur, l'outil n'est pas figé ») : on sait sur quel appel il attend et depuis quand.
+- Journal : une ligne par caméra pour les captures et l'inventaire, une ligne par lot pour les statistiques, une ligne par serveur d'enregistrement pour l'analyse de santé.
+- Une action cliquée pendant la préparation du moteur d'arrière-plan l'annonce tout de suite au journal, puis « Moteur prêt (x s) ».
+- Le journal défile en bas une fois par lot de lignes (plus fluide) et quand on revient sur la page Journal.
+
+### Vitesse
+- Traitement parallèle : les fils (qui chargent chacun MilestonePSTools) sont créés une fois puis réutilisés par toutes les actions, au lieu d'être recréés à chaque action. Moins de 8 caméras : traitement direct.
+- Premier lancement : après la décompression, les DLL du module sont lues une fois (« Préparation (première fois) ») : l'analyse antivirus des fichiers neufs se fait là, et non pendant la première analyse de santé.
+- Analyse de santé avec rétention : interrogation des caméras en un seul appel (le parallélisme du module est vraiment utilisé) ; une caméra en erreur ne fait plus échouer toute la section.
+- Durées visibles dans le journal sans mode détaillé : décompression, import du module, préparation du moteur, ouverture du traitement parallèle.
+
+### Accueil
+- Plus de texte coupé : retour à la ligne sur la présentation de l'analyse, les titres, les sous-titres, les cartes de chiffres et la date de dernière analyse (passée sous le titre). Un test automatique empêche la récidive.
+
 ## v5.3.1
 > Branche `main` = version livrable ; mise à jour par simple lien de téléchargement.
 

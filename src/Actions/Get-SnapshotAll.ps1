@@ -66,8 +66,8 @@
         $status = Get-SnapshotResultStatus $r
         if ($status -eq 'Ok') {
             $count.Received++
-            # Succes : journal detaille seulement (la fenetre garde les problemes + un resume)
-            Write-ActivityLog ($script:T.SA_LogOk -f $count.Received, $total, $name) -Level 'DEBUG'
+            # Une ligne par camera : on voit l'action avancer en direct
+            & $Log ($script:T.SA_LogOk -f $count.Received, $total, $name)
         }
         else {
             $count.Errors++

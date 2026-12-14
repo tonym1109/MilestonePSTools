@@ -185,6 +185,7 @@ function Invoke-LauncherExtraction {
     $name = $Entry.Name
     $job = Start-BundledPackageInstallAsync -DependenciesPath $script:_LN.DepsPath -Name $name
     $script:_LN.Extraction = $job
+    $extractClock = [System.Diagnostics.Stopwatch]::StartNew()
     $flush = {
         while ($job.Sync.Messages.Count -gt 0) {
             $m = $job.Sync.Messages[0]; $job.Sync.Messages.RemoveAt(0)
@@ -193,7 +194,7 @@ function Invoke-LauncherExtraction {
     }
     try {
         while (-not $job.Handle.IsCompleted) {
-            $key = switch ($job.Sync.Step) { 'Verify' { 'LN_PkgVerify' } 'Extract' { 'LN_PkgExtract' } default { 'LN_PkgJoin' } }
+            $key = switch ($job.Sync.Step) { 'Verify' { 'LN_PkgVerify' } 'Extract' { 'LN_PkgExtract' } 'Warm' { 'LN_PkgWarm' } default { 'LN_PkgJoin' } }
             if (-not $script:_LN.Closed) { Set-LauncherRow -Id $name -State 'working' -RightKey $key -RightArgs $job.Sync.Percent }
             & $flush
             Update-UiNow
@@ -203,6 +204,7 @@ function Invoke-LauncherExtraction {
         try {
             $null = $job.Ps.EndInvoke($job.Handle)
             if ($job.Ps.HadErrors -and $job.Ps.Streams.Error.Count -gt 0) { throw $job.Ps.Streams.Error[0].Exception }
+            Write-ActivityLog ("Modules : {0} decompresse et prepare en {1:N1} s (premier lancement)" -f $name, $extractClock.Elapsed.TotalSeconds) -Level 'INFO'
             return ''
         }
         catch {
@@ -251,8 +253,10 @@ function Invoke-LauncherChecks {
         $fallbacks = [System.Collections.Generic.List[object]]::new()
         foreach ($m in $modules) {
             Update-UiNow
+            $importClock = [System.Diagnostics.Stopwatch]::StartNew()
             $r = Import-BundledModule -Name $m.Name -Version $m.Version -DependenciesPath $deps -Log $log `
                 -NoExtract -KnownPackageError "$($packageErrors[$m.Name])"
+            Write-ActivityLog ("Modules : import de {0} en {1:N1} s" -f $m.Name, $importClock.Elapsed.TotalSeconds) -Level 'INFO'
             switch ($r.Source) {
                 'bundled' { Set-LauncherRow -Id $m.Name -State 'ok' -RightKey 'LN_ModuleBundled' -RightArgs $r.Version }
                 'system'  {
