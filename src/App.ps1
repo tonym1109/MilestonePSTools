@@ -232,7 +232,7 @@ foreach ($name in $textKeys.Keys) { $C[$name].Text = $script:T[$textKeys[$name]]
 
 # Boutons et cases : meme principe pour la propriete Content
 $contentKeys = [ordered]@{
-    BtnChangeServer = 'MW_BtnChangeServer'; BtnUpdateNotes = 'HM_UpdateNotes'; BtnUpdateInstall = 'HM_UpdateInstall'
+    BtnChangeServer = 'MW_BtnChangeServer'; BtnUpdateNotes = 'HM_UpdateNotes'; BtnUpdateDownload = 'HM_UpdateDownload'
     BtnAnalyse = 'HM_BtnAnalyse'; BtnCamAnalyse = 'HM_BtnAnalyse'; BtnDbRefresh = 'HM_BtnRerun'; BtnDbReport = 'HM_BtnClientReport'
     ChkDbRetention = 'DB_ChkRetention'; ChkDbRetention2 = 'DB_ChkRetention'
     BtnCamExport = 'CV_BtnExport'; BtnCamSnapshot = 'CV_BtnSnap'; BtnCamRefresh = 'CV_BtnRefresh'
@@ -1669,26 +1669,34 @@ $script:Window.Add_Closing({
 })
 
 # --- Mise a jour detectee par le Launcher : bandeau d'information sur l'accueil
+# Adresse ouverte dans le navigateur uniquement si c'est du https vers GitHub
+# (les adresses sont construites dans UpdateCheck.ps1, ceci est une ceinture de securite).
+function Test-UpdateLinkSafe {
+    param([string]$Url)
+    $uri = $null
+    return [bool]($Url -and [System.Uri]::TryCreate($Url, [System.UriKind]::Absolute, [ref]$uri) -and
+        $uri.Scheme -eq 'https' -and $uri.Host -match '(^|\.)github\.com$')
+}
+
 function Show-UpdateBanner {
     $upd = $script:PendingUpdate
     if (-not $upd) { $C.UpdateBanner.Visibility = 'Collapsed'; return }
     $C.UpdateTitle.Text = $script:T.HM_UpdateText -f $upd.Version
-    # Le lien n'est propose que pour une adresse https de GitHub (valeur issue du reseau)
-    $uri = $null
-    $notesOk = $upd.NotesUrl -and [System.Uri]::TryCreate("$($upd.NotesUrl)", [System.UriKind]::Absolute, [ref]$uri) -and
-        $uri.Scheme -eq 'https' -and $uri.Host -match '(^|\.)github\.com$'
-    $C.BtnUpdateNotes.Visibility = if ($notesOk) { 'Visible' } else { 'Collapsed' }
+    $C.BtnUpdateNotes.Visibility = if (Test-UpdateLinkSafe "$($upd.NotesUrl)") { 'Visible' } else { 'Collapsed' }
+    $C.BtnUpdateDownload.Visibility = if ($script:UpdateAutoInstall -or (Test-UpdateLinkSafe "$($upd.DownloadUrl)")) { 'Visible' } else { 'Collapsed' }
     $C.UpdateBanner.Visibility = 'Visible'
 }
 
 # Mise a jour telechargee et verifiee, en attente de la fermeture DEFINITIVE de la
 # fenetre. L'updater n'est lance qu'apres ShowDialog (fin du script) : si la fermeture
 # est annulee, aucun updater ne tourne.
+# INSTALLATION AUTOMATIQUE DESACTIVEE ($script:UpdateAutoInstall = $false dans
+# UpdateCheck.ps1) : ce chemin est conserve pour plus tard mais n'est pas utilise.
 $script:UpdatePackage = $null
 
 function Install-PendingUpdate {
     $upd = $script:PendingUpdate
-    if (-not $upd) { return }
+    if (-not $upd -or -not $script:UpdateAutoInstall) { return }
     try {
         # Telechargement + verification + extraction hors du fil de la fenetre (archive ~120 Mo)
         $job = Start-ToolkitUpdatePackageAsync -Update $upd
@@ -1703,16 +1711,32 @@ function Install-PendingUpdate {
     }
 }
 
-$C.BtnUpdateInstall.Add_Click({
-    $C.BtnUpdateInstall.IsEnabled = $false
-    Install-PendingUpdate
-    $C.BtnUpdateInstall.IsEnabled = $true
+function Open-UpdateLink {
+    param([string]$Url)
+    if (-not (Test-UpdateLinkSafe $Url)) { return }
+    try {
+        Start-Process -FilePath $Url | Out-Null
+        Write-ActivityLog "Mise a jour : ouverture de $Url" -Level 'INFO'
+    }
+    catch { Write-UILog ($script:T.App_OpenFailed -f $_) 'WARN' }
+}
+
+$C.BtnUpdateDownload.Add_Click({
+    if ($script:UpdateAutoInstall) {
+        $C.BtnUpdateDownload.IsEnabled = $false
+        Install-PendingUpdate
+        $C.BtnUpdateDownload.IsEnabled = $true
+        return
+    }
+    $upd = $script:PendingUpdate
+    if ($upd) {
+        Open-UpdateLink "$($upd.DownloadUrl)"
+        Write-UILog ($script:T.HM_UpdateDownloadHint -f $upd.Version) 'INFO'
+    }
 })
 $C.BtnUpdateNotes.Add_Click({
     $upd = $script:PendingUpdate
-    if ($upd -and $upd.NotesUrl) {
-        try { Start-Process -FilePath "$($upd.NotesUrl)" | Out-Null } catch { Write-UILog ($script:T.App_OpenFailed -f $_) 'WARN' }
-    }
+    if ($upd) { Open-UpdateLink "$($upd.NotesUrl)" }
 })
 # "Masquer" repousse la proposition au prochain lancement (comme l'ancien "Non")
 $C.BtnUpdateClose.Add_Click({

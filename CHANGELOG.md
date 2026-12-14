@@ -1,5 +1,17 @@
 ﻿# Release Notes
 
+## v5.3.1
+> Branche `main` = version livrable ; mise à jour par simple lien de téléchargement.
+
+### Mise à jour de l'outil
+- Plus d'installation automatique depuis l'outil (désactivée pour le moment, le code est conservé pour plus tard).
+- Au démarrage, l'outil compare sa version avec celle de la branche `main` sur GitHub. Si une version plus récente existe, l'accueil affiche **« Télécharger sur GitHub »** (archive zip de `main`) et **« Voir les nouveautés »**.
+- Pour mettre à jour : fermer l'outil, décompresser l'archive, remplacer le dossier de l'outil **en conservant le dossier `UserData`** (paramètres et préréglages). Le dossier `Dependencies` peut aussi être conservé (modules déjà décompressés).
+
+### Organisation du dépôt
+- Branche de développement : contient aussi les tests, la documentation technique et les outils du mainteneur.
+- Branche `main` : uniquement les fichiers utiles sur site (`Demarrer Milestone Toolkit.bat`, `src`, `Dependencies/packages`, `README.md`, `CHANGELOG.md`, `LICENSE`). Liste dans `release-files.txt`, publication avec `tools/Publish-ToMain.sh`.
+
 ## v5.3.0
 > Module MilestonePSTools embarqué, actions plus rapides sur les grands sites, trois nouvelles actions en lecture seule.
 

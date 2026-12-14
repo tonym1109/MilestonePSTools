@@ -1,17 +1,73 @@
 ﻿<#
 .SYNOPSIS
-    Mises a jour de Milestone Toolkit : verification (non bloquante) et installation.
+    Mises a jour de Milestone Toolkit : verification (non bloquante) et lien de telechargement.
 .DESCRIPTION
     La verification tourne dans un runspace separe pendant que la fenetre de demarrage
-    reste utilisable. Le resultat est memorise dans $script:PendingUpdate et propose a
-    l'utilisateur APRES la connexion (fenetre principale). L'installation delegue a
-    src/Core/Updater.ps1, lance dans un processus distinct.
+    reste utilisable. Elle lit src/Version.ps1 sur la branche "main" (version livrable)
+    du depot GitHub et compare avec la version locale. Le resultat est memorise dans
+    $script:PendingUpdate et affiche sur l'accueil avec un lien "Telecharger sur GitHub".
+
+    INSTALLATION AUTOMATIQUE : DESACTIVEE pour le moment ($script:UpdateAutoInstall).
+    Le code (telechargement verifie + src/Core/Updater.ps1) est conserve pour plus tard.
 #>
 
 # SECURITE : depot de mise a jour CODE EN DUR et non configurable. Un fichier
 # local modifie ne doit jamais pouvoir rediriger les mises a jour vers un depot
 # tiers (ce serait de l'execution de code arbitraire).
 $script:TrustedUpdateRepo = 'tonym1109/MilestonePSTools'
+
+# Branche livrable lue par la verification (la branche de developpement n'est jamais proposee)
+$script:UpdateReleaseBranch = 'main'
+
+# Installation automatique depuis l'application : DESACTIVEE (choix du mainteneur).
+# Constante dans le code et non dans settings.json : un fichier local modifie ne doit
+# pas pouvoir activer un telechargement + remplacement de fichiers.
+$script:UpdateAutoInstall = $false
+
+function Get-ToolkitVersionFromScript {
+    <#
+    .SYNOPSIS
+        Pure : extrait la version de Milestone Toolkit du contenu de src/Version.ps1
+        ($script:AppVersion = 'X.Y.Z'). Retourne $null si introuvable ou invalide.
+    #>
+    param([AllowNull()][AllowEmptyString()][string]$Content)
+    if (-not $Content) { return $null }
+    $m = [regex]::Match($Content, "(?m)^[\s\uFEFF]*\`$script:AppVersion\s*=\s*['""]([0-9]+(\.[0-9]+){1,3})['""]")
+    if (-not $m.Success) { return $null }
+    return $m.Groups[1].Value
+}
+
+function Get-ToolkitUpdateLinks {
+    <#
+    .SYNOPSIS
+        Pure : adresses GitHub (fixes) proposees a l'utilisateur pour une mise a jour manuelle.
+    #>
+    param([string]$Repo = $script:TrustedUpdateRepo, [string]$Branch = $script:UpdateReleaseBranch)
+    @{
+        VersionUrl  = "https://raw.githubusercontent.com/$Repo/$Branch/src/Version.ps1"
+        DownloadUrl = "https://github.com/$Repo/archive/refs/heads/$Branch.zip"
+        NotesUrl    = "https://github.com/$Repo/blob/$Branch/CHANGELOG.md"
+    }
+}
+
+function New-ToolkitUpdateCheckResult {
+    <#
+    .SYNOPSIS
+        Pure : construit le resultat de la verification a partir du contenu distant de
+        src/Version.ps1 (ou $null si le telechargement a echoue).
+    #>
+    param([AllowNull()][AllowEmptyString()][string]$RemoteContent, [string]$CurrentVersion,
+        [string]$Repo = $script:TrustedUpdateRepo)
+    $remote = Get-ToolkitVersionFromScript -Content $RemoteContent
+    if (-not $remote) { return @{ Status = 'Error'; Update = $null } }
+    if (-not (Test-UpdateAvailable -RemoteTag $remote -CurrentVersion $CurrentVersion)) {
+        return @{ Status = 'UpToDate'; Update = $null }
+    }
+    $links = Get-ToolkitUpdateLinks -Repo $Repo
+    return @{ Status = 'Available'; Update = @{
+        Version = $remote; Tag = "v$remote"
+        DownloadUrl = $links.DownloadUrl; NotesUrl = $links.NotesUrl } }
+}
 
 function Test-UpdateAvailable {
     <#
@@ -121,21 +177,21 @@ function Start-UpdateCheckAsync {
     <#
     .SYNOPSIS
         Lance la verification dans un runspace. Retourne un objet a interroger avec
-        Get-UpdateCheckResult (jamais bloquant). Retourne $null si les mises a jour
-        sont desactivees dans les parametres.
+        Get-UpdateCheckResult (jamais bloquant).
     #>
     param([string]$CurrentVersion, [string]$Repo = $script:TrustedUpdateRepo)
 
+    $url = (Get-ToolkitUpdateLinks -Repo $Repo).VersionUrl
     $ps = [powershell]::Create()
     [void]$ps.AddScript({
-        param($Repo)
+        param($Url)
         [Net.ServicePointManager]::SecurityProtocol =
             [Net.ServicePointManager]::SecurityProtocol -bor [Net.SecurityProtocolType]::Tls12
-        $r = Invoke-RestMethod -Uri "https://api.github.com/repos/$Repo/releases/latest" `
-            -Headers @{ 'User-Agent' = 'MilestoneToolkitUpdater' } -TimeoutSec 10 -ErrorAction Stop
-        @{ Tag = "$($r.tag_name)"; ZipUrl = "$($r.zipball_url)"; Url = "$($r.html_url)"; Body = "$($r.body)" }
-    }).AddArgument($Repo)
-    return [pscustomobject]@{ Ps = $ps; Handle = $ps.BeginInvoke(); Current = $CurrentVersion; Done = $false }
+        $r = Invoke-WebRequest -Uri $Url -UseBasicParsing -TimeoutSec 10 -ErrorAction Stop `
+            -Headers @{ 'User-Agent' = 'MilestoneToolkitUpdateCheck' }
+        "$($r.Content)"
+    }).AddArgument($url)
+    return [pscustomobject]@{ Ps = $ps; Handle = $ps.BeginInvoke(); Current = $CurrentVersion; Repo = $Repo; Done = $false }
 }
 
 function Get-UpdateCheckResult {
@@ -148,14 +204,9 @@ function Get-UpdateCheckResult {
     if (-not $Check.Handle.IsCompleted) { return $null }
     try {
         $out = @($Check.Ps.EndInvoke($Check.Handle))
-        $rel = $out | Where-Object { $_ -is [System.Collections.IDictionary] } | Select-Object -First 1
-        if ($Check.Ps.HadErrors -or -not $rel) { return @{ Status = 'Error'; Update = $null } }
-        if (Test-UpdateAvailable -RemoteTag $rel.Tag -CurrentVersion $Check.Current) {
-            return @{ Status = 'Available'; Update = @{
-                Version = ("$($rel.Tag)" -replace '^v', ''); Tag = $rel.Tag; ZipUrl = $rel.ZipUrl
-                NotesUrl = $rel.Url; Notes = $rel.Body } }
-        }
-        return @{ Status = 'UpToDate'; Update = $null }
+        if ($Check.Ps.HadErrors) { return @{ Status = 'Error'; Update = $null } }
+        $content = ($out | Where-Object { $_ -is [string] }) -join "`n"
+        return New-ToolkitUpdateCheckResult -RemoteContent $content -CurrentVersion $Check.Current -Repo $Check.Repo
     }
     catch { return @{ Status = 'Error'; Update = $null } }
     finally { $Check.Ps.Dispose() }

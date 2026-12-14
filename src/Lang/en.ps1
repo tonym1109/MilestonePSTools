@@ -550,9 +550,9 @@ $script:T = @{
     MW_ModeEssai       = 'Trial mode'
     MW_BtnLaunch       = 'Run'
     HM_UpdateText      = 'Version {0} is available.'
-    HM_UpdateSub       = 'The tool will close during the installation.'
+    HM_UpdateSub       = 'Download the new version from GitHub, then replace the tool folder (keep UserData).'
     HM_UpdateNotes     = "See what's new"
-    HM_UpdateInstall   = 'Install'
+    HM_UpdateDownload  = 'Download from GitHub'
     HM_Dismiss         = 'Dismiss'
     HM_SiteSubNone     = 'Connected to server {0}'
     HM_SiteSub         = '{0} cameras - {1} recording server(s)'
@@ -864,3 +864,6 @@ $script:T['LN_OptBundled']              = "Modules included with the tool (Depen
 $script:T['LN_ErrModuleUnavailable']    = "The {0} module package included with the tool is damaged or missing, and no version is installed on this PC.`nDownload the tool again.`n`nDetails: {1}"
 $script:T['LN_WarnSystemFallbackTitle'] = "Damaged module package"
 $script:T['LN_WarnSystemFallback']      = "The {0} module package included with the tool is damaged or missing: download the tool again.`n`nMeanwhile, version {1} installed on this PC is used instead of the expected version {2}: some features may behave differently.`n`nDetails: {3}"
+
+# --- Mise a jour manuelle (lien GitHub) ---
+$script:T['HM_UpdateDownloadHint'] = 'Download of version {0} opened in the browser. Close the tool, unzip the archive and replace the tool folder, keeping the UserData folder (your settings).'

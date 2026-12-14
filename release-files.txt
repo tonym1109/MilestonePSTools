@@ -1,0 +1,15 @@
+# Liste blanche des fichiers publies sur la branche "main" (version livrable).
+# Une ligne = un fichier ou un dossier (chemin depuis la racine du depot).
+# Tout ce qui n'est pas liste reste uniquement sur la branche de developpement
+# (tests/, docs/, tools/, .github/workflows/, ce fichier...).
+# Utilise par tools/Publish-ToMain.sh.
+
+Demarrer Milestone Toolkit.bat
+src/
+Dependencies/packages/
+Logs/.gitkeep
+README.md
+CHANGELOG.md
+LICENSE
+.gitignore
+.github/ISSUE_TEMPLATE/

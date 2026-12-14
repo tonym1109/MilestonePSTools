@@ -1,4 +1,4 @@
-<div align="center">
+﻿<div align="center">
 
 # 🎥 Milestone Toolkit
 
@@ -36,7 +36,8 @@ ni d'export exploitable de sa configuration. Milestone Toolkit comble ce manque 
 
 ## 🚀 Lancement
 
-1. Télécharger la dernière version depuis la page [**Releases**](../../releases)
+1. Télécharger la dernière version : bouton vert **Code → Download ZIP** sur la branche `main`
+   (ou directement [main.zip](https://github.com/tonym1109/MilestonePSTools/archive/refs/heads/main.zip))
 2. Décompresser l'archive
 3. Double-cliquer sur **`Demarrer Milestone Toolkit.bat`**
 
@@ -44,7 +45,7 @@ Une **seule fenêtre** de démarrage : elle charge les modules inclus dans l'out
 mise à jour en arrière-plan, puis affiche le formulaire de connexion (serveur, compte Windows
 courant / autre compte Windows / utilisateur Milestone, reconnexion automatique). La langue se
 change en bas de la fenêtre (par défaut : celle de Windows). Une mise à jour éventuelle est proposée une fois connecté, dans un bandeau
-de l'accueil (« Voir les nouveautés » / « Installer »).
+de l'accueil (« Voir les nouveautés » / « Télécharger sur GitHub »).
 
 La fenêtre principale a une **navigation à gauche** : **Accueil** (santé du parc et tâches courantes),
 **Caméras** (tableau filtrable et détail), **Exports et captures**, **Modifications** (alarmes et
@@ -172,10 +173,16 @@ L'outil contient **la** version de MilestonePSTools pour laquelle il a été éc
 
 ## 🔄 Mises à jour
 
-Au démarrage, l'outil vérifie en arrière-plan la dernière release de ce dépôt et, une fois
-connecté, propose la mise à jour en un clic (archive d'environ 120 Mo : elle contient les modules). L'archive est **vérifiée** (dépôt figé dans le code + empreinte **SHA256** publiée
-automatiquement dans les notes de release), l'ancienne version est **sauvegardée** et
-**restaurée automatiquement** en cas d'échec.
+Au démarrage, l'outil compare en arrière-plan sa version avec celle de la branche `main` de ce
+dépôt. Si une version plus récente existe, l'accueil affiche un bandeau avec **« Télécharger sur
+GitHub »** et **« Voir les nouveautés »**. Il n'y a **pas d'installation automatique** :
+
+1. Fermer l'outil et télécharger l'archive proposée (`main.zip`).
+2. Décompresser l'archive et remplacer le dossier de l'outil.
+3. **Conserver le dossier `UserData`** (vos paramètres et préréglages). Le dossier
+   `Dependencies` peut aussi être gardé : les modules déjà décompressés y sont réutilisés.
+
+La vérification peut être désactivée dans ⚙ Paramètres (« Vérifier les mises à jour au démarrage »).
 
 ---
 
@@ -184,7 +191,7 @@ automatiquement dans les notes de release), l'ancienne version est **sauvegardé
 ```
 Milestone Toolkit/
 ├── Demarrer Milestone Toolkit.bat   # Point d'entrée (double-clic)
-├── tools/Update-BundledModules.ps1  # Mainteneur : changer la version embarquée
+├── tools/                           # Mainteneur (branche DEV) : version embarquée, publication
 ├── UserData/                        # Réglages et préréglages de l'utilisateur (auto)
 ├── Dependencies/packages/           # Modules embarqués (paquets + manifest.json)
 ├── Output/  Logs/                   # Résultats, journaux (auto)
@@ -204,15 +211,27 @@ Milestone Toolkit/
 │   ├── Actions/                     # Une fonctionnalité = un fichier
 │   ├── UI/                          # Fenêtres XAML + Theme.xaml (couleurs et styles)
 │   └── Lang/                        # Traductions fr.ps1 / en.ps1
-└── tests/                           # Tests automatiques (Pester)
+└── tests/                           # Tests automatiques (Pester, branche DEV uniquement)
 ```
 
 ---
 
 ## 🧪 Développement
 
-Les tests tournent automatiquement sur GitHub (Windows PowerShell 5.1) à chaque modification.
-Pour les lancer localement :
+Le dépôt a **deux branches** :
+
+| Branche | Rôle | Contenu |
+|---|---|---|
+| `main` | **Version livrable**, celle qu'on télécharge pour un site | uniquement les fichiers utiles au fonctionnement |
+| `claude/zen-albattani-td6w9g` | **Développement (DEV)** | tout : code, tests automatiques (`tests/`), documentation technique (`docs/`), outils du mainteneur (`tools/`), CI |
+
+Le contenu de `main` est défini par la liste blanche [`release-files.txt`](release-files.txt)
+(sur DEV). La publication se fait avec `tools/Publish-ToMain.sh` : il prend un commit de DEV,
+ne garde que les fichiers de la liste et l'ajoute **au-dessus** de `main` (l'historique n'est
+jamais réécrit). On développe et on teste sur DEV ; on publie sur `main` quand la CI est verte.
+
+Les tests tournent automatiquement sur GitHub (Windows PowerShell 5.1) à chaque modification
+de DEV. Pour les lancer localement (depuis la branche DEV) :
 
 ```powershell
 Install-Module Pester -MinimumVersion 5.5.0 -Force -SkipPublisherCheck

@@ -550,9 +550,9 @@ $script:T = @{
     MW_ModeEssai       = 'Mode essai'
     MW_BtnLaunch       = 'Lancer'
     HM_UpdateText      = 'La version {0} est disponible.'
-    HM_UpdateSub       = "L'outil se fermera pendant l'installation."
+    HM_UpdateSub       = "Téléchargez la nouvelle version sur GitHub, puis remplacez le dossier de l'outil (conservez UserData)."
     HM_UpdateNotes     = 'Voir les nouveautés'
-    HM_UpdateInstall   = 'Installer'
+    HM_UpdateDownload  = 'Télécharger sur GitHub'
     HM_Dismiss         = 'Masquer'
     HM_SiteSubNone     = 'Connecté au serveur {0}'
     HM_SiteSub         = "{0} caméras - {1} serveur(s) d'enregistrement"
@@ -864,3 +864,6 @@ $script:T['LN_OptBundled']              = "Modules inclus dans l'outil (dossier 
 $script:T['LN_ErrModuleUnavailable']    = "Le paquet du module {0} inclus dans l'outil est endommagé ou absent, et aucune version n'est installée sur ce PC.`nRe-téléchargez l'outil.`n`nDétail : {1}"
 $script:T['LN_WarnSystemFallbackTitle'] = "Paquet du module endommagé"
 $script:T['LN_WarnSystemFallback']      = "Le paquet du module {0} inclus dans l'outil est endommagé ou absent : re-téléchargez l'outil.`n`nEn attendant, la version {1} installée sur ce PC est utilisée à la place de la version {2} prévue : certaines fonctions peuvent se comporter différemment.`n`nDétail : {3}"
+
+# --- Mise a jour manuelle (lien GitHub) ---
+$script:T['HM_UpdateDownloadHint'] = "Téléchargement de la version {0} ouvert dans le navigateur. Fermez l'outil, décompressez l'archive et remplacez le dossier de l'outil en conservant le dossier UserData (vos paramètres)."

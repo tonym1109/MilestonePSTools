@@ -50,6 +50,37 @@ Describe 'Test-UpdateAvailable' {
     }
 }
 
+Describe 'Verification de mise a jour par la branche main (lien de telechargement)' {
+    It 'lit la version dans le contenu de Version.ps1 (avec ou sans BOM)' {
+        Get-ToolkitVersionFromScript -Content "<# x #>`r`n`$script:AppVersion = '5.3.1'`r`n" | Should -Be '5.3.1'
+        Get-ToolkitVersionFromScript -Content ([char]0xFEFF + "`$script:AppVersion = `"6.0`"") | Should -Be '6.0'
+    }
+    It 'retourne null pour un contenu vide, sans version ou invalide' {
+        Get-ToolkitVersionFromScript -Content '' | Should -BeNullOrEmpty
+        Get-ToolkitVersionFromScript -Content '<html>404</html>' | Should -BeNullOrEmpty
+        Get-ToolkitVersionFromScript -Content "`$script:AppVersion = 'nightly'" | Should -BeNullOrEmpty
+    }
+    It 'propose la version superieure avec des liens GitHub fixes (https, depot de confiance)' {
+        $r = New-ToolkitUpdateCheckResult -RemoteContent "`$script:AppVersion = '5.4.0'" -CurrentVersion '5.3.1'
+        $r.Status | Should -Be 'Available'
+        $r.Update.Version | Should -Be '5.4.0'
+        $r.Update.DownloadUrl | Should -Be 'https://github.com/tonym1109/MilestonePSTools/archive/refs/heads/main.zip'
+        $r.Update.NotesUrl | Should -Be 'https://github.com/tonym1109/MilestonePSTools/blob/main/CHANGELOG.md'
+        $r.Update.ContainsKey('ZipUrl') | Should -BeFalse
+    }
+    It 'a jour si la version distante est egale ou inferieure ; erreur si illisible' {
+        (New-ToolkitUpdateCheckResult -RemoteContent "`$script:AppVersion = '5.3.1'" -CurrentVersion '5.3.1').Status | Should -Be 'UpToDate'
+        (New-ToolkitUpdateCheckResult -RemoteContent "`$script:AppVersion = '5.2.0'" -CurrentVersion '5.3.1').Status | Should -Be 'UpToDate'
+        (New-ToolkitUpdateCheckResult -RemoteContent $null -CurrentVersion '5.3.1').Status | Should -Be 'Error'
+    }
+    It 'lit la branche main (version livrable) sur raw.githubusercontent.com' {
+        (Get-ToolkitUpdateLinks).VersionUrl | Should -Be 'https://raw.githubusercontent.com/tonym1109/MilestonePSTools/main/src/Version.ps1'
+    }
+    It 'installation automatique desactivee' {
+        $script:UpdateAutoInstall | Should -BeFalse
+    }
+}
+
 Describe 'Test-TrustedUpdateUrl' {
     It 'accepte l archive GitHub du depot de confiance' {
         Test-TrustedUpdateUrl -Url 'https://api.github.com/repos/tonym1109/MilestonePSTools/zipball/v5.1.0' | Should -BeTrue
