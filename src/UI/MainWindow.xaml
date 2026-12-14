@@ -339,6 +339,14 @@
                         <TextBlock x:Name="TagTileAlarms" Text="Modifie le serveur" FontSize="12" FontWeight="SemiBold" Foreground="{DynamicResource LOrangeText}"/>
                     </StackPanel>
                 </Button>
+                <Button x:Name="TileGroupContent" Style="{DynamicResource LTile}" Margin="0,0,12,12">
+                    <StackPanel>
+                        <Path Data="M3,6 H10 L12,8 H21 V19 H3 Z M7,12 H17 M7,15 H14" Stroke="{DynamicResource LAccent}" StrokeThickness="1.8" Width="22" Height="22" Stretch="Uniform" StrokeLineJoin="Round" StrokeStartLineCap="Round" StrokeEndLineCap="Round" Margin="0,0,0,8" VerticalAlignment="Center"/>
+                        <TextBlock x:Name="TxtTileGroupContent" Text="Contenu des dossiers caméra" FontWeight="SemiBold" TextWrapping="Wrap"/>
+                        <TextBlock x:Name="DescTileGroupContent" Text="Caméras de chaque dossier." FontSize="13" Foreground="{DynamicResource LTextMuted}" TextWrapping="Wrap" Margin="0,4,0,8"/>
+                        <TextBlock x:Name="TagTileGroupContent" Text="Lecture seule" FontSize="12" FontWeight="SemiBold" Foreground="{DynamicResource LOk}"/>
+                    </StackPanel>
+                </Button>
                             </UniformGrid>
                         </StackPanel>
                     </ScrollViewer>
@@ -514,6 +522,16 @@
                     <StackPanel>
                         <TextBlock x:Name="TxtLicenseInfo" Text="Informations Licence" FontWeight="SemiBold"/>
                         <TextBlock x:Name="DescLicenseInfo" Text="" FontSize="13" Foreground="{DynamicResource LTextMuted}" TextWrapping="Wrap" Margin="0,3,0,0"/>
+                    </StackPanel>
+                </DockPanel>
+            </Border>
+            <Border Style="{DynamicResource LCardBorder}" Padding="18,14" Margin="0,0,0,10">
+                <DockPanel>
+                    <Button x:Name="BtnGroupContent" DockPanel.Dock="Right" Style="{DynamicResource LSecondaryButton}" MinWidth="96" MinHeight="34"
+                            Content="Lancer" VerticalAlignment="Center" Margin="20,0,0,0"/>
+                    <StackPanel>
+                        <TextBlock x:Name="TxtGroupContent" Text="Contenu des dossiers caméra" FontWeight="SemiBold"/>
+                        <TextBlock x:Name="DescGroupContent" Text="" FontSize="13" Foreground="{DynamicResource LTextMuted}" TextWrapping="Wrap" Margin="0,3,0,0"/>
                     </StackPanel>
                 </DockPanel>
             </Border>

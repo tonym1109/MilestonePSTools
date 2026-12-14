@@ -43,7 +43,8 @@ $script:TaskCoreFiles = @(
 $script:ActionFiles = @(
     'Get-SnapshotSelected', 'Get-SnapshotAll', 'Get-PtzPresetSnapshot', 'Export-HardwareReport',
     'Set-CameraGroupByModel', 'New-BulkAlarm', 'Get-RecordingStats', 'Get-LicenseInfo',
-    'Get-CameraStatus', 'Get-PlaybackReport', 'Get-DashboardData'
+    'Get-CameraStatus', 'Get-PlaybackReport', 'Get-DashboardData',
+    'Get-CameraGroupContent'
 )
 
 # ServerConnection / UpdateCheck : utiles a la fenetre principale seulement (changer de serveur, mise a jour)
@@ -289,6 +290,7 @@ $script:ActionDefs = @(
     @{ Btn = 'BtnPlaybackReport';   Txt = 'TxtPlaybackReport';   Desc = 'DescPlaybackReport';   Label = 'MW_BtnPlaybackReport'; Tip = 'TT_Playback' }
     @{ Btn = 'BtnRecordingStats';   Txt = 'TxtRecordingStats';   Desc = 'DescRecordingStats';   Label = 'MW_BtnRecordingStats'; Tip = 'TT_RecStats' }
     @{ Btn = 'BtnLicenseInfo';      Txt = 'TxtLicenseInfo';      Desc = 'DescLicenseInfo';      Label = 'MW_BtnLicenseInfo';    Tip = 'TT_License' }
+    @{ Btn = 'BtnGroupContent';     Txt = 'TxtGroupContent';     Desc = 'DescGroupContent';     Label = 'MW_BtnGroupContent';   Tip = 'TT_GroupContent' }
 )
 foreach ($def in $script:ActionDefs) {
     $C[$def.Txt].Text    = $script:T[$def.Label]
@@ -306,6 +308,7 @@ $script:TileDefs = @(
     @{ Tile = 'TileReport';        Title = 'HM_BtnClientReport';   Desc = 'HM_TileReportDesc'; Tip = 'DB_NoData';      Write = $false }
     @{ Tile = 'TileGroupByModel';  Title = 'MW_BtnGroupByModel';   Desc = 'HM_TileGroupDesc';  Tip = 'TT_GroupModel';  Write = $true }
     @{ Tile = 'TileAlarms';        Title = 'MW_BtnAlarms';         Desc = 'HM_TileAlarmDesc';  Tip = 'TT_Alarms';      Write = $true }
+    @{ Tile = 'TileGroupContent';  Title = 'MW_BtnGroupContent';   Desc = 'HM_TileGroupContentDesc'; Tip = 'TT_GroupContent'; Write = $false }
 )
 foreach ($def in $script:TileDefs) {
     $C["Txt$($def.Tile)"].Text  = $script:T[$def.Title]
@@ -1412,11 +1415,13 @@ $C.BtnCameraStatus.Add_Click({     Invoke-StandardAction 'Act_CamStatus'  'Get-C
 $C.BtnPlaybackReport.Add_Click({   Invoke-StandardAction 'Act_Playback'   'Get-PlaybackReport' })
 $C.BtnRecordingStats.Add_Click({   Invoke-StandardAction 'Act_RecStats'   'Get-RecordingStats' })
 $C.BtnLicenseInfo.Add_Click({      Invoke-LicenseAction })
+$C.BtnGroupContent.Add_Click({     Invoke-StandardAction 'Act_GroupContent' 'Get-CameraGroupContent' })
 
 # --- Tuiles de l'accueil
 $C.TileExportHW.Add_Click({     Invoke-StandardAction 'Act_ExportHW'   'Export-HardwareReport' })
 $C.TileSnapshots.Add_Click({    Show-Page -Name 'Exports' })    # le mode live / date se choisit sur la page Exports
 $C.TileCamStatus.Add_Click({    Invoke-StandardAction 'Act_CamStatus'  'Get-CameraStatus' })
+$C.TileGroupContent.Add_Click({ Invoke-StandardAction 'Act_GroupContent' 'Get-CameraGroupContent' })
 $C.TileReport.Add_Click({       Invoke-ClientReport })
 $C.TileGroupByModel.Add_Click({ Invoke-StandardAction 'Act_GroupModel' 'Set-CameraGroupByModel' })
 $C.TileAlarms.Add_Click({       Invoke-StandardAction 'Act_Alarms'     'New-BulkAlarm' })
