@@ -44,26 +44,83 @@ function Get-ToolkitEnvironmentInfo {
     }
     catch { Write-Verbose "Get-CimInstance indisponible : $_" }
 
-    # Version embarquee dans le projet (manifeste des paquets) : comparee a la version chargee
+    # Modules : version chargee, origine et ecart avec la version embarquee
+    foreach ($row in @(Get-ToolkitModuleVersionRows)) {
+        $info["Module $($row.Name)"] = $row.DiagnosticText
+    }
+    return $info
+}
+
+$script:ToolkitTrackedModules = @('MilestonePSTools', 'MipSdkRedist', 'ImportExcel')
+
+function ConvertTo-ToolkitModuleRow {
+    <#
+    .SYNOPSIS
+        Pure : etat d'un module PowerShell pour "A propos" et le pack diagnostic.
+        State = Loaded (charge), Installed (present mais non charge) ou Absent.
+    #>
+    param(
+        [Parameter(Mandatory)] [string]$Name,
+        [string]$Version, [string]$ModuleBase, [bool]$Loaded,
+        [string]$BundledVersion, [string]$DependenciesPath
+    )
+    $fromProject = $false
+    if ($DependenciesPath -and $ModuleBase) {
+        $fromProject = $ModuleBase.StartsWith($DependenciesPath.TrimEnd('\', '/'), [System.StringComparison]::OrdinalIgnoreCase)
+    }
+    $state = if ($Loaded) { 'Loaded' } elseif ($Version) { 'Installed' } else { 'Absent' }
+    $diag = switch ($state) {
+        'Loaded'    { Format-ModuleLoadInfo -Version $Version -ModuleBase $ModuleBase -BundledVersion $BundledVersion -DependenciesPath $DependenciesPath }
+        'Installed' { "$Version (installe, non charge)" + $(if ($BundledVersion) { " ; version embarquee $BundledVersion" }) }
+        default     { 'absent' + $(if ($BundledVersion) { " ; version embarquee $BundledVersion" }) }
+    }
+    [pscustomobject]@{
+        Name           = $Name
+        Version        = $Version
+        State          = $state
+        FromProject    = $fromProject
+        BundledVersion = $BundledVersion
+        Mismatch       = [bool]($Version -and $BundledVersion -and $Version -ne $BundledVersion)
+        DiagnosticText = $diag
+    }
+}
+
+function Get-ToolkitModuleVersionRows {
+    <#
+    .SYNOPSIS
+        Modules PowerShell utilises par l'outil : version chargee (ou installee), origine
+        (embarque dans l'outil ou installe sur le PC) et version embarquee attendue.
+    #>
     $bundled = @{}
     if (Get-Command Get-RequiredModules -ErrorAction SilentlyContinue) {
         try { foreach ($r in @(Get-RequiredModules)) { $bundled[$r.Name] = "$($r.Version)" } }
         catch { Write-Verbose "Manifeste des paquets illisible : $_" }
     }
     $deps = if ($script:ToolkitDependenciesPath) { "$script:ToolkitDependenciesPath" } else { '' }
-    foreach ($m in 'MilestonePSTools', 'MipSdkRedist', 'ImportExcel') {
+    foreach ($m in $script:ToolkitTrackedModules) {
         $loaded = Get-Module -Name $m | Select-Object -First 1
-        if ($loaded) {
-            $info["Module $m"] = Format-ModuleLoadInfo -Version "$($loaded.Version)" -ModuleBase "$($loaded.ModuleBase)" `
-                -BundledVersion "$($bundled[$m])" -DependenciesPath $deps
-            continue
+        $mod = if ($loaded) { $loaded } else {
+            Get-Module -Name $m -ListAvailable -ErrorAction SilentlyContinue | Sort-Object Version -Descending | Select-Object -First 1
         }
-        $avail = Get-Module -Name $m -ListAvailable -ErrorAction SilentlyContinue |
-            Sort-Object Version -Descending | Select-Object -First 1
-        $info["Module $m"] = if ($avail) { "$($avail.Version) (installe, non charge)" } else { 'absent' }
-        if ($bundled[$m]) { $info["Module $m"] += " ; version embarquee $($bundled[$m])" }
+        ConvertTo-ToolkitModuleRow -Name $m -Version $(if ($mod) { "$($mod.Version)" } else { '' }) `
+            -ModuleBase $(if ($mod) { "$($mod.ModuleBase)" } else { '' }) -Loaded ([bool]$loaded) `
+            -BundledVersion "$($bundled[$m])" -DependenciesPath $deps
     }
-    return $info
+}
+
+function Format-ToolkitModuleRow {
+    <#
+    .SYNOPSIS
+        Pure : ligne lisible pour "A propos" ("MilestonePSTools 25.2.61 - fourni avec l'outil").
+    #>
+    param([Parameter(Mandatory)] $Row, [Parameter(Mandatory)] [hashtable]$Strings)
+    $text = switch ($Row.State) {
+        'Loaded'    { $Strings.AB_ModLoaded -f $Row.Name, $Row.Version, $(if ($Row.FromProject) { $Strings.AB_ModFromProject } else { $Strings.AB_ModFromPc }) }
+        'Installed' { $Strings.AB_ModInstalled -f $Row.Name, $Row.Version }
+        default     { $Strings.AB_ModAbsent -f $Row.Name }
+    }
+    if ($Row.Mismatch) { $text += ' ' + ($Strings.AB_ModMismatch -f $Row.BundledVersion) }
+    return $text
 }
 
 function Format-ModuleLoadInfo {

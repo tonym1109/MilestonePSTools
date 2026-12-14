@@ -609,7 +609,7 @@ function Invoke-CameraGroupContentCore {
     }
 
     # 2. Choix des dossiers
-    $choice = Show-CameraGroupSelector -Roots $roots
+    $choice = Invoke-ToolkitUiRequest -Command 'Show-CameraGroupSelector' -Arguments @{ Roots = $roots }
     if ($null -eq $choice) { & $Log $script:T.CG_LogCancelled; return }
     $nodes = @(Resolve-CameraGroupExportList -Roots $roots -SelectedKeys $choice.Keys -IncludeSubgroups:([bool]$choice.IncludeSubgroups))
     Write-ActivityLog ("Dossiers cameras : {0} dossier(s) coche(s), {1} exporte(s), sous-dossiers {2}" -f `

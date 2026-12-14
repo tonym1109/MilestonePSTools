@@ -195,11 +195,32 @@
                         <TextBlock x:Name="LblSecAbout" Text="À propos" Style="{DynamicResource LSectionTitle}"/>
                         <TextBlock x:Name="LblAboutVersion" Text="Milestone Toolkit" FontWeight="SemiBold"/>
                         <TextBlock x:Name="LblAboutAuthor" Text="Tony MATTINA" Style="{DynamicResource LHint}" Margin="0,4,0,0"/>
-                        <TextBlock x:Name="LblAboutLicense" Text="Licence MIT" Style="{DynamicResource LHint}" Margin="0,2,0,10"/>
-                        <StackPanel Orientation="Horizontal">
+                        <TextBlock x:Name="LblAboutLicense" Text="Licence MIT" Style="{DynamicResource LHint}" Margin="0,2,0,10" TextWrapping="Wrap"/>
+
+                        <!-- Mise a jour : verification a la demande, telechargement dans le navigateur -->
+                        <WrapPanel Orientation="Horizontal">
+                            <Button x:Name="BtnAboutUpdate" Content="Rechercher une mise à jour" Style="{DynamicResource LSecondaryButton}" Margin="0,0,12,6"/>
+                            <Button x:Name="BtnAboutNotes" Content="Voir les nouveautés" Style="{DynamicResource LLinkButton}" VerticalAlignment="Center" Margin="0,0,0,6" Visibility="Collapsed"/>
+                        </WrapPanel>
+                        <TextBlock x:Name="LblAboutUpdateStatus" Text="" Style="{DynamicResource LHint}" Margin="0,0,0,10" TextWrapping="Wrap" Visibility="Collapsed"/>
+
+                        <!-- Modules PowerShell utilises -->
+                        <DockPanel Margin="0,4,0,2">
+                            <Button x:Name="BtnAboutCopy" DockPanel.Dock="Right" Content="Copier" Style="{DynamicResource LLinkButton}" VerticalAlignment="Center"/>
+                            <TextBlock x:Name="LblAboutModules" Text="Modules PowerShell" FontWeight="SemiBold" TextWrapping="Wrap"/>
+                        </DockPanel>
+                        <ItemsControl x:Name="ListAboutModules" Margin="0,0,0,10">
+                            <ItemsControl.ItemTemplate>
+                                <DataTemplate>
+                                    <TextBlock Text="{Binding Text}" Foreground="{Binding Brush}" FontSize="13" TextWrapping="Wrap" Margin="0,1"/>
+                                </DataTemplate>
+                            </ItemsControl.ItemTemplate>
+                        </ItemsControl>
+
+                        <WrapPanel Orientation="Horizontal">
                             <Button x:Name="BtnAboutLogs" Content="Dossier des journaux" Style="{DynamicResource LSecondaryButton}" Margin="0,0,12,0"/>
                             <Button x:Name="BtnGitHub" Content="GitHub" Style="{DynamicResource LLinkButton}" VerticalAlignment="Center"/>
-                        </StackPanel>
+                        </WrapPanel>
                     </StackPanel>
                 </Border>
             </StackPanel>

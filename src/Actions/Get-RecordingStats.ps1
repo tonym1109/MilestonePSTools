@@ -206,7 +206,7 @@ function Get-RecordingStatsMap {
                 $out.Done += $batch.Count
                 & $ReportProgress $out.Done $total
                 # Une ligne par lot (quelques dizaines de cameras) : l'avancement reste visible
-                & $Log ($script:T.PAR_LogProgress -f $out.Done, $total, [int](100 * $out.Done / $total))
+                Write-ToolkitItemProgress ($script:T.PAR_LogProgress -f $out.Done, $total, [int](100 * $out.Done / $total)) -Log $Log
             }
             return $out
         }
@@ -250,7 +250,7 @@ function Get-RecordingStatsMap {
         param($done, $count)
         & $ReportProgress ($baseDone + $done) $total
         if (Test-ToolkitProgressStep -Done ($baseDone + $done) -Total $total) {
-            & $Log ($script:T.PAR_LogProgress -f ($baseDone + $done), $total, [int](100 * ($baseDone + $done) / $total))
+            Write-ToolkitItemProgress ($script:T.PAR_LogProgress -f ($baseDone + $done), $total, [int](100 * ($baseDone + $done) / $total)) -Log $Log
         }
     }
     $results = @(Invoke-ToolkitParallel -InputObject @($rest | ForEach-Object { "$($_.Id)" }) -ScriptBlock $work `

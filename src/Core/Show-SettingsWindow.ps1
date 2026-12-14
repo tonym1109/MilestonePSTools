@@ -74,6 +74,29 @@ function Show-SettingsWindow {
     $c.BtnAboutLogs.Content   = $script:T.AB_BtnLogs
     $c.BtnGitHub.Content      = $script:T.AB_BtnGitHub
     $c.BtnGitHub.ToolTip      = $script:ToolkitProjectUrl
+    $c.BtnAboutUpdate.Content = $script:T.AB_BtnUpdateCheck
+    $c.BtnAboutNotes.Content  = $script:T.HM_UpdateNotes
+    $c.LblAboutModules.Text   = $script:T.AB_Modules
+    $c.BtnAboutCopy.Content   = $script:T.AB_BtnCopy
+
+    # Modules PowerShell : version, origine, ecart avec la version embarquee
+    $moduleLines = [System.Collections.Generic.List[string]]::new()
+    $moduleLines.Add(($script:T.AB_ModPowerShell -f "$($PSVersionTable.PSVersion)", "$($PSVersionTable.PSEdition)"))
+    $moduleItems = [System.Collections.Generic.List[object]]::new()
+    # Couleur du texte : celle du theme, orange si le module merite attention
+    $textBrush = $win.TryFindResource('LText')
+    $warnBrush = [System.Windows.Media.SolidColorBrush]::new([System.Windows.Media.Color]::FromRgb(0x9A, 0x5B, 0x00))
+    $moduleItems.Add([pscustomobject]@{ Text = $moduleLines[0]; Brush = $textBrush })
+    try {
+        foreach ($row in @(Get-ToolkitModuleVersionRows)) {
+            $line = Format-ToolkitModuleRow -Row $row -Strings $script:T
+            $moduleLines.Add($line)
+            $warn = $row.Mismatch -or $row.State -ne 'Loaded'
+            $moduleItems.Add([pscustomobject]@{ Text = $line; Brush = $(if ($warn) { $warnBrush } else { $textBrush }) })
+        }
+    }
+    catch { Write-ActivityLog "A propos : lecture des modules impossible : $($_.Exception.Message)" -Level 'WARN' }
+    $c.ListAboutModules.ItemsSource = $moduleItems
 
     # ---------------- Listes
     $delimiters = [ordered]@{ ';' = '; (point-virgule)'; ',' = ', (virgule)'; "`t" = $script:T.ST_DelimTab; '|' = '| (barre)' }
@@ -146,6 +169,76 @@ function Show-SettingsWindow {
     }
     $c.BtnOpenLogs.Add_Click($openLogs)
     $c.BtnAboutLogs.Add_Click($openLogs)
+
+    $c.BtnAboutCopy.Add_Click({
+        $text = "Milestone Toolkit $script:AppVersion`r`n" + ($moduleLines -join "`r`n")
+        try { [System.Windows.Clipboard]::SetText($text); $c.BtnAboutCopy.Content = $script:T.AB_Copied }
+        catch { Write-ActivityLog "A propos : copie impossible : $($_.Exception.Message)" -Level 'WARN' }
+    })
+
+    # Mise a jour a la demande : verification sans bloquer la fenetre (minuterie qui
+    # interroge le resultat), puis lien de telechargement GitHub si une version existe.
+    # Aucune installation automatique.
+    $script:_ST_Update = @{ Check = $null; Found = $null }
+    $updateTimer = [System.Windows.Threading.DispatcherTimer]::new()
+    $updateTimer.Interval = [TimeSpan]::FromMilliseconds(250)
+    $updateTimer.Add_Tick({
+        $st = $script:_ST_Update
+        if (-not $st.Check) { $updateTimer.Stop(); return }
+        $res = Get-UpdateCheckResult -Check $st.Check
+        if (-not $res) { return }
+        $updateTimer.Stop()
+        $st.Check = $null
+        $c.BtnAboutUpdate.IsEnabled = $true
+        switch ($res.Status) {
+            'Available' {
+                $st.Found = $res.Update
+                $script:PendingUpdate = $res.Update   # bandeau de l'accueil aussi
+                $c.LblAboutUpdateStatus.Text = $script:T.AB_UpdateAvailable -f $res.Update.Version
+                $c.BtnAboutUpdate.Content    = $script:T.AB_BtnUpdateDownload -f $res.Update.Version
+                $c.BtnAboutNotes.Visibility  = 'Visible'
+            }
+            'UpToDate' { $c.LblAboutUpdateStatus.Text = $script:T.AB_UpdateUpToDate -f $script:AppVersion }
+            default    { $c.LblAboutUpdateStatus.Text = $script:T.AB_UpdateError }
+        }
+        Write-ActivityLog ("A propos : verification de mise a jour : {0}" -f $res.Status) -Level 'INFO'
+    })
+    $win.Add_Closed({ $updateTimer.Stop() })
+
+    $openSafeLink = {
+        param([string]$Url)
+        $uri = $null
+        $ok = $Url -and [System.Uri]::TryCreate($Url, [System.UriKind]::Absolute, [ref]$uri) -and
+            $uri.Scheme -eq 'https' -and $uri.Host -match '(^|\.)github\.com$'
+        if (-not $ok) { return }
+        try { Start-Process -FilePath $Url | Out-Null; Write-ActivityLog "A propos : ouverture de $Url" -Level 'INFO' }
+        catch { Show-ToolkitMessage -Text ($script:T.App_OpenFailed -f $Url) -Title $script:T.ST_Title -Icon Warning -Owner $win | Out-Null }
+    }
+
+    $c.BtnAboutUpdate.Add_Click({
+        $st = $script:_ST_Update
+        if ($st.Found) {
+            & $openSafeLink "$($st.Found.DownloadUrl)"
+            $c.LblAboutUpdateStatus.Text = $script:T.AB_UpdateHowTo
+            return
+        }
+        $c.BtnAboutUpdate.IsEnabled = $false
+        $c.LblAboutUpdateStatus.Text = $script:T.AB_UpdateChecking
+        $c.LblAboutUpdateStatus.Visibility = 'Visible'
+        try {
+            $st.Check = Start-UpdateCheckAsync -CurrentVersion $script:AppVersion
+            $updateTimer.Start()
+        }
+        catch {
+            $c.BtnAboutUpdate.IsEnabled = $true
+            $c.LblAboutUpdateStatus.Text = $script:T.AB_UpdateError
+            Write-ActivityLog "A propos : verification impossible : $($_.Exception.Message)" -Level 'WARN'
+        }
+    })
+    $c.BtnAboutNotes.Add_Click({
+        $st = $script:_ST_Update
+        if ($st.Found) { & $openSafeLink "$($st.Found.NotesUrl)" }
+    })
 
     $c.BtnGitHub.Add_Click({
         try { Start-Process -FilePath $script:ToolkitProjectUrl | Out-Null }

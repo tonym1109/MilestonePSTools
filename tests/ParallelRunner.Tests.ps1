@@ -4,6 +4,7 @@
 BeforeAll {
     . (Join-Path $PSScriptRoot '..\src\Core\CameraSnapshot.ps1')
     . (Join-Path $PSScriptRoot '..\src\Core\ParallelRunner.ps1')
+    . (Join-Path $PSScriptRoot '..\src\Core\BackgroundTask.ps1')
     . (Join-Path $PSScriptRoot '..\src\Actions\Get-RecordingStats.ps1')
     # Journal simule : on garde les lignes pour les verifier
     $script:Logged = [System.Collections.Generic.List[string]]::new()
