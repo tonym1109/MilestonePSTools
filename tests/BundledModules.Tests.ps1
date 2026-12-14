@@ -302,11 +302,21 @@ Describe 'Chargement des modules embarques' {
 Describe 'Module MilestonePSTools reel (Windows)' {
     It 'decompresse le vrai paquet du depot et charge la version 25.2.61' -Skip:(-not ($script:IsWin -and $script:RealPartsPresent)) {
         $repoDeps = Join-Path (Split-Path -Parent $PSScriptRoot) 'Dependencies'
-        $deps = Join-Path $TestDrive 'real/Dependencies'
+        # Hors de $TestDrive : une fois le module charge, Windows verrouille ses DLL
+        # (impossible de les decharger), et Pester echouerait en vidant $TestDrive.
+        $root = Join-Path ([IO.Path]::GetTempPath()) ("MT_RealModule_" + [guid]::NewGuid().ToString('N'))
+        $deps = Join-Path $root 'Dependencies'
         New-Item -ItemType Directory -Path $deps -Force | Out-Null
-        Copy-Item -Path (Join-Path $repoDeps 'packages') -Destination $deps -Recurse
-        $r = Import-BundledModule -Name 'MilestonePSTools' -Version '25.2.61' -DependenciesPath $deps
-        $r.Source | Should -Be 'bundled'
-        "$((Get-Module MilestonePSTools).Version)" | Should -Be '25.2.61'
+        try {
+            Copy-Item -Path (Join-Path $repoDeps 'packages') -Destination $deps -Recurse
+            $r = Import-BundledModule -Name 'MilestonePSTools' -Version '25.2.61' -DependenciesPath $deps
+            $r.Source | Should -Be 'bundled'
+            "$((Get-Module MilestonePSTools).Version)" | Should -Be '25.2.61'
+        }
+        finally {
+            Remove-Module MilestonePSTools -Force -ErrorAction SilentlyContinue
+            # Nettoyage au mieux : les DLL chargees restent verrouillees jusqu'a la fin du processus
+            Remove-Item $root -Recurse -Force -ErrorAction SilentlyContinue
+        }
     }
 }
