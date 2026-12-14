@@ -60,15 +60,13 @@
                 </StackPanel>
             </Border>
 
-            <!-- Options de demarrage (cache hors ligne) -->
+            <!-- Options de demarrage (modules embarques, nouvelle verification) -->
             <Border x:Name="BrdOptions" Visibility="Collapsed" Margin="0,12,0,0"
                     Style="{DynamicResource LCardBorder}" Padding="16,12">
                 <StackPanel>
                     <TextBlock x:Name="TxtOptionsInfo" Text="" Style="{DynamicResource LLabel}" FontSize="13"
                                Foreground="{DynamicResource LTextSoft}"/>
                     <StackPanel Orientation="Horizontal" Margin="0,10,0,0">
-                        <Button x:Name="BtnPrepareCache" Content="" Style="{DynamicResource LSecondaryButton}"
-                                Margin="0,0,10,0"/>
                         <Button x:Name="BtnRecheck" Content="" Style="{DynamicResource LSecondaryButton}"/>
                     </StackPanel>
                 </StackPanel>

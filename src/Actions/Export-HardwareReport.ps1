@@ -713,22 +713,9 @@ function Export-HardwareReport {
                 catch { Write-ActivityLog "Import de ImportExcel impossible : $($_.Exception.Message)" -Level 'DEBUG' }
             }
 
-            # Mode Offline (dossier Dependencies/ present) : ne jamais telecharger
-            # depuis Internet en pleine action — le module doit venir du cache local.
-            if ((Get-OfflineCacheState -DependenciesPath $script:DependenciesPath).IsComplete) {
-                return $false
-            }
-
-            # Annonce le telechargement au lieu d'installer silencieusement
-            & $Log $script:T.EH_LogInstallExcel
-            try {
-                Install-Module -Name ImportExcel -Force -Scope CurrentUser -ErrorAction Stop
-                Import-Module ImportExcel -Force -ErrorAction Stop
-                return $true
-            }
-            catch {
-                return $false
-            }
+            # ImportExcel est embarque dans le projet et charge au demarrage : jamais de
+            # telechargement depuis Internet en pleine action.
+            return $false
         }
 
         # Tenter Excel COM — echec silencieux, on bascule sur ImportExcel si absent

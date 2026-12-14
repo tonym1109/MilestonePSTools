@@ -30,6 +30,11 @@ param(
 # Dossiers jamais sauvegardes, jamais ecrases, jamais supprimes (donnees utilisateur /
 # volumineux). UserData/ (parametres, prereglages) n'est jamais livre dans une archive.
 $script:UpdaterExcludeDirs = @('Dependencies', 'Output', 'Logs', 'UserData', '.git')
+# Exception : Dependencies/packages (paquets des modules embarques, livres avec l'outil)
+# est remplace EN MIROIR (anciens morceaux supprimes). Les modules deja decompresses
+# (Dependencies/<Nom>/<Version>/) ne sont jamais touches : le chargeur redecompresse
+# seulement si la version du manifeste a change.
+$script:UpdaterMirrorDirs = @('Dependencies/packages')
 $script:UpdaterLog = Join-Path ([System.IO.Path]::GetTempPath()) 'MilestoneToolkitUpdate_error.txt'
 
 function Write-UpdErr([string]$m) {
@@ -66,20 +71,35 @@ function Get-RelativeFileList {
     return @($list | ForEach-Object { $_.FullName.Substring($root.Length + 1) })
 }
 
+function Copy-MirrorDir {
+    # Remplace $To/<rel> par $From/<rel> (copie exacte). Rien a copier : $To/<rel> est laisse tel quel.
+    param([Parameter(Mandatory)] [string]$From, [Parameter(Mandatory)] [string]$To, [Parameter(Mandatory)] [string]$Relative)
+    $src = Join-Path $From $Relative
+    if (-not (Test-Path -LiteralPath $src -PathType Container)) { return }
+    $dst = Join-Path $To $Relative
+    if (Test-Path -LiteralPath $dst) { Remove-Item -LiteralPath $dst -Recurse -Force -ErrorAction Stop }
+    $parent = Split-Path -Parent $dst
+    if (-not (Test-Path -LiteralPath $parent)) { New-Item -Path $parent -ItemType Directory -Force -ErrorAction Stop | Out-Null }
+    Copy-Item -LiteralPath $src -Destination $parent -Recurse -Force -ErrorAction Stop
+}
+
 function Backup-ToolkitFiles {
     <#
     .SYNOPSIS
-        Copie le code actuel dans $BackupDir. Leve une exception en cas d'echec.
+        Copie le code actuel (et les paquets embarques) dans $BackupDir. Leve une exception en cas d'echec.
     #>
     param([Parameter(Mandatory)] [string]$Target, [Parameter(Mandatory)] [string]$BackupDir)
     New-Item -Path $BackupDir -ItemType Directory -Force -ErrorAction Stop | Out-Null
     Get-UpdaterItems -Path $Target | Copy-Item -Destination $BackupDir -Recurse -Force -ErrorAction Stop
+    foreach ($rel in $script:UpdaterMirrorDirs) { Copy-MirrorDir -From $Target -To $BackupDir -Relative $rel }
 }
 
 function Copy-UpdateFiles {
-    # Copie les nouveaux fichiers (les dossiers exclus de l'archive ne sont jamais copies)
+    # Copie les nouveaux fichiers (les dossiers exclus de l'archive ne sont jamais copies,
+    # sauf les paquets embarques, remplaces en miroir)
     param([Parameter(Mandatory)] [string]$Source, [Parameter(Mandatory)] [string]$Target)
     Get-UpdaterItems -Path $Source | Copy-Item -Destination $Target -Recurse -Force -ErrorAction Stop
+    foreach ($rel in $script:UpdaterMirrorDirs) { Copy-MirrorDir -From $Source -To $Target -Relative $rel }
 }
 
 function Restore-ToolkitFiles {
@@ -115,8 +135,13 @@ function Restore-ToolkitFiles {
             Remove-Item -LiteralPath $_.FullName -Recurse -Force -ErrorAction Stop
         }
     }
-    # 3. Contenu d'origine (ecrase les fichiers modifies)
-    Get-ChildItem -LiteralPath $BackupDir -Force | Copy-Item -Destination $Target -Recurse -Force -ErrorAction Stop
+    # 3. Paquets embarques d'origine (miroir), puis le reste du contenu d'origine
+    foreach ($rel in $script:UpdaterMirrorDirs) {
+        if (Test-Path -LiteralPath (Join-Path $BackupDir $rel)) { Copy-MirrorDir -From $BackupDir -To $Target -Relative $rel }
+        else { Remove-Item -LiteralPath (Join-Path $Target $rel) -Recurse -Force -ErrorAction SilentlyContinue }
+    }
+    Get-ChildItem -LiteralPath $BackupDir -Force | Where-Object { $_.Name -ne 'Dependencies' } |
+        Copy-Item -Destination $Target -Recurse -Force -ErrorAction Stop
 }
 
 function Invoke-ToolkitUpdate {

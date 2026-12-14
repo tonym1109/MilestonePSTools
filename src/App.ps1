@@ -127,14 +127,14 @@ Set-DebugLogging -Enabled ([bool]$script:Settings.debugLogging)
 # ============================================================
 
 $script:DependenciesPath = Join-Path $script:AppRoot 'Dependencies'
-# Avec -Preconnected, le Launcher a deja verifie et charge les modules
+# Avec -Preconnected, le Launcher a deja decompresse et charge les modules embarques
 if (-not $Preconnected) {
-    $cache = Get-OfflineCacheState -DependenciesPath $script:DependenciesPath
-    # Mode hors ligne uniquement si TOUS les modules sont dans le cache local
-    $installMode = if ($cache.IsComplete) { 'Offline' } else { 'Online' }
-    Write-ActivityLog "Modules : mode $installMode (cache local complet : $($cache.IsComplete))" -Level 'DEBUG'
-    Initialize-RequiredModules -InstallMode $installMode -DependenciesPath $script:DependenciesPath `
-        -Log { param($Message) Write-ActivityLog "Modules : $Message" -Level 'DEBUG' }
+    Import-BundledModules -DependenciesPath $script:DependenciesPath `
+        -Log { param($Message, $Level) Write-ActivityLog "Modules : $Message" -Level $(if ($Level) { $Level } else { 'INFO' }) } | Out-Null
+}
+else {
+    # Meme processus que le Launcher : PSModulePath deja prefixe ; on le garantit quand meme
+    Add-BundledModulePath -DependenciesPath $script:DependenciesPath
 }
 
 Add-Type -AssemblyName PresentationFramework, PresentationCore, WindowsBase, System.Windows.Forms
@@ -1673,7 +1673,9 @@ function Install-PendingUpdate {
     $upd = $script:PendingUpdate
     if (-not $upd) { return }
     try {
-        $script:UpdatePackage = Get-ToolkitUpdatePackage -Update $upd
+        # Telechargement + verification + extraction hors du fil de la fenetre (archive ~120 Mo)
+        $job = Start-ToolkitUpdatePackageAsync -Update $upd
+        $script:UpdatePackage = Wait-ToolkitUpdatePackage -Job $job -OnWait { Update-UiNow }
         Write-ActivityLog "Mise a jour $($upd.Tag) telechargee et verifiee (SHA256) : fermeture de l'application" -Level 'INFO'
         $script:Window.Close()
     }

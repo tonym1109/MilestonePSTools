@@ -10,17 +10,27 @@
 
 | Élément | Valeur |
 |---|---|
-| Fourchette acceptée par l'outil | voir `src/Core/RequiredModules.ps1` |
+| Version **embarquée** (toujours chargée) | **25.2.61** — `Dependencies/packages/manifest.json` (source unique) |
 | Dernière version publiée du module | **25.2.61** (14/05/2026) |
 | Version en préparation (vNext) | correctif ImportExcel embarqué, `-ClientSecretType` sur les fournisseurs de connexion |
 | Version minimale réelle pour toutes les actions | **24.2.12** (première version avec `*-VmsAlarmDefinition`) |
-| Version recommandée | **25.2.61** (corrige des valeurs vides dans `Get-VmsCameraReport`) |
+
+## Règle de montée de version du module embarqué
+
+L'outil n'accepte plus de « fourchette » : il charge **une seule** version, celle du manifeste.
+Pour en changer :
+
+1. Lire ci-dessous (et le changelog officiel) tout ce qui change entre la version embarquée et la nouvelle, en particulier les lignes **Cassant**, renommages et changements de valeurs par défaut.
+2. Lancer `tools/Update-BundledModules.ps1 -Name MilestonePSTools -Version <x.y.z>` : téléchargement, vérification de l'empreinte SHA-512 publiée par la Gallery, découpage en morceaux ≤ 45 Mo, réécriture du manifeste, suppression des anciens morceaux.
+3. Tester **toutes** les actions sur un vrai serveur XProtect (au minimum : inventaire Excel, captures, alarmes en masse, tableau de bord), et la décompression au premier démarrage.
+4. Mettre à jour le tableau « Où en est l'outil » ci-dessus, le README (section « Module embarqué ») et le CHANGELOG ; committer le manifeste **et** les morceaux ensemble.
+5. Ne jamais monter de version majeure (26.x…) sans relire les changements cassants : c'est précisément ce que l'embarquement protège.
 
 ## Points qui concernent directement l'outil
 
 | Version | Changement | Impact pour Milestone Toolkit |
 |---|---|---|
-| 25.2.61 | `Get-VmsCameraReport` : correction d'une *race condition* qui vidait au hasard `MediaDatabaseBegin/End`, `ActualRetentionDays` et les mots de passe (`-IncludePlainTextPasswords`) | Inventaire Excel : colonnes parfois vides avec les versions antérieures → recommander 25.2.61 |
+| 25.2.61 | `Get-VmsCameraReport` : correction d'une *race condition* qui vidait au hasard `MediaDatabaseBegin/End`, `ActualRetentionDays` et les mots de passe (`-IncludePlainTextPasswords`) | Inventaire Excel : colonnes parfois vides avec les versions antérieures → 25.2.61 embarquée |
 | 25.2.61 | `Get-VmsCameraReport` : `ConfiguredRecordedResolution/Codec/FPS` étaient vides ; `Get-VmsCameraStream` : `RecordingTrack`, `Recorded` vides et `PlaybackDefault` toujours faux | Colonnes de flux de l'inventaire fiables seulement à partir de 25.2.61 |
 | 25.2.61 | `-IncludeRetentionInfo` tient compte des *Evidence Locks* ; nouvelles colonnes `HasEvidenceLock`, `OldestVideoInRetentionWindow` | Rétention plus juste ; colonnes à proposer dans l'inventaire |
 | 25.2.38 | `Get-VmsCameraStream` / `Set-VmsCameraStream` réécrits : **nettement plus rapides** | Inventaire plus rapide avec cette version |
@@ -52,5 +62,5 @@
 ## Pistes pour plus tard
 
 - **ImportExcel embarqué** : la version vNext mentionne un module ImportExcel *embarqué* dans MilestonePSTools. À vérifier à sa sortie : l'outil pourrait ne plus avoir à l'installer séparément.
-- **Évolution des versions minimales** : à chaque nouvelle version du module, relire ce fichier, mettre à jour la fourchette de `RequiredModules.ps1` et noter ici ce qui change.
+- **Nouvelles versions du module** : à chaque nouvelle version, relire ce fichier et appliquer la « Règle de montée de version » ci-dessus.
 - **`Get-VmsLicenseOverview`** : une seule commande pourrait remplacer `Get-VmsLicensedProducts` + `Get-VmsLicenseDetails`.

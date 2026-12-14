@@ -210,6 +210,48 @@ function Get-ToolkitUpdatePackage {
     }
 }
 
+function Start-ToolkitUpdatePackageAsync {
+    <#
+    .SYNOPSIS
+        Get-ToolkitUpdatePackage dans un runspace : l'archive (~120 Mo depuis que les
+        modules sont embarques) est telechargee, verifiee et extraite sans figer la fenetre.
+        A attendre avec Wait-ToolkitUpdatePackage.
+    #>
+    param([Parameter(Mandatory)] [System.Collections.IDictionary]$Update)
+    $ps = [powershell]::Create()
+    [void]$ps.AddScript({
+        param($CoreFile, $Update, $Texts)
+        $script:T = $Texts
+        . $CoreFile
+        Get-ToolkitUpdatePackage -Update $Update
+    }).AddArgument($PSCommandPath).AddArgument($Update).AddArgument($script:T)
+    return [pscustomobject]@{ Ps = $ps; Handle = $ps.BeginInvoke() }
+}
+
+function Wait-ToolkitUpdatePackage {
+    <#
+    .SYNOPSIS
+        Attend la preparation lancee par Start-ToolkitUpdatePackageAsync en appelant
+        $OnWait regulierement (ex. Update-UiNow). Retourne @{ WorkDir; SourceRoot } ou
+        leve l'exception du runspace.
+    #>
+    param([Parameter(Mandatory)] $Job, [scriptblock]$OnWait = {})
+    try {
+        while (-not $Job.Handle.IsCompleted) { & $OnWait; Start-Sleep -Milliseconds 100 }
+        $out = @($Job.Ps.EndInvoke($Job.Handle))
+        if ($Job.Ps.Streams.Error.Count -gt 0) { throw $Job.Ps.Streams.Error[0].Exception }
+        $pkg = $out | Where-Object { $_ -is [System.Collections.IDictionary] } | Select-Object -First 1
+        if (-not $pkg) { throw 'Preparation de la mise a jour : aucun resultat.' }
+        return $pkg
+    }
+    catch [System.Management.Automation.MethodInvocationException] {
+        # EndInvoke enveloppe l'erreur du runspace : on remonte le message d'origine
+        if ($_.Exception.InnerException) { throw $_.Exception.InnerException }
+        throw
+    }
+    finally { $Job.Ps.Dispose() }
+}
+
 function Remove-ToolkitUpdatePackage {
     # Abandon (fermeture annulee...) : supprime les fichiers telecharges
     param($Package)
