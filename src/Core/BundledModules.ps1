@@ -388,6 +388,38 @@ function Install-BundledPackage {
     finally { Remove-Item -LiteralPath $tempPkg -Force -ErrorAction SilentlyContinue }
 }
 
+function Invoke-BundledModuleWarmup {
+    <#
+    .SYNOPSIS
+        Lit une fois toutes les DLL d'un module tout juste decompresse.
+    .DESCRIPTION
+        Pourquoi : au premier lancement, les ~260 Mo de DLL de MilestonePSTools sont
+        neuves. L'antivirus les analyse a leur premiere ouverture, et le module en charge
+        beaucoup seulement au premier appel serveur : la premiere analyse etait donc tres
+        lente, la deuxieme rapide. Les lire ici (pendant que la fenetre de demarrage affiche
+        la progression) declenche cette analyse et met les fichiers en cache disque.
+        Au mieux : un fichier illisible est ignore. Retourne le nombre de fichiers lus.
+    #>
+    param([Parameter(Mandatory)] [string]$Path, [scriptblock]$Progress, [scriptblock]$CancelRequested)
+    $files = @(Get-ChildItem -LiteralPath $Path -Recurse -File -Include '*.dll', '*.exe' -ErrorAction SilentlyContinue)
+    $total = [Math]::Max(1, ($files | Measure-Object -Property Length -Sum).Sum)
+    $buffer = New-Object byte[] (1MB)
+    $done = 0L; $count = 0; $lastPct = -1
+    foreach ($f in $files) {
+        if ($CancelRequested -and (& $CancelRequested)) { break }
+        try {
+            $stream = [System.IO.File]::OpenRead($f.FullName)
+            try { while ($stream.Read($buffer, 0, $buffer.Length) -gt 0) { } } finally { $stream.Dispose() }
+            $count++
+        }
+        catch { Write-Verbose "Prechauffage : $($f.Name) ignore ($($_.Exception.Message))" }
+        $done += $f.Length
+        $pct = [int](100 * $done / $total)
+        if ($Progress -and $pct -ne $lastPct) { $lastPct = $pct; & $Progress 'Warm' $pct }
+    }
+    return $count
+}
+
 function Remove-OldLocalModuleVersions {
     <#
     .SYNOPSIS
@@ -421,10 +453,17 @@ function Start-BundledPackageInstallAsync {
     [void]$ps.AddScript({
         param($CoreFile, $DependenciesPath, $Name, $Sync)
         . $CoreFile
-        Install-BundledPackage -DependenciesPath $DependenciesPath -Name $Name `
+        $psd1 = Install-BundledPackage -DependenciesPath $DependenciesPath -Name $Name `
             -Log { param($Message) [void]$Sync.Messages.Add("$Message") } `
             -Progress { param($Step, $Percent) $Sync.Step = $Step; $Sync.Percent = $Percent } `
             -CancelRequested { [bool]$Sync.Cancel }
+        # Premier lancement : lecture des DLL neuves (analyse antivirus + cache disque)
+        $warmClock = [System.Diagnostics.Stopwatch]::StartNew()
+        $n = Invoke-BundledModuleWarmup -Path (Split-Path -Parent $psd1) `
+            -Progress { param($Step, $Percent) $Sync.Step = $Step; $Sync.Percent = $Percent } `
+            -CancelRequested { [bool]$Sync.Cancel }
+        [void]$Sync.Messages.Add(("Paquet {0} : prechauffage de {1} fichier(s) en {2:N1} s" -f $Name, $n, $warmClock.Elapsed.TotalSeconds))
+        $psd1
     }).AddArgument($PSCommandPath).AddArgument($DependenciesPath).AddArgument($Name).AddArgument($sync)
     return [pscustomobject]@{ Ps = $ps; Handle = $ps.BeginInvoke(); Sync = $sync }
 }

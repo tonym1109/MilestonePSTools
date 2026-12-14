@@ -320,3 +320,17 @@ Describe 'Module MilestonePSTools reel (Windows)' {
         }
     }
 }
+
+Describe 'Invoke-BundledModuleWarmup' {
+    It 'lit toutes les DLL du module et signale la progression' {
+        $dir = Join-Path $TestDrive 'warm'
+        New-Item -ItemType Directory -Path (Join-Path $dir 'bin') -Force | Out-Null
+        [System.IO.File]::WriteAllBytes((Join-Path $dir 'a.dll'), (New-Object byte[] 2048))
+        [System.IO.File]::WriteAllBytes((Join-Path $dir 'bin/b.dll'), (New-Object byte[] 4096))
+        Set-Content -Path (Join-Path $dir 'readme.txt') -Value 'x'
+        $script:WarmSteps = [System.Collections.Generic.List[int]]::new()
+        $n = Invoke-BundledModuleWarmup -Path $dir -Progress { param($s, $p) $script:WarmSteps.Add($p) }
+        $n | Should -Be 2
+        $script:WarmSteps[-1] | Should -Be 100
+    }
+}

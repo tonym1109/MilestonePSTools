@@ -42,6 +42,69 @@ catch { $err = $_ }
 [pscustomobject]@{ Result = $res; ErrorRecord = $err; Seconds = $sw.Elapsed.TotalSeconds }
 '@
 
+# Pool partage : cree une fois (premiere action en parallele), puis reutilise par toutes
+# les actions. Chaque fil du pool importe MilestonePSTools (module lourd : plusieurs
+# secondes, davantage au premier lancement) ; avant la 5.3.2 ce cout etait paye a CHAQUE
+# action. Reinitialise si les modules ou le nombre de fils changent.
+$script:ToolkitSharedPool = $null
+
+function Get-ToolkitSharedPoolKey {
+    # Pure : identifie la configuration d'un pool (modules + nombre de fils)
+    param([AllowNull()] [AllowEmptyCollection()] [string[]]$Modules, [int]$ThrottleLimit)
+    return ('{0}|{1}' -f $ThrottleLimit, ((@($Modules | Where-Object { $_ }) | Sort-Object) -join ';'))
+}
+
+function New-ToolkitRunspacePool {
+    # Cree et ouvre un pool dont chaque fil importe les modules donnes
+    param([AllowNull()] [AllowEmptyCollection()] [string[]]$Modules, [int]$ThrottleLimit)
+    $iss = [System.Management.Automation.Runspaces.InitialSessionState]::CreateDefault()
+    if ([System.Environment]::OSVersion.Platform -eq 'Win32NT') {
+        # Meme politique que le reste de l'application (sinon import du module refuse)
+        try { $iss.ExecutionPolicy = [Microsoft.PowerShell.ExecutionPolicy]::Bypass } catch { Write-Verbose "$_" }
+    }
+    $mods = @($Modules | Where-Object { $_ })
+    if ($mods.Count -gt 0) { $iss.ImportPSModule([string[]]$mods) }
+    $pool = [runspacefactory]::CreateRunspacePool(1, [Math]::Max(1, $ThrottleLimit), $iss, $Host)
+    $pool.Open()
+    return $pool
+}
+
+function Get-ToolkitSharedPool {
+    <#
+    .SYNOPSIS
+        Retourne le pool partage (le cree si besoin). @{ Pool; Fresh = $true s'il vient
+        d'etre cree }. Leve une exception si la creation echoue.
+    #>
+    param([AllowNull()] [AllowEmptyCollection()] [string[]]$Modules, [int]$ThrottleLimit,
+          [scriptblock]$Factory = { param($m, $t) New-ToolkitRunspacePool -Modules $m -ThrottleLimit $t })
+    $key = Get-ToolkitSharedPoolKey -Modules $Modules -ThrottleLimit $ThrottleLimit
+    $cur = $script:ToolkitSharedPool
+    if ($cur -and $cur.Key -eq $key -and "$($cur.Pool.RunspacePoolStateInfo.State)" -eq 'Opened') {
+        return @{ Pool = $cur.Pool; Fresh = $false }
+    }
+    Close-ToolkitSharedPool
+    $clock = [System.Diagnostics.Stopwatch]::StartNew()
+    if ($script:ReportStep -and $script:T -and $script:T['PAR_LogPrepare']) {
+        try { & $script:ReportStep ($script:T['PAR_LogPrepare'] -f $ThrottleLimit) } catch { Write-Verbose "$_" }
+    }
+    try { $pool = & $Factory $Modules $ThrottleLimit }
+    finally { if ($script:ReportStep) { try { & $script:ReportStep $null } catch { Write-Verbose "$_" } } }
+    $script:ToolkitSharedPool = @{ Pool = $pool; Key = $key }
+    if (Get-Command Write-ActivityLog -ErrorAction SilentlyContinue) {
+        Write-ActivityLog ("Traitement parallele : pool de {0} fil(s) ouvert en {1:N1} s" -f $ThrottleLimit, $clock.Elapsed.TotalSeconds) -Level 'INFO'
+    }
+    return @{ Pool = $pool; Fresh = $true }
+}
+
+function Close-ToolkitSharedPool {
+    # Ferme le pool partage (changement de reglage, pool casse, fin de session)
+    $cur = $script:ToolkitSharedPool
+    $script:ToolkitSharedPool = $null
+    if (-not $cur -or -not $cur.Pool) { return }
+    try { $cur.Pool.Close() } catch { Write-Verbose "$_" }
+    try { $cur.Pool.Dispose() } catch { Write-Verbose "$_" }
+}
+
 function Get-ToolkitParallelism {
     <#
     .SYNOPSIS
@@ -186,7 +249,7 @@ function Invoke-ToolkitParallel {
         [scriptblock]$OnProgress,
         [AllowNull()] [AllowEmptyCollection()] [string[]]$Modules = @(),
         [AllowNull()] $Arguments = $null,
-        [int]$MinParallelItems = 2,
+        [int]$MinParallelItems = 8,
         [string]$Name = 'parallele'
     )
 
@@ -219,6 +282,7 @@ function Invoke-ToolkitParallel {
     }
 
     $tpClock = [System.Diagnostics.Stopwatch]::StartNew()
+    # Peu d'elements : traitement direct (ouvrir un pool coute plus cher que le gain)
     if ($tpThrottle -le 1 -or $tpTotal -lt [Math]::Max(2, $MinParallelItems)) {
         & $tpRunSequential 0
         Write-ToolkitParallelDebug ("{0} : {1} element(s) en sequentiel, {2:N1} s" -f $Name, $tpTotal, $tpClock.Elapsed.TotalSeconds)
@@ -226,19 +290,14 @@ function Invoke-ToolkitParallel {
     }
 
     $tpPool = $null
+    $tpFresh = $false
     $tpJobs = [System.Collections.Generic.List[object]]::new()
     $tpFallback = $null
     try {
         try {
-            $tpIss = [System.Management.Automation.Runspaces.InitialSessionState]::CreateDefault()
-            if ([System.Environment]::OSVersion.Platform -eq 'Win32NT') {
-                # Meme politique que le reste de l'application (sinon import du module refuse)
-                try { $tpIss.ExecutionPolicy = [Microsoft.PowerShell.ExecutionPolicy]::Bypass } catch { Write-Verbose "$_" }
-            }
-            $tpMods = @($Modules | Where-Object { $_ })
-            if ($tpMods.Count -gt 0) { $tpIss.ImportPSModule([string[]]$tpMods) }
-            $tpPool = [runspacefactory]::CreateRunspacePool(1, $tpThrottle, $tpIss, $Host)
-            $tpPool.Open()
+            $tpShared = Get-ToolkitSharedPool -Modules $Modules -ThrottleLimit $tpThrottle
+            $tpPool = $tpShared.Pool
+            $tpFresh = $tpShared.Fresh
         }
         catch { $tpFallback = "pool indisponible : $($_.Exception.Message)" }
 
@@ -268,9 +327,9 @@ function Invoke-ToolkitParallel {
         }
 
         $tpNext = 0
-        if (-not $tpFallback) {
-            # Premier element seul : prouve que le pool voit le module et la connexion
-            # avant d'y envoyer tout le reste.
+        if (-not $tpFallback -and $tpFresh) {
+            # Pool tout neuf : premier element seul, pour prouver que le pool voit le module
+            # et la connexion avant d'y envoyer tout le reste (pool deja eprouve : inutile).
             $tpProbe = & $tpStart 0
             while (-not $tpProbe.Handle.IsCompleted) {
                 if (& $Cancel) { break }
@@ -290,7 +349,7 @@ function Invoke-ToolkitParallel {
             if (Get-Command Write-ActivityLog -ErrorAction SilentlyContinue) {
                 Write-ActivityLog ("Execution en parallele impossible ({0}) : traitement sequentiel. {1}" -f $Name, $tpFallback) -Level 'WARN'
             }
-            if ($tpPool) { try { $tpPool.Dispose() } catch { Write-Verbose "$_" }; $tpPool = $null }
+            if ($tpPool) { Close-ToolkitSharedPool; $tpPool = $null }
             & $tpRunSequential 0
             return @($tpResults | Where-Object { $null -ne $_ })
         }
@@ -316,10 +375,9 @@ function Invoke-ToolkitParallel {
         foreach ($tpJ in @($tpJobs)) {
             try { $tpJ.Ps.Dispose() } catch { Write-Verbose "$_" }
         }
-        if ($tpPool) {
-            try { $tpPool.Close() } catch { Write-Verbose "$_" }
-            try { $tpPool.Dispose() } catch { Write-Verbose "$_" }
-        }
+        # Le pool partage reste ouvert pour l'action suivante. Exception : travail
+        # interrompu (annulation) avec des fils encore occupes -> pool ferme, recree au besoin.
+        if ($tpPool -and $tpJobs.Count -gt 0) { Close-ToolkitSharedPool }
     }
     return @($tpResults | Where-Object { $null -ne $_ })
 }

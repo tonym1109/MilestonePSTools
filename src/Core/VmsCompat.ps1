@@ -172,9 +172,17 @@ function Measure-VmsCall {
         [Parameter(Mandatory, Position = 0)] [string]$VmsCallLabel,
         [Parameter(Mandatory, Position = 1)] [scriptblock]$VmsCallBody
     )
+    # Suivi en direct : le panneau "Taches en cours" affiche l'appel en attente et depuis quand
+    $vmsCallStep = $null
+    if ($script:ReportStep) {
+        $vmsCallFormat = if ($script:T -and $script:T['TK_StepServerCall']) { $script:T['TK_StepServerCall'] } else { '{0}' }
+        $vmsCallStep = $vmsCallFormat -f $VmsCallLabel
+        try { & $script:ReportStep $vmsCallStep } catch { Write-Verbose "$_" }
+    }
     $vmsCallWatch = [System.Diagnostics.Stopwatch]::StartNew()
     try { & $VmsCallBody }
     finally {
+        if ($vmsCallStep) { try { & $script:ReportStep $null } catch { Write-Verbose "$_" } }
         Write-ActivityLog ("Duree / {0} : {1:N2} s" -f $VmsCallLabel, $vmsCallWatch.Elapsed.TotalSeconds) -Level 'DEBUG'
     }
 }

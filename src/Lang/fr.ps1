@@ -867,3 +867,16 @@ $script:T['LN_WarnSystemFallback']      = "Le paquet du module {0} inclus dans l
 
 # --- Mise a jour manuelle (lien GitHub) ---
 $script:T['HM_UpdateDownloadHint'] = "Téléchargement de la version {0} ouvert dans le navigateur. Fermez l'outil, décompressez l'archive et remplacez le dossier de l'outil en conservant le dossier UserData (vos paramètres)."
+
+# --- Suivi en direct des taches (v5.3.2) ---
+$script:T['TK_StepServerCall']  = 'Interrogation du serveur : {0}'
+$script:T['TK_LiveEta']         = 'reste ~{0}'
+$script:T['TK_LiveRunning']     = 'En cours depuis {0}'
+$script:T['TK_LiveStale']       = "Aucune nouvelle depuis {0} : attente de réponse du serveur (l'outil n'est pas figé)."
+$script:T['TK_LiveEngineWait']  = "Préparation du moteur d'arrière-plan ({0})…"
+$script:T['TK_EngineWait']      = "{0} : en attente, préparation du moteur d'arrière-plan (chargement de MilestonePSTools, une fois par session)."
+$script:T['TK_EngineReady']     = "Moteur d'arrière-plan prêt ({0}) : l'action démarre."
+$script:T['PAR_LogPrepare']     = 'Préparation du traitement parallèle ({0} à la fois, chargement du module)…'
+$script:T['PAR_LogReady']       = 'Traitement parallèle prêt ({0}).'
+$script:T['DB_LogRecorderHw']   = 'Matériel du serveur {0} : {1} boîtier(s) ({2})'
+$script:T['LN_PkgWarm']         = 'Préparation (première fois) {0} %'

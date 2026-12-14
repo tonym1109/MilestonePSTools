@@ -446,3 +446,71 @@ Describe 'Script d initialisation de l application' {
         $p | Should -Be @('ModuleInexistantXyz')
     }
 }
+
+Describe 'Suivi en direct des taches' {
+    It 'formate les durees' {
+        Format-ToolkitDuration 8 | Should -Be '8 s'
+        Format-ToolkitDuration 65 | Should -Be '1 min 05 s'
+        Format-ToolkitDuration 3780 | Should -Be '1 h 03 min'
+        Format-ToolkitDuration -5 | Should -Be '0 s'
+    }
+    It 'estime le temps restant seulement quand le rythme est connu' {
+        Get-ToolkitTaskEtaSeconds -Done 10 -Total 100 -ElapsedSeconds 20 | Should -Be 180
+        Get-ToolkitTaskEtaSeconds -Done 1 -Total 100 -ElapsedSeconds 20 | Should -BeNullOrEmpty
+        Get-ToolkitTaskEtaSeconds -Done 10 -Total 100 -ElapsedSeconds 2 | Should -BeNullOrEmpty
+        Get-ToolkitTaskEtaSeconds -Done 100 -Total 100 -ElapsedSeconds 60 | Should -BeNullOrEmpty
+    }
+    It 'une nouvelle tache porte les champs de suivi' {
+        $t = Add-ToolkitTask -Queue (New-ToolkitTaskQueue) -Name 'A' -Script { 1 }
+        foreach ($p in 'Step', 'StepStartedAt', 'LastActivityAt', 'LastMessage', 'EngineWaitLogged') {
+            $t.PSObject.Properties[$p] | Should -Not -BeNullOrEmpty
+        }
+        Set-ToolkitTaskStatus -Task $t -Status Running
+        $t.LastActivityAt | Should -Not -BeNullOrEmpty
+    }
+    It 'Set-ToolkitTaskActivity note etape, message et heure' {
+        $sync = New-ToolkitTaskSync
+        $sync.LastActivityAt = (Get-Date).AddMinutes(-5)
+        Set-ToolkitTaskActivity -Target $sync -Step 'Lecture des cameras'
+        $sync.Step | Should -Be 'Lecture des cameras'
+        $sync.StepStartedAt | Should -Not -BeNullOrEmpty
+        ((Get-Date) - $sync.LastActivityAt).TotalSeconds | Should -BeLessThan 5
+        Set-ToolkitTaskActivity -Target $sync -Message 'camera 3'
+        $sync.LastMessage | Should -Be 'camera 3'
+        $sync.Step | Should -Be 'Lecture des cameras'
+        Set-ToolkitTaskActivity -Target $sync -ClearStep
+        $sync.Step | Should -BeNullOrEmpty
+        Reset-ToolkitTaskSync -Sync $sync
+        $sync.LastMessage | Should -BeNullOrEmpty
+    }
+    It 'affiche etape, progression, reste et signale l absence de nouvelles' {
+        $now = Get-Date
+        $t = [pscustomobject]@{ StartedAt = $now.AddSeconds(-40); Step = 'Interrogation du serveur : Get-VmsCamera'
+            StepStartedAt = $now.AddSeconds(-30); LastActivityAt = $now.AddSeconds(-30); LastMessage = 'x'
+            Progress = 10; Total = 100 }
+        $i = Get-ToolkitTaskLiveInfo -Task $t -Now $now
+        $i.Elapsed | Should -Be '40 s'
+        $i.Activity | Should -Be 'Interrogation du serveur : Get-VmsCamera'
+        $i.StepSince | Should -Be '30 s'
+        $i.Progress | Should -Be '10 / 100'
+        $i.Eta | Should -Be '6 min 00 s'
+        $i.Stale | Should -BeTrue
+        $t.LastActivityAt = $now.AddSeconds(-2); $t.Step = $null
+        $i = Get-ToolkitTaskLiveInfo -Task $t -Now $now
+        $i.Stale | Should -BeFalse
+        $i.Activity | Should -Be 'x'
+    }
+    It 'le moteur met a jour etape et activite depuis l autre fil' {
+        $e = New-TestEngine
+        try {
+            Wait-Engine $e | Out-Null
+            $task = Add-ToolkitTask -Queue (New-ToolkitTaskQueue) -Name 'T' -Script { & $script:ReportStep 'Etape 1'; & $logCallback 'ligne'; 'ok' }
+            Start-ToolkitEngineTask -Engine $e -Task $task
+            $r = Wait-Engine $e
+            $r.Status | Should -Be 'Done'
+            $e.Sync.Step | Should -Be 'Etape 1'
+            $e.Sync.LastMessage | Should -Be 'ligne'
+        }
+        finally { Stop-ToolkitTaskEngine -Engine $e }
+    }
+}

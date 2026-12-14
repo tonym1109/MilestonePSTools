@@ -99,6 +99,20 @@ Describe 'Fenetres XAML' {
         $missing = @($refs | Select-Object -Unique | Where-Object { $_ -notin $script:ThemeKeys })
         $missing | Should -BeNullOrEmpty
     }
+    It 'Accueil : aucun texte nomme ne peut etre coupe net (retour a la ligne ou points de suspension)' {
+        [xml]$x = Get-Content (Join-Path $script:Src 'UI/MainWindow.xaml') -Raw
+        $nsm = [System.Xml.XmlNamespaceManager]::new($x.NameTable)
+        $nsm.AddNamespace('w', 'http://schemas.microsoft.com/winfx/2006/xaml/presentation')
+        $nsm.AddNamespace('x', 'http://schemas.microsoft.com/winfx/2006/xaml')
+        $pageHome = $x.SelectSingleNode("//*[@x:Name='PageHome']", $nsm)
+        # Valeurs courtes (chiffres, pastilles) : exemptees
+        $exempt = '^(Kpi\dValue|Kpi\dSub|RingPct|RingSub|DbStatusText|TagTile.+)$'
+        $bad = @($pageHome.SelectNodes('.//w:TextBlock[@x:Name]', $nsm) | Where-Object {
+            $_.GetAttribute('Name', 'http://schemas.microsoft.com/winfx/2006/xaml') -notmatch $exempt -and
+            -not $_.GetAttribute('TextWrapping') -and -not $_.GetAttribute('TextTrimming')
+        } | ForEach-Object { $_.GetAttribute('Name', 'http://schemas.microsoft.com/winfx/2006/xaml') })
+        $bad | Should -BeNullOrEmpty
+    }
     It 'App.ps1 : chaque controle $C.Xxx existe dans MainWindow.xaml' {
         $names = Get-XamlControlNames -Xaml (Get-Content (Join-Path $script:Src 'UI/MainWindow.xaml') -Raw)
         $code  = Get-Content (Join-Path $script:Src 'App.ps1') -Raw

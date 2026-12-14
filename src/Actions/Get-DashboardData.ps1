@@ -83,10 +83,13 @@ function Get-DashboardData {
                     # Materiel desactive inclus (25.2.21+ le filtre par defaut) : une camera
                     # desactivee garde ainsi son modele et son adresse.
                     try {
+                        $hwWatch = [System.Diagnostics.Stopwatch]::StartNew()
                         $hwList = @(Measure-VmsCall "Tableau de bord / Get-VmsHardware ($($rs.Name))" { Get-VmsHardwareCompat -RecordingServer $rs -ErrorAction Stop })
                         foreach ($hw in $hwList) {
                             $hwByPath["$($hw.Path)"] = [pscustomobject]@{ Model = "$($hw.Model)"; Address = "$($hw.Address)"; Server = "$($rs.Name)" }
                         }
+                        # Une ligne par serveur : on voit l'analyse avancer sur un site a plusieurs serveurs
+                        & $Log ($script:T.DB_LogRecorderHw -f $rs.Name, $hwList.Count, (Format-ToolkitDuration $hwWatch.Elapsed.TotalSeconds))
                     }
                     catch {
                         Write-ActivityLog ("Tableau de bord : details materiel indisponibles pour le serveur d'enregistrement '{0}' : {1}" -f $rs.Name, $_.Exception.Message) -Level 'WARN'
@@ -152,7 +155,9 @@ function Get-DashboardData {
                 foreach ($c in $enabledCams) { $idByPath[$c.Path] = "$($c.Id)" }
                 $data.Retention = @()
                 if ($enabledCams.Count -gt 0) {
-                    $data.Retention = @($enabledCams | Get-PlaybackInfo -Parallel -ErrorAction Stop | ForEach-Object {
+                    # Un seul appel avec tous les chemins : le parallelisme du module est vraiment
+                    # utilise (en pipeline, il traitait les cameras une par une)
+                    $data.Retention = @(Measure-VmsCall 'Tableau de bord / Get-PlaybackInfo' { Get-ToolkitPlaybackInfo -Cameras $enabledCams -Log $Log } | ForEach-Object {
                         [pscustomobject]@{
                             Id    = $idByPath[$_.Path]
                             Begin = if ($_.Begin) { $_.Begin.ToLocalTime() } else { $null }

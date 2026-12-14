@@ -79,7 +79,8 @@ Describe 'Invoke-ToolkitParallel : pool de runspaces' {
         # La fonction n'existe que dans CE runspace : echec dans le pool, succes en repli
         function global:Get-ToolkitTestOnlyHere { param($x) "ok $x" }
         try {
-            $r = @(Invoke-ToolkitParallel -InputObject (1..4) -ScriptBlock { param($i) Get-ToolkitTestOnlyHere $i } -ThrottleLimit 2)
+            Close-ToolkitSharedPool   # pool tout neuf : c'est lui qui est sonde
+            $r = @(Invoke-ToolkitParallel -InputObject (1..4) -ScriptBlock { param($i) Get-ToolkitTestOnlyHere $i } -ThrottleLimit 2 -MinParallelItems 2)
             $r.Result | Should -Be @('ok 1', 'ok 2', 'ok 3', 'ok 4')
             @($script:Logged | Where-Object { $_ -like '`[WARN`]*' }).Count | Should -Be 1
         }
@@ -265,5 +266,55 @@ Describe 'Get-ToolkitPlaybackInfo avec Get-PlaybackInfo simule' {
             Write-Error 'serveur injoignable'
         }
         { Get-ToolkitPlaybackInfo -Cameras (New-TestCams 2) } | Should -Throw
+    }
+}
+
+Describe 'Pool partage (reutilise d une action a l autre)' {
+    BeforeEach { $script:ToolkitSharedPool = $null; $script:PoolCreated = 0 }
+    AfterEach { $script:ToolkitSharedPool = $null }
+    BeforeAll {
+        $script:FakeFactory = {
+            param($m, $t)
+            $script:PoolCreated++
+            $p = [pscustomobject]@{ RunspacePoolStateInfo = [pscustomobject]@{ State = 'Opened' }; Closed = $false }
+            $p | Add-Member ScriptMethod Close { $this.Closed = $true; $this.RunspacePoolStateInfo.State = 'Closed' }
+            $p | Add-Member ScriptMethod Dispose { }
+            $p
+        }
+    }
+    It 'cree le pool une seule fois pour une meme configuration' {
+        $a = Get-ToolkitSharedPool -Modules @('M') -ThrottleLimit 4 -Factory $script:FakeFactory
+        $b = Get-ToolkitSharedPool -Modules @('M') -ThrottleLimit 4 -Factory $script:FakeFactory
+        $script:PoolCreated | Should -Be 1
+        $a.Fresh | Should -BeTrue
+        $b.Fresh | Should -BeFalse
+        [object]::ReferenceEquals($a.Pool, $b.Pool) | Should -BeTrue
+    }
+    It 'recree le pool si le nombre de fils change (l ancien est ferme)' {
+        $a = Get-ToolkitSharedPool -Modules @('M') -ThrottleLimit 4 -Factory $script:FakeFactory
+        $b = Get-ToolkitSharedPool -Modules @('M') -ThrottleLimit 2 -Factory $script:FakeFactory
+        $script:PoolCreated | Should -Be 2
+        $a.Pool.Closed | Should -BeTrue
+        $b.Fresh | Should -BeTrue
+    }
+    It 'recree le pool s il a ete ferme' {
+        $a = Get-ToolkitSharedPool -Modules @('M') -ThrottleLimit 4 -Factory $script:FakeFactory
+        $a.Pool.Close()
+        [void](Get-ToolkitSharedPool -Modules @('M') -ThrottleLimit 4 -Factory $script:FakeFactory)
+        $script:PoolCreated | Should -Be 2
+    }
+    It 'la cle ne depend pas de l ordre des modules' {
+        Get-ToolkitSharedPoolKey -Modules @('b', 'a') -ThrottleLimit 4 | Should -Be (Get-ToolkitSharedPoolKey -Modules @('a', 'b') -ThrottleLimit 4)
+    }
+    It 'deux appels Invoke-ToolkitParallel reels reutilisent le meme pool' {
+        $script:ToolkitSharedPool = $null
+        $r1 = @(Invoke-ToolkitParallel -InputObject (1..10) -ScriptBlock { param($i) $i * 2 } -ThrottleLimit 3)
+        $first = $script:ToolkitSharedPool.Pool
+        $r2 = @(Invoke-ToolkitParallel -InputObject (1..10) -ScriptBlock { param($i) $i * 3 } -ThrottleLimit 3)
+        $r1.Count | Should -Be 10
+        $r2[9].Result | Should -Be 30
+        $first | Should -Not -BeNullOrEmpty
+        [object]::ReferenceEquals($first, $script:ToolkitSharedPool.Pool) | Should -BeTrue
+        Close-ToolkitSharedPool
     }
 }

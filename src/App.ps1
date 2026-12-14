@@ -354,6 +354,7 @@ function Show-Page {
     $nav = $C[$script:NavItems[$Name]]
     if (-not $nav.IsChecked) { $nav.IsChecked = $true }
     $script:CurrentPage = $Name    # memorise a la fermeture (parametre window.lastPage)
+    if ($Name -eq 'Journal') { $script:LogScrollPending = $true }   # defilement en bas au prochain tick (apres mise en page)
 }
 
 # --- Elements qui dependent des parametres (rappele apres la fenetre Parametres)
@@ -482,6 +483,14 @@ $script:LogBrushes = @{
     INFO    = New-SolidBrush '#1B1F24'
 }
 
+$script:LogScrollPending = $false
+function Invoke-LogAutoScroll {
+    # Fait defiler le journal en bas s'il y a des lignes nouvelles et que la page est visible
+    if (-not $script:LogScrollPending -or $C.PageJournal.Visibility -ne 'Visible') { return }
+    $script:LogScrollPending = $false
+    $C.LogOutput.ScrollToEnd()
+}
+
 function Write-UILog {
     <#
     .PARAMETER NoFile
@@ -502,7 +511,9 @@ function Write-UILog {
     $blocks = $C.LogOutput.Document.Blocks
     $blocks.Add($para)
     if ($blocks.Count -gt 2000) { $blocks.Remove($blocks.FirstBlock) }
-    $C.LogOutput.ScrollToEnd()
+    # Defilement : une seule fois par lot de lignes (minuterie), seulement si le Journal est
+    # affiche ; en mode classique, a chaque rafraichissement force ci-dessous.
+    $script:LogScrollPending = $true
 
     # Mode classique uniquement : l'action occupe le fil de la fenetre, on laisse
     # WPF redessiner (~20 fois/seconde). Inutile en arriere-plan.
@@ -510,6 +521,7 @@ function Write-UILog {
         $now = [Environment]::TickCount
         if (($now - $script:LastUIPump) -ge 50) {
             $script:LastUIPump = $now
+            Invoke-LogAutoScroll
             [System.Windows.Threading.Dispatcher]::CurrentDispatcher.Invoke(
                 [System.Windows.Threading.DispatcherPriority]::Render, [Action]{})
         }
@@ -550,6 +562,8 @@ $script:UILogErrorMark = if ($global:Error.Count -gt 0) { $global:Error[0] } els
 $logCallback = {
     param([string]$Message)
     Write-UILog -Message $Message -Level (Get-ToolkitMessageLevel $Message)
+    $running = Get-RunningToolkitTask -Queue $script:TaskQueue
+    if ($running) { Set-ToolkitTaskActivity -Target $running -Message $Message }
 }
 
 function Set-UIProgress {
@@ -563,8 +577,20 @@ function Set-UIProgress {
 
 $script:ReportProgress = {
     param([int]$Current, [int]$Total)
+    $running = Get-RunningToolkitTask -Queue $script:TaskQueue
+    if ($running) { $running.LastActivityAt = Get-Date }
     Set-UIProgress -Current $Current -Total $Total
     Update-UiNow
+}
+
+# Etape en cours (mode classique ; en arriere-plan, le runspace a la sienne) : $null = effacer
+$script:ReportStep = {
+    param([string]$Text)
+    $running = Get-RunningToolkitTask -Queue $script:TaskQueue
+    if (-not $running) { return }
+    if ($Text) { Set-ToolkitTaskActivity -Target $running -Step $Text }
+    else { Set-ToolkitTaskActivity -Target $running -ClearStep }
+    if ($script:UiThreadTaskRunning) { Update-TaskPanel; Update-UiNow }
 }
 
 # --- File d'attente et moteur d'arriere-plan
@@ -631,6 +657,7 @@ function Start-BackgroundEngine {
             Probe            = $true
         }
         Write-ActivityLog ("Moteur d'arriere-plan : demarrage (modules : {0})" -f ($modules -join ', ')) -Level 'DEBUG'
+        $script:EngineStartClock = [System.Diagnostics.Stopwatch]::StartNew()
         $script:TaskEngine = Start-ToolkitTaskEngine -InitScript (Get-ToolkitTaskInitScript) -InitParameters $params -Variables $vars
     }
     catch {
@@ -689,6 +716,8 @@ $script:TaskItemXaml  = @'
         </DockPanel>
         <ProgressBar x:Name="Bar" Height="4" Margin="0,6,0,6" BorderThickness="0" Minimum="0" Maximum="100"
                      Background="{DynamicResource LBorder}" Foreground="{DynamicResource LAccent}"/>
+        <TextBlock x:Name="LiveText" FontSize="12" Foreground="{DynamicResource LTextSoft}" TextWrapping="Wrap"
+                   MaxHeight="48" TextTrimming="CharacterEllipsis" Margin="0,0,0,4" Visibility="Collapsed"/>
         <DockPanel>
             <Button x:Name="ActBtn" DockPanel.Dock="Right" Style="{DynamicResource LLinkButton}" Visibility="Collapsed" Margin="8,0,0,0"/>
             <TextBlock x:Name="StateText" FontSize="13" Foreground="{DynamicResource LTextMuted}" TextTrimming="CharacterEllipsis"/>
@@ -704,6 +733,7 @@ function New-TaskPanelItem {
         NameText = $root.FindName('NameText'); DetailText = $root.FindName('DetailText')
         IcoDone = $root.FindName('IcoDone'); IcoFail = $root.FindName('IcoFail')
         Bar = $root.FindName('Bar'); ActBtn = $root.FindName('ActBtn'); StateText = $root.FindName('StateText')
+        LiveText = $root.FindName('LiveText'); Stale = $false
     }
     # Le clic lit l'action a faire dans Tag (mise a jour a chaque changement d'etat)
     $view.ActBtn.Add_Click({
@@ -799,14 +829,37 @@ function Update-TaskPanel {
         }
 
         if ($t.Status -eq 'Running') {
+            $live = Get-ToolkitTaskLiveInfo -Task $t -Now $now
             if ($t.Total -gt 0) {
                 $v.Bar.IsIndeterminate = $false
                 $v.Bar.Maximum = [double]$t.Total
                 $v.Bar.Value   = [double]$t.Progress
-                $v.DetailText.Text = "$($t.Progress) / $($t.Total)"
+                $v.DetailText.Text = if ($live.Eta) { "$($live.Progress) · $($script:T.TK_LiveEta -f $live.Eta)" } else { $live.Progress }
             }
             else { $v.Bar.IsIndeterminate = $true }
+            if (-not $cancelling) { $v.StateText.Text = $script:T.TK_LiveRunning -f $live.Elapsed }
+            # Ce que fait le script en ce moment, et s'il n'a rien dit depuis longtemps
+            $text = if ($live.Activity) {
+                if ($live.StepSince) { "$($live.Activity) ($($live.StepSince))" } else { $live.Activity }
+            } else { '' }
+            if ($live.Stale) {
+                $text = (($text, ($script:T.TK_LiveStale -f $live.Idle)) | Where-Object { $_ }) -join "`n"
+            }
+            $v.LiveText.Text = $text
+            $v.LiveText.Visibility = if ($text) { 'Visible' } else { 'Collapsed' }
+            if ($v.Stale -ne $live.Stale) {
+                $v.Stale = $live.Stale
+                $v.LiveText.SetResourceReference([System.Windows.Controls.TextBlock]::ForegroundProperty,
+                    $(if ($live.Stale) { 'LOrangeText' } else { 'LTextSoft' }))
+            }
         }
+        elseif ($t.Status -eq 'Queued') {
+            # En attente du moteur d'arriere-plan (premier lancement apres connexion)
+            $engineWait = (Test-BackgroundMode) -and (-not $script:TaskEngine -or $script:TaskEngine.Phase -eq 'Init')
+            $v.LiveText.Text = if ($engineWait) { $script:T.TK_LiveEngineWait -f (Format-ToolkitDuration ($now - $t.QueuedAt).TotalSeconds) } else { '' }
+            $v.LiveText.Visibility = if ($v.LiveText.Text) { 'Visible' } else { 'Collapsed' }
+        }
+        else { $v.LiveText.Visibility = 'Collapsed' }
     }
     $C.TaskPanel.Visibility = if ($show.Count -gt 0) { 'Visible' } else { 'Collapsed' }
 }
@@ -1008,7 +1061,16 @@ function Invoke-TaskDispatch {
             if (-not $next) { break }
 
             if (Test-BackgroundMode) {
-                if (-not $script:TaskEngine -or $script:TaskEngine.Phase -ne 'Ready') { break }  # init en cours : la minuterie relancera
+                if (-not $script:TaskEngine -or $script:TaskEngine.Phase -ne 'Ready') {
+                    # Init en cours : la minuterie relancera. On le dit tout de suite au journal
+                    # (sinon rien ne s'affiche pendant le chargement du module dans l'autre fil).
+                    if (-not $next.EngineWaitLogged) {
+                        $next.EngineWaitLogged = $true
+                        $script:EngineWaitAnnounced = $true
+                        Write-UILog ($script:T.TK_EngineWait -f $next.Name) 'INFO'
+                    }
+                    break
+                }
                 Start-TaskRun -Task $next
                 try {
                     Start-ToolkitEngineTask -Engine $script:TaskEngine -Task $next -Config $script:Config `
@@ -1044,9 +1106,13 @@ function Update-TaskEngineTick {
 
         $running = $engine.Task
         if ($running -and $engine.Phase -eq 'Running') {
-            $running.Progress = $sync.ProgressCurrent
-            $running.Total    = $sync.ProgressTotal
-            Set-UIProgress -Current $sync.ProgressCurrent -Total $sync.ProgressTotal
+            # Copie pour le panneau (redessine par la minuterie juste apres ce tick)
+            $running.Progress       = $sync.ProgressCurrent
+            $running.Total          = $sync.ProgressTotal
+            $running.Step           = $sync.Step
+            $running.StepStartedAt  = $sync.StepStartedAt
+            $running.LastActivityAt = $sync.LastActivityAt
+            $running.LastMessage    = $sync.LastMessage
         }
 
         # Delai maximal et arret force (annulation non respectee)
@@ -1084,7 +1150,14 @@ function Update-TaskEngineTick {
         }
 
         if ($report.Phase -eq 'Init') {
-            if ($report.Status -eq 'Ready') { Write-ActivityLog "Moteur d'arriere-plan pret (connexion Milestone visible)" -Level 'INFO' }
+            $engineSeconds = if ($script:EngineStartClock) { $script:EngineStartClock.Elapsed.TotalSeconds } else { 0 }
+            if ($report.Status -eq 'Ready') {
+                Write-ActivityLog ("Moteur d'arriere-plan pret en {0:N1} s (connexion Milestone visible)" -f $engineSeconds) -Level 'INFO'
+                if ($script:EngineWaitAnnounced) {
+                    $script:EngineWaitAnnounced = $false
+                    Write-UILog ($script:T.TK_EngineReady -f (Format-ToolkitDuration $engineSeconds)) 'INFO'
+                }
+            }
             else {
                 Write-ActivityLog ("Moteur d'arriere-plan indisponible :`n" + $report.Error) -Level 'WARN'
                 Switch-ToClassicMode -Reason $report.ErrorMessage
@@ -1100,7 +1173,7 @@ function Update-TaskEngineTick {
 
 $script:TaskTimer = [System.Windows.Threading.DispatcherTimer]::new()
 $script:TaskTimer.Interval = [TimeSpan]::FromMilliseconds(100)
-$script:TaskTimer.Add_Tick({ Update-TaskEngineTick; Update-TaskPanel })   # le panneau gere aussi l'expiration des taches terminees
+$script:TaskTimer.Add_Tick({ Update-TaskEngineTick; Update-TaskPanel; Invoke-LogAutoScroll })   # le panneau gere aussi l'expiration des taches terminees
 
 # Retourne @{ Ok = $true; Time = [datetime] ou $null (live) }
 function Get-SnapshotDateTime {

@@ -614,8 +614,8 @@ function Export-HardwareReport {
                     'Ok' {
                         $Paths[$it.Key] = $it.FilePath
                         $snapCount.Recv++
-                        # Succes : journal detaille seulement
-                        Write-ActivityLog ($script:T.EH_LogSnapOk -f $snapCount.Recv, $snapTotal, $it.Name) -Level 'DEBUG'
+                        # Une ligne par camera : on voit l'action avancer en direct
+                        & $Log ($script:T.EH_LogSnapOk -f $snapCount.Recv, $snapTotal, $it.Name)
                     }
                     'Recorder' { & $Log ($script:T.SNAP_LogSkipped -f $it.Name, $script:T.SNAP_RecorderDown) }
                     'Empty'    { & $Log ($script:T.EH_LogSnapEmpty -f $it.Name) }
@@ -987,11 +987,8 @@ try {
                 $count++
                 $camOnSheet++
                 & $ReportProgress $count $total
-                # Une ligne par camera : journal detaille ; la fenetre recoit un resume tous les 10 %
-                Write-ActivityLog ($script:T.EH_LogCamRow -f $count, $total, $cam.Name) -Level 'DEBUG'
-                if (Test-ToolkitProgressStep -Done $count -Total $total) {
-                    & $Log ($script:T.PAR_LogProgress -f $count, $total, [int](100 * $count / [Math]::Max(1, $total)))
-                }
+                # Une ligne par camera : on voit l'action avancer en direct
+                & $Log ($script:T.EH_LogCamRow -f $count, $total, $cam.Name)
 
                 $values = Get-CameraRowValues $cam $streamLookup $retentionLookup $includePassword (Resolve-CameraKey -Resolver $camResolver -Camera $cam)
 
