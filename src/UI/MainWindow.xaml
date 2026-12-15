@@ -333,7 +333,7 @@
                                                     <ColumnDefinition Width="130"/>
                                                 </Grid.ColumnDefinitions>
                                                 <TextBlock x:Name="DbHwColModel" Grid.Column="0" TextTrimming="CharacterEllipsis" Text="Modèle" FontSize="12" Foreground="{DynamicResource LTextMuted}"/>
-                                                <TextBlock x:Name="DbHwColHardware" Grid.Column="1" TextTrimming="CharacterEllipsis" Text="Boîtiers" FontSize="12" Foreground="{DynamicResource LTextMuted}"/>
+                                                <TextBlock x:Name="DbHwColHardware" Grid.Column="1" TextTrimming="CharacterEllipsis" Text="Périphériques" FontSize="12" Foreground="{DynamicResource LTextMuted}"/>
                                                 <TextBlock x:Name="DbHwColCameras" Grid.Column="2" TextTrimming="CharacterEllipsis" Text="Caméras" FontSize="12" Foreground="{DynamicResource LTextMuted}"/>
                                                 <TextBlock x:Name="DbHwColOffline" Grid.Column="3" TextTrimming="CharacterEllipsis" Text="Hors ligne" FontSize="12" Foreground="{DynamicResource LTextMuted}"/>
                                             </Grid>
@@ -540,11 +540,17 @@
                                     </DockPanel>
                                 </Border>
                             </Grid>
-                            <StackPanel Orientation="Horizontal" Margin="0,0,0,12">
-                                <RadioButton x:Name="ChipAll" GroupName="camfilter" IsChecked="True" Style="{DynamicResource LChip}" Content="Toutes"/>
-                                <RadioButton x:Name="ChipOffline" GroupName="camfilter" Style="{DynamicResource LChip}" Content="Hors ligne"/>
-                                <RadioButton x:Name="ChipDisabled" GroupName="camfilter" Style="{DynamicResource LChip}" Content="Désactivées"/>
-                            </StackPanel>
+                            <!-- Vue (cameras ou peripheriques), puis filtres d'etat ; WrapPanel : passe a la ligne si etroit -->
+                            <WrapPanel Orientation="Horizontal" Margin="0,0,0,12">
+                                <RadioButton x:Name="ViewCameras" GroupName="camview" IsChecked="True" Style="{DynamicResource LChip}" Content="Caméras" Margin="0,0,0,4"/>
+                                <RadioButton x:Name="ViewDevices" GroupName="camview" Style="{DynamicResource LChip}" Content="Périphériques" Margin="0,0,0,4"/>
+                                <Border Width="1" Background="{DynamicResource LFieldBorder}" Margin="10,4,14,8"/>
+                                <RadioButton x:Name="ChipAll" GroupName="camfilter" IsChecked="True" Style="{DynamicResource LChip}" Content="Toutes" Margin="0,0,0,4"/>
+                                <RadioButton x:Name="ChipOnline" GroupName="camfilter" Style="{DynamicResource LChip}" Content="En ligne" Margin="0,0,0,4"/>
+                                <RadioButton x:Name="ChipOffline" GroupName="camfilter" Style="{DynamicResource LChip}" Content="Hors ligne" Margin="0,0,0,4"/>
+                                <RadioButton x:Name="ChipUnknown" GroupName="camfilter" Style="{DynamicResource LChip}" Content="État inconnu" Margin="0,0,0,4"/>
+                                <RadioButton x:Name="ChipDisabled" GroupName="camfilter" Style="{DynamicResource LChip}" Content="Désactivées" Margin="0,0,0,4"/>
+                            </WrapPanel>
                         </StackPanel>
 
                         <!-- Etat vide : pas encore d'analyse -->
@@ -587,6 +593,30 @@
                                             <DataGridTextColumn Header="Rétention" Binding="{Binding RetentionText}" SortMemberPath="RetentionDays" Width="90"/>
                                         </DataGrid.Columns>
                                     </DataGrid>
+                                    <DataGrid x:Name="DevGrid" Visibility="Collapsed" AutoGenerateColumns="False" IsReadOnly="True" CanUserAddRows="False"
+                                              CanUserDeleteRows="False" CanUserResizeRows="False" SelectionMode="Single" SelectionUnit="FullRow"
+                                              HeadersVisibility="Column" GridLinesVisibility="Horizontal" HorizontalGridLinesBrush="{DynamicResource LBg}"
+                                              BorderThickness="0" Background="Transparent" RowHeaderWidth="0"
+                                              RowStyle="{DynamicResource LGridRow}" CellStyle="{DynamicResource LGridCell}"
+                                              ColumnHeaderStyle="{DynamicResource LColumnHeader}">
+                                        <DataGrid.Columns>
+                                            <DataGridTextColumn Header="Périphérique" Binding="{Binding Name}" SortMemberPath="Name" Width="*"/>
+                                            <DataGridTemplateColumn Header="État" SortMemberPath="SortRank" Width="150">
+                                                <DataGridTemplateColumn.CellTemplate>
+                                                    <DataTemplate>
+                                                        <StackPanel Orientation="Horizontal">
+                                                            <Ellipse Width="8" Height="8" Fill="{Binding StateColor}" Margin="0,0,8,0" VerticalAlignment="Center"/>
+                                                            <TextBlock Text="{Binding StateText}" Foreground="{Binding StateColor}" FontWeight="SemiBold" TextTrimming="CharacterEllipsis"/>
+                                                        </StackPanel>
+                                                    </DataTemplate>
+                                                </DataGridTemplateColumn.CellTemplate>
+                                            </DataGridTemplateColumn>
+                                            <DataGridTextColumn Header="Modèle" Binding="{Binding Model}" SortMemberPath="Model" Width="150"/>
+                                            <DataGridTextColumn Header="Adresse IP" Binding="{Binding Address}" SortMemberPath="Address" Width="110"/>
+                                            <DataGridTextColumn Header="Caméras" Binding="{Binding CameraText}" SortMemberPath="CameraCount" Width="70"/>
+                                            <DataGridTextColumn Header="Serveur" Binding="{Binding Server}" SortMemberPath="Server" Width="100"/>
+                                        </DataGrid.Columns>
+                                    </DataGrid>
                                     <TextBlock x:Name="TxtCamNoRows" Text="" Foreground="{DynamicResource LTextMuted}" HorizontalAlignment="Center"
                                                VerticalAlignment="Center" Visibility="Collapsed"/>
                                 </Grid>
@@ -609,7 +639,7 @@
                                         <TextBlock x:Name="DetAddress" Text="" TextWrapping="Wrap" Margin="0,0,0,8"/>
                                         <TextBlock x:Name="LblDetMac" Text="Adresse MAC" FontSize="12" Foreground="{DynamicResource LTextMuted}"/>
                                         <TextBlock x:Name="DetMac" Text="" TextWrapping="Wrap" Margin="0,0,0,8"/>
-                                        <TextBlock x:Name="LblDetHardware" Text="Boîtier" FontSize="12" Foreground="{DynamicResource LTextMuted}"/>
+                                        <TextBlock x:Name="LblDetHardware" Text="Périphérique" FontSize="12" Foreground="{DynamicResource LTextMuted}"/>
                                         <TextBlock x:Name="DetHardware" Text="" TextWrapping="Wrap" Margin="0,0,0,8"/>
                                         <TextBlock x:Name="LblDetRetention" Text="Rétention" FontSize="12" Foreground="{DynamicResource LTextMuted}"/>
                                         <TextBlock x:Name="DetRetention" Text="" TextWrapping="Wrap" Margin="0,0,0,8"/>
@@ -618,6 +648,36 @@
                                         <TextBlock x:Name="LblDetLast" Text="Dernier enregistrement" FontSize="12" Foreground="{DynamicResource LTextMuted}"/>
                                         <TextBlock x:Name="DetLast" Text="" TextWrapping="Wrap"/>
                                         <Button x:Name="BtnDetCopy" Content="Copier" Style="{DynamicResource LSecondaryButton}" HorizontalAlignment="Left" MinHeight="30" Margin="0,12,0,0"/>
+                                    </StackPanel>
+                                    <!-- Carte d'un peripherique : memes informations + cameras qu'il porte -->
+                                    <StackPanel x:Name="DevPanel" Visibility="Collapsed">
+                                        <TextBlock x:Name="DevName" Text="" FontSize="18" FontWeight="SemiBold" TextWrapping="Wrap"/>
+                                        <StackPanel Orientation="Horizontal" Margin="0,4,0,12">
+                                            <Ellipse x:Name="DevStateDot" Width="8" Height="8" Fill="#0F7B0F" Margin="0,0,8,0" VerticalAlignment="Center"/>
+                                            <TextBlock x:Name="DevState" Text="" FontWeight="SemiBold" TextWrapping="Wrap"/>
+                                        </StackPanel>
+                                        <TextBlock x:Name="LblDevModel" Text="Modèle" FontSize="12" Foreground="{DynamicResource LTextMuted}"/>
+                                        <TextBlock x:Name="DevModel" Text="" TextWrapping="Wrap" Margin="0,0,0,8"/>
+                                        <TextBlock x:Name="LblDevServer" Text="Serveur" FontSize="12" Foreground="{DynamicResource LTextMuted}"/>
+                                        <TextBlock x:Name="DevServer" Text="" TextWrapping="Wrap" Margin="0,0,0,8"/>
+                                        <TextBlock x:Name="LblDevAddress" Text="Adresse IP" FontSize="12" Foreground="{DynamicResource LTextMuted}"/>
+                                        <TextBlock x:Name="DevAddress" Text="" TextWrapping="Wrap" Margin="0,0,0,8"/>
+                                        <TextBlock x:Name="LblDevMac" Text="Adresse MAC" FontSize="12" Foreground="{DynamicResource LTextMuted}"/>
+                                        <TextBlock x:Name="DevMac" Text="" TextWrapping="Wrap" Margin="0,0,0,8"/>
+                                        <TextBlock x:Name="LblDevCameras" Text="Caméras" FontSize="12" Foreground="{DynamicResource LTextMuted}"/>
+                                        <ScrollViewer MaxHeight="260" VerticalScrollBarVisibility="Auto" Margin="0,2,0,0">
+                                        <ItemsControl x:Name="DevCameras">
+                                            <ItemsControl.ItemTemplate>
+                                                <DataTemplate>
+                                                    <DockPanel Margin="0,1,0,1">
+                                                        <Ellipse DockPanel.Dock="Left" Width="8" Height="8" Fill="{Binding StateColor}" Margin="0,0,8,0" VerticalAlignment="Center" ToolTip="{Binding StateText}"/>
+                                                        <TextBlock Text="{Binding Name}" TextTrimming="CharacterEllipsis" ToolTip="{Binding StateText}"/>
+                                                    </DockPanel>
+                                                </DataTemplate>
+                                            </ItemsControl.ItemTemplate>
+                                        </ItemsControl>
+                                        </ScrollViewer>
+                                        <Button x:Name="BtnDevCopy" Content="Copier" Style="{DynamicResource LSecondaryButton}" HorizontalAlignment="Left" MinHeight="30" Margin="0,12,0,0"/>
                                     </StackPanel>
                                 </StackPanel>
                             </Border>

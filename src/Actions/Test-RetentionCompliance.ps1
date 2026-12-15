@@ -337,6 +337,6 @@ function Invoke-RetentionComplianceCore {
         $csvRows  = @($sorted | ForEach-Object { ConvertTo-RetentionCsvRow -Row $_ })
         $severity = @($sorted | ForEach-Object { Get-RetentionSeverity -Status $_.Status })
         Export-ToolkitReportTable -Config $Config -Rows $csvRows -FileName $script:T.RC_FileName `
-            -Severity $severity -SheetName $script:T.RC_SheetName -Log $Log
+            -Severity $severity -SheetName $script:T.RC_SheetName -Title $script:T.Act_Retention -Log $Log
     }
 }

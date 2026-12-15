@@ -344,6 +344,6 @@ function Invoke-CameraDetailedStatusCore {
         $csvRows  = @($sorted | ForEach-Object { ConvertTo-CameraDetailedStatusCsvRow -Row $_ })
         $severity = @($sorted | ForEach-Object { Get-CameraStatusSeverity -Category $_.Category })
         Export-ToolkitReportTable -Config $Config -Rows $csvRows -FileName $script:T.CDS_FileName `
-            -Severity $severity -SheetName $script:T.CDS_SheetName -Log $Log
+            -Severity $severity -SheetName $script:T.CDS_SheetName -Title $script:T.Act_DetailedStatus -Log $Log
     }
 }

@@ -144,9 +144,15 @@ function Get-DashboardData {
             # Module ancien (< 25.2.38) : pas de delai limite, on previent dans le journal
             if (-not (Test-VmsCommandParameter -Command 'Get-ItemState' -Parameter 'Timeout')) { & $Log ("AVERTISSEMENT: " + $script:T.DB_OldItemStateModule) }
             $data.States = @(Measure-VmsCall 'Tableau de bord / Get-ItemState' { Get-VmsItemStateCompat -ErrorAction Stop } | ForEach-Object {
-                [pscustomobject]@{ Id = "$($_.FQID.ObjectId)"; State = "$($_.State)" }
+                [pscustomobject]@{ Id = "$($_.FQID.ObjectId)"; State = "$($_.State)"; Source = 'EventServer' }
             })
         }
+        if (& $Cancel) { return $data }
+
+        # --- Cameras actives absentes de l'Event Server : on demande leur etat a LEUR
+        # serveur d'enregistrement (meme source que "Etat detaille"), au lieu d'afficher
+        # "Etat inconnu" alors que la camera fonctionne (constat sur site, v5.5.2).
+        $data.States = @($data.States) + @(Get-DashboardRecorderStates -Data $data -Recorders $script:_DB_Recorders -Log $Log -Cancel $Cancel)
         if (& $Cancel) { return $data }
 
         # --- Serveurs d'enregistrement (deja lus plus haut ; l'erreur eventuelle est signalee ici)
@@ -233,6 +239,74 @@ function Get-DashboardData {
     finally {
         Write-ActivityLog ("Tableau de bord : duree totale {0:N1} s" -f $dbTotalWatch.Elapsed.TotalSeconds) -Level 'DEBUG'
     }
+}
+
+function ConvertTo-DashboardRecorderState {
+    <#
+    .SYNOPSIS
+        Pure : etat "Event Server" equivalent a une categorie de "Etat detaille".
+        Ok / StorageIssue = la camera repond ; NoConnection / NotStreaming / NotLicensed /
+        HardwareUnreachable = elle ne repond pas ; NotStarted / Unknown = on ne sait pas ($null).
+    #>
+    param([string]$Category)
+    if ($Category -in @('Ok', 'StorageIssue')) { return 'Responding' }
+    if ($Category -in @('NoConnection', 'NotStreaming', 'NotLicensed', 'HardwareUnreachable')) { return 'NotResponding' }
+    return $null
+}
+
+function Get-DashboardMissingStateCameras {
+    <#
+    .SYNOPSIS
+        Pure : cameras ACTIVES sans etat dans Data.States, par Id de serveur d'enregistrement.
+    #>
+    param([Parameter(Mandatory)] $Data)
+    $known = @{}
+    foreach ($s in @($Data.States | Where-Object { $_ -and $_.Id })) { $known["$($s.Id)".ToLowerInvariant()] = $true }
+    $byRecorder = @{}
+    foreach ($c in @($Data.Cameras | Where-Object { $_ -and $_.Enabled })) {
+        if ($known.ContainsKey("$($c.Id)".ToLowerInvariant())) { continue }
+        $rid = "$($c.RecordingServerId)".ToLowerInvariant()
+        if (-not $rid) { continue }
+        if (-not $byRecorder.ContainsKey($rid)) { $byRecorder[$rid] = [System.Collections.Generic.List[object]]::new() }
+        $byRecorder[$rid].Add($c)
+    }
+    return $byRecorder
+}
+
+function Get-DashboardRecorderStates {
+    <#
+    .SYNOPSIS
+        Etat des cameras actives que l'Event Server n'a pas signalees, demande aux seuls
+        serveurs d'enregistrement concernes. Renvoie des objets @{ Id; State; Source =
+        'Recorder' }. Un serveur qui ne repond pas laisse ses cameras "inconnues".
+    #>
+    param($Data, [object[]]$Recorders, [scriptblock]$Log = {}, [scriptblock]$Cancel = { $false })
+    $missing = Get-DashboardMissingStateCameras -Data $Data
+    if ($missing.Count -eq 0 -or -not $Recorders) { return @() }
+    $count = 0; foreach ($v in $missing.Values) { $count += $v.Count }
+    & $Log ($script:T.DB_LogRecorderFallback -f $count)
+    $found = 0
+    $out = foreach ($rs in @($Recorders | Where-Object { $_ -and $missing.ContainsKey("$($_.Id)".ToLowerInvariant()) })) {
+        if (& $Cancel) { break }
+        $want = @{}
+        foreach ($c in $missing["$($rs.Id)".ToLowerInvariant()]) { $want["$($c.Id)".ToLowerInvariant()] = $true }
+        try {
+            $statuses = @(Measure-VmsCall "Tableau de bord / statut ($($rs.Name))" { Get-RecorderCameraStatus -RecordingServer $rs })
+            foreach ($st in $statuses) {
+                $entry = ConvertTo-CameraStatusEntry -Status $st -RecorderName "$($rs.Name)"
+                if (-not $want.ContainsKey($entry.DeviceId)) { continue }
+                $state = ConvertTo-DashboardRecorderState (Get-CameraStatusCategory -Entry $entry)
+                if (-not $state) { continue }
+                $found++
+                [pscustomobject]@{ Id = $entry.DeviceId; State = $state; Source = 'Recorder'; Recording = [bool]$entry.Recording }
+            }
+        }
+        catch {
+            Write-ActivityLog ("Tableau de bord : etat des cameras du serveur '{0}' indisponible : {1}" -f $rs.Name, $_.Exception.Message) -Level 'WARN'
+        }
+    }
+    & $Log ($script:T.DB_LogRecorderFallbackDone -f $found, $count)
+    return @($out)
 }
 
 function Get-DashboardHardwareMac {

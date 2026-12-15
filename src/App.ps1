@@ -38,7 +38,7 @@ $script:PendingUpdate = $PendingUpdate
 # Scripts Core necessaires aux actions : charges ici ET dans le runspace d'arriere-plan
 $script:TaskCoreFiles = @(
     'RequiredModules', 'Initialize-Modules', 'Write-ActivityLog', 'Diagnostics', 'Invoke-PtzPreset',
-    'Settings', 'ExportPresets', 'HealthSummary', 'UiHelpers', 'BackgroundTask', 'CameraSnapshot', 'VmsCompat', 'ParallelRunner', 'TableExport'
+    'Settings', 'ExportPresets', 'HealthSummary', 'UiHelpers', 'BackgroundTask', 'CameraSnapshot', 'VmsCompat', 'ParallelRunner', 'TableExport', 'HtmlReport'
 )
 $script:ActionFiles = @(
     'Get-SnapshotSelected', 'Get-SnapshotAll', 'Get-PtzPresetSnapshot', 'Export-HardwareReport',
@@ -103,6 +103,13 @@ function Update-RuntimeConfig {
         snapshotQuality  = [int]$s.snapshotQuality
         csvDelimiter     = $s.csvDelimiter
         csvEncoding      = $s.csvEncoding
+        parallelism      = [int]$s.parallelism    # lu par Get-ToolkitParallelism
+        # Formats des rapports (HTML par defaut) et en-tete des rapports HTML
+        reportHtml       = [bool]$s.reports.html
+        reportXlsx       = [bool]$s.reports.xlsx
+        reportCsv        = [bool]$s.reports.csv
+        companyName      = "$($s.branding.companyName)"
+        appVersion       = "$script:AppVersion"
         timestampFiles   = [bool]$s.timestampFiles
         simulationMode   = [bool]$s.simulationMode
         retentionRequiredDays = [int]$s.retentionRequiredDays   # 0 = retention configuree
@@ -219,6 +226,7 @@ $textKeys = [ordered]@{
     Kpi3Hint = 'DB_DetailHint'; Kpi4Hint = 'DB_DetailHint'; Kpi6Hint = 'DB_DetailHint'; DbLicProductsTitle = 'DB_LicProducts'
     DbHwColModel = 'HS_ColModel'; DbHwColHardware = 'HS_ColHardware'; DbHwColCameras = 'HS_ColCameras'; DbHwColOffline = 'HS_ColOffline'
     LblDetMac = 'CV_Mac'; LblDetHardware = 'CV_Hardware'
+    LblDevModel = 'CV_ColModel'; LblDevServer = 'CV_ColServer'; LblDevAddress = 'CV_Address'; LblDevMac = 'CV_Mac'; LblDevCameras = 'DV_ColCameras'
     TxtCamTitle = 'CV_Title'; TxtCamEmptyTitle = 'CV_EmptyTitle'; TxtCamEmptyBody = 'CV_EmptyBody'
     TxtCamNoRows = 'CV_NoRows'; TxtDetTitle = 'CV_DetailTitle'; DetEmpty = 'CV_DetailNone'
     LblDetModel = 'CV_ColModel'; LblDetServer = 'CV_ColServer'; LblDetAddress = 'CV_Address'
@@ -239,7 +247,8 @@ $contentKeys = [ordered]@{
     BtnAnalyse = 'HM_BtnAnalyse'; BtnCamAnalyse = 'HM_BtnAnalyse'; BtnDbRefresh = 'HM_BtnRerun'; BtnDbReport = 'HM_BtnClientReport'
     ChkDbRetention = 'DB_ChkRetention'; ChkDbRetention2 = 'DB_ChkRetention'; ChkDbMac = 'DB_ChkMac'; ChkDbMac2 = 'DB_ChkMac'
     BtnCamExport = 'CV_BtnExport'; BtnCamSnapshot = 'CV_BtnSnap'; BtnCamRefresh = 'CV_BtnRefresh'
-    BtnCamCsv = 'CV_BtnCsv'; BtnDetCopy = 'CV_BtnCopy'
+    BtnCamCsv = 'CV_BtnCsv'; BtnDetCopy = 'CV_BtnCopy'; BtnDevCopy = 'CV_BtnCopy'
+    ViewCameras = 'DV_ViewCameras'; ViewDevices = 'DV_ViewDevices'
     BtnOutputDir = 'MW_BtnOutputDir'; BtnOpenOutput = 'MW_BtnOpenOutput'
     BtnClearLog = 'MW_BtnClearLog'; BtnLogFolder = 'MW_BtnLogFolder'; BtnDiagnostic = 'MW_BtnDiagnostic'
 }
@@ -260,6 +269,13 @@ $C.CamGrid.Columns[2].Header = $script:T.CV_ColModel
 $C.CamGrid.Columns[3].Header = $script:T.CV_Address
 $C.CamGrid.Columns[4].Header = $script:T.CV_ColServer
 $C.CamGrid.Columns[5].Header = $script:T.CV_ColRetention
+$C.DevGrid.Columns[0].Header = $script:T.DV_ColName
+$C.DevGrid.Columns[1].Header = $script:T.CV_ColState
+$C.DevGrid.Columns[2].Header = $script:T.CV_ColModel
+$C.DevGrid.Columns[3].Header = $script:T.CV_Address
+$C.DevGrid.Columns[4].Header = $script:T.DV_ColCameras
+$C.DevGrid.Columns[5].Header = $script:T.CV_ColServer
+$C.ViewDevices.ToolTip = $script:T.DV_ViewDevicesTip
 foreach ($chk in @($C.ChkDbMac, $C.ChkDbMac2)) { $chk.ToolTip = $script:T.DB_ChkMacTip }
 $C.BtnCamCsv.ToolTip = $script:T.CV_BtnCsvTip
 
@@ -412,6 +428,7 @@ function Update-HomeHeader {
 $script:DashboardSummary = $null
 $script:DashboardData    = $null
 $script:CameraRows       = @()
+$script:DeviceRows       = @()
 $script:PrevAnalysis     = $null    # derniere analyse d'un serveur precedent (affichee en gris)
 
 Update-SettingsView
@@ -1624,7 +1641,7 @@ function Show-DashboardSummary {
             Detail           = ' - ' + (Format-HealthIssue -Issue $_ -Strings $script:T)
             Advice           = if ($advice) { $script:T.HM_Advice -f $advice } else { '' }
             AdviceVisibility = if ($advice) { 'Visible' } else { 'Collapsed' }
-            LinkKind         = if ($isCam) { 'Cameras' } elseif ($detailKind) { $detailKind } else { '' }
+            LinkKind         = if ($isCam) { 'Cameras:' + $(if ($_.PSObject.Properties['Filter'] -and $_.Filter) { $_.Filter } else { 'Offline' }) } elseif ($detailKind) { $detailKind } else { '' }
             LinkText         = if ($isCam) { $script:T.HM_LinkCameras } elseif ($detailKind) { $script:T.DB_DetailHint } else { '' }
             LinkVisibility   = if ($isCam -or $detailKind) { 'Visible' } else { 'Collapsed' }
         }
@@ -1641,41 +1658,114 @@ function Show-DashboardSummary {
     Update-HomeHeader
 }
 
-# --- Page Cameras
+# --- Page Cameras (vue Cameras ou Peripheriques, memes pastilles de filtre)
+# Filtre special ouvert depuis un point d'attention (ex. 'Recorder') : aucune pastille cochee
+$script:CamSpecialFilter = ''
+
 function Get-CameraFilterKey {
-    if ($C.ChipOffline.IsChecked) { return 'Offline' }
+    if ($C.ChipOnline.IsChecked)   { return 'Online' }
+    if ($C.ChipOffline.IsChecked)  { return 'Offline' }
+    if ($C.ChipUnknown.IsChecked)  { return 'Unknown' }
     if ($C.ChipDisabled.IsChecked) { return 'Disabled' }
+    if ($C.ChipAll.IsChecked)      { return 'All' }
+    if ($script:CamSpecialFilter)  { return $script:CamSpecialFilter }
     return 'All'
 }
 
+function Test-DeviceView { return [bool]$C.ViewDevices.IsChecked }
+
+function Set-CameraChipCounts {
+    param($Counts, [bool]$Devices)
+    $p = if ($Devices) { 'DV_' } else { 'CV_' }
+    $C.ChipAll.Content      = $script:T["${p}ChipAll"] -f $Counts.All
+    $C.ChipOnline.Content   = $script:T.CV_ChipOnline -f $Counts.Online
+    $C.ChipOffline.Content  = $script:T.CV_ChipOffline -f $Counts.Offline
+    $C.ChipUnknown.Content  = $script:T.CV_ChipUnknown -f $Counts.Unknown
+    $C.ChipDisabled.Content = $script:T["${p}ChipDisabled"] -f $Counts.Disabled
+}
+
 function Update-CameraView {
-    $rows = @($script:CameraRows)
-    if ($rows.Count -eq 0) {
+    $devices = Test-DeviceView
+    $rows = if ($devices) { @($script:DeviceRows) } else { @($script:CameraRows) }
+    $C.CamGrid.Visibility = if ($devices) { 'Collapsed' } else { 'Visible' }
+    $C.DevGrid.Visibility = if ($devices) { 'Visible' } else { 'Collapsed' }
+    $C.TxtCamTitle.Text = if ($devices) { $script:T.DV_Title } else { $script:T.CV_Title }
+    if (@($script:CameraRows).Count -eq 0) {
         $C.CamEmpty.Visibility   = 'Visible'
         $C.CamContent.Visibility = 'Collapsed'
         $C.TxtCamSub.Text = ''
-        $C.ChipAll.Content      = $script:T.CV_ChipAll -f 0
-        $C.ChipOffline.Content  = $script:T.CV_ChipOffline -f 0
-        $C.ChipDisabled.Content = $script:T.CV_ChipDisabled -f 0
+        Set-CameraChipCounts -Counts ([pscustomobject]@{ All = 0; Online = 0; Offline = 0; Unknown = 0; Disabled = 0 }) -Devices $devices
         $C.CamGrid.ItemsSource = $null
+        $C.DevGrid.ItemsSource = $null
         return
     }
-    $counts = Get-CameraViewCounts -Rows $rows
-    $C.ChipAll.Content      = $script:T.CV_ChipAll -f $counts.All
-    $C.ChipOffline.Content  = $script:T.CV_ChipOffline -f $counts.Offline
-    $C.ChipDisabled.Content = $script:T.CV_ChipDisabled -f $counts.Disabled
     $at = if ($script:DashboardData) { $script:DashboardData.CollectedAt.ToString('HH:mm') } else { '' }
-    $C.TxtCamSub.Text = $script:T.CV_Sub -f $counts.All, $counts.Offline, $at
-
-    $shown = @(Select-CameraViewRows -Rows $rows -Filter (Get-CameraFilterKey) -Text $C.CamFilter.Text)
+    $filter = Get-CameraFilterKey
+    if ($devices) {
+        $counts = Get-DeviceViewCounts -Rows $rows
+        $C.TxtCamSub.Text = $script:T.DV_Sub -f $counts.All, $counts.Offline, $at
+        $shown = @(Select-DeviceViewRows -Rows $rows -Filter $filter -Text $C.CamFilter.Text)
+        $C.DevGrid.ItemsSource = $shown
+    }
+    else {
+        $counts = Get-CameraViewCounts -Rows $rows
+        $C.TxtCamSub.Text = $script:T.CV_Sub -f $counts.All, $counts.Offline, $at
+        $shown = @(Select-CameraViewRows -Rows $rows -Filter $filter -Text $C.CamFilter.Text)
+        $C.CamGrid.ItemsSource = $shown
+    }
+    Set-CameraChipCounts -Counts $counts -Devices $devices
+    $C.TxtCamNoRows.Text = if ($devices) { $script:T.DV_NoRows } else { $script:T.CV_NoRows }
     $C.CamEmpty.Visibility   = 'Collapsed'
     $C.CamContent.Visibility = 'Visible'
-    $C.CamGrid.ItemsSource   = $shown
     $C.TxtCamNoRows.Visibility = if ($shown.Count -eq 0) { 'Visible' } else { 'Collapsed' }
     Update-CameraDetail
 }
 
+# Ouvre la page Cameras sur une vue, un filtre et une recherche (liens de l'accueil)
+function Show-CameraList {
+    param([string]$Filter = 'All', [string]$Text = '', [switch]$Devices)
+    $script:CamSpecialFilter = ''
+    if ($Devices) { $C.ViewDevices.IsChecked = $true } else { $C.ViewCameras.IsChecked = $true }
+    $chip = @{ All = $C.ChipAll; Online = $C.ChipOnline; Offline = $C.ChipOffline; Unknown = $C.ChipUnknown; Disabled = $C.ChipDisabled }[$Filter]
+    if ($chip) { $chip.IsChecked = $true }
+    else {
+        # Filtre sans pastille : on decoche tout, Get-CameraFilterKey le renverra
+        $script:CamSpecialFilter = $Filter
+        foreach ($c in @($C.ChipAll, $C.ChipOnline, $C.ChipOffline, $C.ChipUnknown, $C.ChipDisabled)) { $c.IsChecked = $false }
+    }
+    $C.CamFilter.Text = $Text
+    Update-CameraView
+    Show-Page -Name 'Cameras'
+}
+
+function Update-DeviceDetail {
+    $row = $C.DevGrid.SelectedItem
+    $C.DetPanel.Visibility = 'Collapsed'
+    if (-not $row) {
+        $C.DetEmpty.Text = $script:T.DV_DetailNone
+        $C.DetEmpty.Visibility = 'Visible'
+        $C.DevPanel.Visibility = 'Collapsed'
+        return
+    }
+    $dash = '-'
+    $C.DetEmpty.Visibility = 'Collapsed'
+    $C.DevPanel.Visibility = 'Visible'
+    $C.DevName.Text       = $row.Name
+    $C.DevState.Text      = $row.StateText
+    $C.DevState.Foreground = New-SolidBrush $row.StateColor
+    $C.DevStateDot.Fill   = New-SolidBrush $row.StateColor
+    $C.DevModel.Text      = if ($row.Model)   { $row.Model }   else { $dash }
+    $C.DevServer.Text     = if ($row.Server)  { $row.Server }  else { $dash }
+    $C.DevAddress.Text    = if ($row.Address) { $row.Address } else { $dash }
+    $C.DevMac.Text        = if ($row.Mac)     { $row.Mac }     else { $dash }
+    $C.LblDevCameras.Text = $script:T.DV_CamerasCount -f $row.CameraCount
+    $C.DevCameras.ItemsSource = @($row.Cameras)
+}
+
 function Update-CameraDetail {
+    if (Test-DeviceView) { Update-DeviceDetail; return }
+    $C.DevPanel.Visibility = 'Collapsed'
+    $C.DetEmpty.Text = $script:T.CV_DetailNone
     $row = $C.CamGrid.SelectedItem
     if (-not $row) {
         $C.DetEmpty.Visibility = 'Visible'
@@ -1686,7 +1776,12 @@ function Update-CameraDetail {
     $C.DetPanel.Visibility = 'Visible'
     $dash = '-'
     $C.DetName.Text      = $row.Name
-    $C.DetState.Text     = $row.StateText
+    $stateText = $row.StateText
+    if ($row.PSObject.Properties['FromRecorder'] -and $row.FromRecorder) {
+        $stateText += ' - ' + $script:T.CV_StateFromRecorder
+        if ($false -eq $row.RecordingNow) { $stateText += ' - ' + $script:T.CV_NotRecordingNow }
+    }
+    $C.DetState.Text     = $stateText
     $C.DetState.Foreground = New-SolidBrush $row.StateColor
     $C.DetStateDot.Fill  = New-SolidBrush $row.StateColor
     $C.DetModel.Text     = if ($row.Model)   { $row.Model }   else { $dash }
@@ -1717,6 +1812,7 @@ function Invoke-DashboardRefresh {
             $script:DashboardData    = $data
             $script:PrevAnalysis     = $null
             $script:CameraRows       = @(Get-CameraViewRows -Data $data -Strings $script:T)
+            $script:DeviceRows       = @(Get-DeviceViewRows -Data $data -CameraRows $script:CameraRows -Strings $script:T)
             Show-DashboardSummary -Summary $script:DashboardSummary -At $data.CollectedAt -Seconds $seconds
             Update-CameraView
             Write-UILog ($script:T.DB_LogDone -f @($script:DashboardSummary.Issues).Count)
@@ -1815,12 +1911,34 @@ $C.BtnGroupContent.Add_Click({     Invoke-StandardAction 'Act_GroupContent' 'Get
 
 # --- Page Cameras : export de la liste affichee (filtre et recherche appliques) et copie
 $C.BtnCamCsv.Add_Click({
-    $rows = @(ConvertTo-CameraExportRows -Rows @($C.CamGrid.ItemsSource) -Strings $script:T)
-    if ($rows.Count -eq 0) { Write-UILog $script:T.CV_NoRows 'WARN'; return }
-    Submit-ToolkitTask -Name $script:T.Act_CamCsv -StayOnTab -Arguments @{ Rows = $rows } -Script {
-        Export-ToolkitReportTable -Config $script:Config -Rows @($TaskArgs.Rows) -FileName 'Cameras' -SheetName 'Cameras' -Log $logCallback
+    $devices = Test-DeviceView
+    $rows = if ($devices) { @(ConvertTo-DeviceExportRows -Rows @($C.DevGrid.ItemsSource) -Strings $script:T) }
+            else { @(ConvertTo-CameraExportRows -Rows @($C.CamGrid.ItemsSource) -Strings $script:T) }
+    if ($rows.Count -eq 0) { Write-UILog $(if ($devices) { $script:T.DV_NoRows } else { $script:T.CV_NoRows }) 'WARN'; return }
+    $sev = @(foreach ($r in @($(if ($devices) { $C.DevGrid.ItemsSource } else { $C.CamGrid.ItemsSource }))) {
+        if ($r.StateKey -eq 'Offline') { 'error' } elseif ($r.StateKey -in @('Partial', 'Unknown')) { 'warn' } else { '' } })
+    $title = if ($devices) { $script:T.DV_Title } else { $script:T.CV_Title }
+    $file  = if ($devices) { $script:T.DV_FileName } else { $script:T.CV_FileName }
+    Submit-ToolkitTask -Name $script:T.Act_CamCsv -StayOnTab -Arguments @{ Rows = $rows; Severity = $sev; Title = $title; File = $file } -Script {
+        Export-ToolkitReportTable -Config $script:Config -Rows @($TaskArgs.Rows) -Severity @($TaskArgs.Severity) `
+            -FileName $TaskArgs.File -SheetName $TaskArgs.Title -Title $TaskArgs.Title -Log $logCallback
     }
 })
+$C.BtnDevCopy.Add_Click({
+    $row = $C.DevGrid.SelectedItem
+    if (-not $row) { return }
+    $lines = @(
+        "$($row.Name)"
+        "$($script:T.CV_ColModel) : $($row.Model)"
+        "$($script:T.CV_Address) : $($row.Address)"
+        "$($script:T.CV_Mac) : $($row.Mac)"
+        "$($script:T.CV_ColServer) : $($row.Server)"
+        "$($script:T.DV_ColCameras) : $($row.CamerasText)"
+    )
+    try { [System.Windows.Clipboard]::SetText(($lines -join "`r`n")); $C.BtnDevCopy.Content = $script:T.AB_Copied }
+    catch { Write-UILog ($script:T.App_OpenFailed -f $_) 'WARN' }
+})
+$C.DevGrid.Add_SelectionChanged({ $C.BtnDevCopy.Content = $script:T.CV_BtnCopy; Update-CameraDetail })
 $C.BtnDetCopy.Add_Click({
     $row = $C.CamGrid.SelectedItem
     if (-not $row) { return }
@@ -1860,7 +1978,10 @@ $C.BtnDbReport.Add_Click({   Invoke-ClientReport })
 $C.BtnCamExport.Add_Click({   Invoke-StandardAction 'Act_ExportHW' 'Export-HardwareReport' })
 $C.BtnCamSnapshot.Add_Click({ Invoke-SnapshotSelectedAction })
 $C.CamFilter.Add_TextChanged({ Update-CameraView })
-foreach ($chip in @($C.ChipAll, $C.ChipOffline, $C.ChipDisabled)) { $chip.Add_Checked({ Update-CameraView }) }
+foreach ($chip in @($C.ChipAll, $C.ChipOnline, $C.ChipOffline, $C.ChipUnknown, $C.ChipDisabled)) {
+    $chip.Add_Checked({ $script:CamSpecialFilter = ''; Update-CameraView })
+}
+foreach ($v in @($C.ViewCameras, $C.ViewDevices)) { $v.Add_Checked({ Update-CameraView }) }
 $C.CamGrid.Add_SelectionChanged({ Update-CameraDetail })
 
 # Lien "Voir la liste" d'un point d'attention : ouvre la page Cameras filtree sur les hors ligne.
@@ -1872,9 +1993,8 @@ $C.DbIssues.AddHandler([System.Windows.Controls.Primitives.ButtonBase]::ClickEve
         $btn = $e.OriginalSource
         if ($btn -isnot [System.Windows.Controls.Button]) { return }
         switch ("$($btn.Tag)") {
-            'Cameras' {
-                $C.ChipOffline.IsChecked = $true
-                Show-Page -Name 'Cameras'
+            { "$_" -like 'Cameras:*' } {
+                Show-CameraList -Filter ("$($btn.Tag)".Substring(8))
             }
             { $_ -in 'Servers', 'Licenses' } {
                 # Toujours ouvrir (jamais refermer) depuis un point d'attention, puis faire defiler jusqu'au panneau
@@ -1896,9 +2016,7 @@ $C.DbHwModels.AddHandler([System.Windows.Controls.Primitives.ButtonBase]::ClickE
         [void]$eventSource
         $btn = $e.OriginalSource
         if ($btn -is [System.Windows.Controls.Button] -and "$($btn.Tag)") {
-            $C.ChipAll.IsChecked = $true
-            $C.CamFilter.Text = "$($btn.Tag)"
-            Show-Page -Name 'Cameras'
+            Show-CameraList -Filter 'All' -Text "$($btn.Tag)" -Devices
         }
     })
 $C.BtnDbDetailClose.Add_Click({ Switch-DashboardDetail -Kind '' })
@@ -1909,9 +2027,7 @@ $C.DbDetailServers.AddHandler([System.Windows.Controls.Primitives.ButtonBase]::C
         [void]$eventSource
         $btn = $e.OriginalSource
         if ($btn -is [System.Windows.Controls.Button] -and "$($btn.Tag)") {
-            $C.ChipAll.IsChecked = $true
-            $C.CamFilter.Text = "$($btn.Tag)"
-            Show-Page -Name 'Cameras'
+            Show-CameraList -Filter 'All' -Text "$($btn.Tag)"
         }
     })
 
@@ -2086,6 +2202,7 @@ $C.BtnChangeServer.Add_Click({
         $script:DashboardSummary = $null
         $script:DashboardData    = $null
         $script:CameraRows       = @()
+        $script:DeviceRows       = @()
         $C.DbIssues.ItemsSource  = $null
         $script:DashboardDetailKind = ''
         Update-DashboardDetail

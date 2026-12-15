@@ -1,5 +1,28 @@
 ﻿# Release Notes
 
+## v5.6.0
+> Rapports HTML livrables au client par défaut, vue Périphériques, état des caméras plus fiable, filtres En ligne / État inconnu.
+
+### Rapports
+- Toutes les actions qui produisaient un CSV ou un Excel créent maintenant par défaut un **rapport HTML** à remettre au client. C'est un seul fichier, qui s'ouvre dans un navigateur et s'imprime en PDF. Il contient l'en-tête (société, serveur, date), des cartes de synthèse, un tri par colonne, une recherche, une case « Problèmes uniquement » et des lignes colorées par gravité. Actions concernées : inventaire (captures incluses dans le fichier), état détaillé, rétention, dates et statistiques d'enregistrement, contenu des dossiers, « Exporter la liste ».
+- **Paramètres > Formats des rapports** : cases HTML / Excel / CSV, plusieurs à la fois si besoin. HTML seul est coché par défaut.
+
+### Caméras et périphériques
+- Une caméra active absente de l'Event Server n'est plus affichée « État inconnu » si elle fonctionne. L'outil demande alors son état à son serveur d'enregistrement, comme « État détaillé ». La fiche précise « lu sur le serveur d'enregistrement » et, le cas échéant, « n'enregistre pas en ce moment ».
+- Nouveaux **points d'attention** :
+  - caméras restées à l'état inconnu (avec un lien vers la liste filtrée) ;
+  - caméras absentes de l'Event Server, avec le nombre de celles qui n'enregistrent pas.
+- Page Caméras : nouveaux filtres **En ligne** et **État inconnu**.
+- Nouvelle vue **Périphériques** (« Boîtier » devient « Périphérique », le terme Milestone) :
+  - une ligne par périphérique, avec son état calculé d'après ses caméras (en ligne, partiellement hors ligne, hors ligne, inconnu) ;
+  - sa fiche donne le modèle, le serveur, l'IP, la MAC et la liste de ses caméras ;
+  - la recherche trouve aussi un périphérique par le nom d'une de ses caméras ;
+  - le lien d'un modèle dans la carte Matériel ouvre cette vue.
+
+### Corrections
+- **Groupes par modèle** : l'erreur « A device group with the name … already exist » laissait le classement incomplet. Le groupe existant n'était pas retrouvé quand le nom du modèle contenait `[ ]`, `*`, `?` ou des espaces en trop. La comparaison est maintenant exacte et, si le serveur signale que le groupe existe déjà, l'outil le relit et l'utilise.
+- **Caméras traitées en même temps** : le texte d'aide précise les actions concernées (captures, statistiques, inventaire, MAC). Le réglage est aussi transmis explicitement aux actions.
+
 ## v5.5.2
 > Mise à jour directe plus fiable : fichier joint à la release, reprise après coupure, progression en Mo.
 

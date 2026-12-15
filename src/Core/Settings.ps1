@@ -64,6 +64,12 @@ function Get-DefaultSettings {
             licenseWarningDays   = 30
             retentionWarningDays = 7
         }
+        # Formats des rapports : HTML (livrable client) par defaut ; Excel et CSV en option
+        reports         = [ordered]@{
+            html = $true
+            xlsx = $false
+            csv  = $false
+        }
         branding        = [ordered]@{
             companyName = ''              # Affiche dans le titre et les rapports
         }
@@ -267,6 +273,12 @@ function Test-ToolkitSettings {
     $s.dashboard.includeMac           = ConvertTo-SafeBool $s.dashboard.includeMac $d.dashboard.includeMac
     $s.dashboard.licenseWarningDays   = ConvertTo-SafeInt $s.dashboard.licenseWarningDays   $d.dashboard.licenseWarningDays   1 365
     $s.dashboard.retentionWarningDays = ConvertTo-SafeInt $s.dashboard.retentionWarningDays $d.dashboard.retentionWarningDays 1 3650
+
+    $s.reports.html = ConvertTo-SafeBool $s.reports.html $d.reports.html
+    $s.reports.xlsx = ConvertTo-SafeBool $s.reports.xlsx $d.reports.xlsx
+    $s.reports.csv  = ConvertTo-SafeBool $s.reports.csv  $d.reports.csv
+    # Aucun format : un rapport doit toujours produire quelque chose => HTML
+    if (-not ($s.reports.html -or $s.reports.xlsx -or $s.reports.csv)) { $s.reports.html = $true }
 
     $company = "$($s.branding.companyName)".Trim()
     $s.branding.companyName = if ($company.Length -gt 60) { $company.Substring(0, 60) } else { $company }

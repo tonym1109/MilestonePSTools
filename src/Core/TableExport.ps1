@@ -167,8 +167,9 @@ function Export-ToolkitXlsx {
 function Export-ToolkitReportTable {
     <#
     .SYNOPSIS
-        CSV (toujours) + Excel colore (si possible) dans le dossier de sortie. Le chemin
-        enregistre pour "Ouvrir le resultat" est l'Excel s'il existe, sinon le CSV.
+        Un tableau de resultats dans les formats choisis (Parametres > Formats des
+        rapports) : HTML livrable client par defaut, Excel colore et CSV en option.
+        Voir Export-ToolkitReport (HtmlReport.ps1).
     #>
     param(
         [Parameter(Mandatory)] [hashtable]$Config,
@@ -176,23 +177,16 @@ function Export-ToolkitReportTable {
         [Parameter(Mandatory)] [string]$FileName,
         [string[]]$Severity = @(),
         [string]$SheetName = 'Rapport',
+        [string]$Title = '',
+        [string]$Subtitle = '',
+        [AllowEmptyCollection()] [object[]]$Kpis = $null,
         [scriptblock]$Log = {}
     )
-    $csvPath = New-OutputFilePath -Directory $Config.outputDirectory -FileName $FileName -Timestamp:([bool]$Config.timestampFiles)
-    try {
-        $Rows | Export-Csv -Path $csvPath -NoTypeInformation -Encoding $Config.csvEncoding -Delimiter $Config.csvDelimiter
-        & $Log ($script:T.TX_LogCsvSaved -f $csvPath)
-        Register-ActionOutput -Path $csvPath
-    }
-    catch {
-        & $Log ($script:T.Err_ExportCsv -f $_)
-        return
-    }
-    $xlsxPath = [System.IO.Path]::ChangeExtension($csvPath, '.xlsx')
-    if (Export-ToolkitXlsx -Rows $Rows -Path $xlsxPath -Severity $Severity -SheetName $SheetName -Log $Log) {
-        & $Log ($script:T.TX_LogXlsxSaved -f $xlsxPath)
-        Register-ActionOutput -Path $xlsxPath
-    }
+    if (-not $Title) { $Title = $SheetName }
+    $section = [pscustomobject]@{ Title = $Title; Rows = $Rows; Severity = $Severity; Note = '' }
+    $params = @{ Config = $Config; Title = $Title; FileName = $FileName; Sections = @($section); Subtitle = $Subtitle; Log = $Log }
+    if ($null -ne $Kpis) { $params.Kpis = $Kpis }
+    Export-ToolkitReport @params | Out-Null
 }
 
 function Get-ToolkitUniqueHeader {
