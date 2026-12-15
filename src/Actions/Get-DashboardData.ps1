@@ -121,6 +121,8 @@ function Get-DashboardData {
         # UN seul appel pour tout (cameras ET serveurs d'enregistrement) : les etats sont
         # ensuite retrouves par identifiant (Get-HealthSummary).
         & $runSection $script:T.DB_SectionStates {
+            # Module ancien (< 25.2.38) : pas de delai limite, on previent dans le journal
+            if (-not (Test-VmsCommandParameter -Command 'Get-ItemState' -Parameter 'Timeout')) { & $Log ("AVERTISSEMENT: " + $script:T.DB_OldItemStateModule) }
             $data.States = @(Measure-VmsCall 'Tableau de bord / Get-ItemState' { Get-VmsItemStateCompat -ErrorAction Stop } | ForEach-Object {
                 [pscustomobject]@{ Id = "$($_.FQID.ObjectId)"; State = "$($_.State)" }
             })

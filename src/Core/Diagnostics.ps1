@@ -52,6 +52,9 @@ function Get-ToolkitEnvironmentInfo {
 }
 
 $script:ToolkitTrackedModules = @('MilestonePSTools', 'MipSdkRedist', 'ImportExcel')
+# Modules suivis mais plus necessaires : MipSdkRedist est inclus dans MilestonePSTools 25
+# (affiche seulement s'il est present sur le PC, sans alerte).
+$script:ToolkitOptionalModules = @('MipSdkRedist')
 
 function ConvertTo-ToolkitModuleRow {
     <#
@@ -62,7 +65,8 @@ function ConvertTo-ToolkitModuleRow {
     param(
         [Parameter(Mandatory)] [string]$Name,
         [string]$Version, [string]$ModuleBase, [bool]$Loaded,
-        [string]$BundledVersion, [string]$DependenciesPath
+        [string]$BundledVersion, [string]$DependenciesPath,
+        [bool]$Required = $true
     )
     $fromProject = $false
     if ($DependenciesPath -and $ModuleBase) {
@@ -74,13 +78,15 @@ function ConvertTo-ToolkitModuleRow {
         'Installed' { "$Version (installe, non charge)" + $(if ($BundledVersion) { " ; version embarquee $BundledVersion" }) }
         default     { 'absent' + $(if ($BundledVersion) { " ; version embarquee $BundledVersion" }) }
     }
+    if (-not $Required) { $diag += ' (non requis)' }
     [pscustomobject]@{
         Name           = $Name
         Version        = $Version
         State          = $state
         FromProject    = $fromProject
         BundledVersion = $BundledVersion
-        Mismatch       = [bool]($Version -and $BundledVersion -and $Version -ne $BundledVersion)
+        Required       = $Required
+        Mismatch       = [bool]($Required -and $Version -and $BundledVersion -and $Version -ne $BundledVersion)
         DiagnosticText = $diag
     }
 }
@@ -102,9 +108,11 @@ function Get-ToolkitModuleVersionRows {
         $mod = if ($loaded) { $loaded } else {
             Get-Module -Name $m -ListAvailable -ErrorAction SilentlyContinue | Sort-Object Version -Descending | Select-Object -First 1
         }
+        $required = $m -notin $script:ToolkitOptionalModules
+        if (-not $required -and -not $mod) { continue }   # non requis et absent : rien a signaler
         ConvertTo-ToolkitModuleRow -Name $m -Version $(if ($mod) { "$($mod.Version)" } else { '' }) `
             -ModuleBase $(if ($mod) { "$($mod.ModuleBase)" } else { '' }) -Loaded ([bool]$loaded) `
-            -BundledVersion "$($bundled[$m])" -DependenciesPath $deps
+            -BundledVersion "$($bundled[$m])" -DependenciesPath $deps -Required $required
     }
 }
 
@@ -120,6 +128,7 @@ function Format-ToolkitModuleRow {
         default     { $Strings.AB_ModAbsent -f $Row.Name }
     }
     if ($Row.Mismatch) { $text += ' ' + ($Strings.AB_ModMismatch -f $Row.BundledVersion) }
+    if ($Row.PSObject.Properties['Required'] -and -not $Row.Required) { $text += ' ' + $Strings.AB_ModNotRequired }
     return $text
 }
 

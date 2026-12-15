@@ -959,3 +959,6 @@ $script:T['TK_WaitingDialog']          = 'En attente de votre choix dans la fen�
 $script:T['TK_CancelRequested']        = 'Annulation demandée : l''action s''arrête dès que possible.'
 $script:T['TK_CancelCountdown']        = 'Annulation en cours : arrêt forcé dans {0} s si l''action ne s''arrête pas d''elle-même.'
 $script:T['TK_CancelWaiting']          = 'Annulation en cours…'
+$script:T['LN_WarnUnknownDetail']      = 'raison inconnue : voir le journal ({0}).'
+$script:T['AB_ModNotRequired']         = '(non requis : inclus dans MilestonePSTools 25)'
+$script:T['DB_OldItemStateModule']     = 'Module MilestonePSTools ancien : l''état temps réel peut attendre longtemps si l''Event Server ne répond pas (Annuler reste possible).'

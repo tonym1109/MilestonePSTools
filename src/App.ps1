@@ -1150,6 +1150,7 @@ function Update-TaskEngineTick {
         Appele toutes les 100 ms par la minuterie : affiche les messages du fil
         d'arriere-plan, met a jour la progression et traite la fin d'une tache.
     #>
+    $script:LastTaskTickAt = [datetime]::UtcNow   # battement de coeur (voir Invoke-TaskWatchdogTick)
     if ($script:InTaskTick -or -not $script:TaskEngine) { return }
     $script:InTaskTick = $true
     try {
@@ -1174,29 +1175,7 @@ function Update-TaskEngineTick {
             $running.LastMessage    = $sync.LastMessage
         }
 
-        # Delai maximal et arret force (annulation non respectee)
-        $timeoutMin = [int]$script:Settings.taskTimeoutMinutes
-        $wd = Invoke-ToolkitTaskWatchdog -Engine $engine -TimeoutMinutes $timeoutMin `
-            -TimeoutMessage ($script:T.TK_TimeoutFailed -f $timeoutMin)
-        if ($wd -and $wd.Action -eq 'Timeout') {
-            $script:CancelRequested = $true
-            Write-UILog ($script:T.TK_TimeoutCancel -f $timeoutMin) 'WARN'
-            Update-TaskPanel
-        }
-        if ($wd -and $wd.Action -eq 'HardStop') {
-            foreach ($m in (Select-ToolkitDisplayMessage (Get-ToolkitTaskMessage -Sync $sync -Max 100000))) { Write-UILog -Message $m.Text -Level $m.Level -NoFile }
-            $r = $wd.Report
-            Write-UILog ($script:T.TK_HardStop -f $r.Task.Name, $script:ToolkitTaskCancelGraceSeconds) 'WARN'
-            Write-ActivityLog ("Arret force de '{0}' (delai depasse : {1}, runspace recree : {2})" -f $r.Task.Name, $r.TimedOut, $r.Recycled) -Level 'WARN'
-            Complete-TaskRun -Task $r.Task -Outcome $r
-            if ($engine.Phase -eq 'Stopped') {
-                # Fil bloque abandonne : un nouveau moteur est demarre, la file reprendra
-                # des qu'il sera pret (Invoke-TaskDispatch -> Start-BackgroundEngine).
-                $script:TaskEngine = $null
-            }
-            Invoke-TaskDispatch
-            return
-        }
+        # Delai maximal et arret force : minuterie separee (Invoke-TaskWatchdogTick)
         if ((Remove-RetiredToolkitEngine) -gt 0) { Write-Verbose 'Runspace abandonne encore occupe' }
 
         $report = Receive-ToolkitTaskEngine -Engine $engine
@@ -1228,14 +1207,86 @@ function Update-TaskEngineTick {
     }
     catch { Write-ToolkitErrorLog $_ -Context 'Minuterie des taches' }
     finally { $script:InTaskTick = $false }
-    # Hors du tick : la fenetre de choix est modale, la minuterie continue de tourner
-    # pendant qu'elle est ouverte (journal, panneau des taches, annulation)
-    if ($script:PendingUiRequest) {
-        $req = $script:PendingUiRequest
-        $script:PendingUiRequest = $null
-        if (-not ($script:TaskEngine -and $script:TaskEngine.Phase -eq 'Running')) { return }   # tache deja terminee
-        Invoke-UiRequestForTask -Request $req -Sync $script:TaskEngine.Sync
+    # Fenetre de choix : ouverte APRES ce tick, par un message separe (BeginInvoke).
+    # Une minuterie WPF n'est rearmee qu'a la fin de son traitement : ouvrir une fenetre
+    # modale ici l'aurait arretee tant que la fenetre restait ouverte.
+    if ($script:PendingUiRequest -and -not $script:UiRequestPosted) {
+        $script:UiRequestPosted = $true
+        $script:Window.Dispatcher.BeginInvoke([System.Windows.Threading.DispatcherPriority]::Normal,
+            [Action]{ Invoke-PendingUiRequest }) | Out-Null
     }
+}
+
+function Invoke-PendingUiRequest {
+    # Appele par BeginInvoke, hors de toute minuterie
+    $script:UiRequestPosted = $false
+    $req = $script:PendingUiRequest
+    $script:PendingUiRequest = $null
+    if (-not $req) { return }
+    if (-not ($script:TaskEngine -and $script:TaskEngine.Phase -eq 'Running')) { return }   # tache deja terminee
+    Invoke-UiRequestForTask -Request $req -Sync $script:TaskEngine.Sync
+}
+
+$script:LastTaskTickAt     = [datetime]::UtcNow
+$script:InWatchdogTick     = $false
+$script:UiRequestPosted    = $false
+$script:TaskTickStaleSeconds = 5
+function Invoke-TaskWatchdogTick {
+    <#
+    .SYNOPSIS
+        Minuterie de surveillance (500 ms), independante de la minuterie principale :
+        delai maximal, arret force apres une annulation non respectee, et relance de
+        la minuterie principale si elle ne tourne plus.
+    .DESCRIPTION
+        v5.4.2 : tout etait dans la minuterie principale. Si elle restait retenue (fenetre
+        modale ouverte depuis son traitement, appel qui ne rendait pas la main), le compte
+        a rebours se figeait et l'arret force n'arrivait jamais.
+    #>
+    if ($script:InWatchdogTick) { return }
+    $script:InWatchdogTick = $true
+    try {
+        # 1) Minuterie principale arretee ou retenue : on la relance et on le note
+        $idle = ([datetime]::UtcNow - $script:LastTaskTickAt).TotalSeconds
+        # (mode classique : l'action occupe le fil de la fenetre, c'est normal)
+        if ($script:TaskTimer.IsEnabled -and -not $script:UiThreadTaskRunning -and $idle -gt $script:TaskTickStaleSeconds) {
+            Write-ActivityLog ("Minuterie des taches sans activite depuis {0:N0} s (traitement en cours : {1}) : relance" -f $idle, $script:InTaskTick) -Level 'WARN'
+            $script:LastTaskTickAt = [datetime]::UtcNow
+            $script:TaskTimer.Stop(); $script:TaskTimer.Start()
+            Update-TaskPanel
+        }
+
+        # 2) Delai maximal et arret force (annulation non respectee)
+        $engine = $script:TaskEngine
+        if (-not $engine -or $engine.Phase -ne 'Running') { return }
+        $timeoutMin = [int]$script:Settings.taskTimeoutMinutes
+        $wd = Invoke-ToolkitTaskWatchdog -Engine $engine -TimeoutMinutes $timeoutMin `
+            -TimeoutMessage ($script:T.TK_TimeoutFailed -f $timeoutMin)
+        if (-not $wd) { return }
+        if ($wd.Action -eq 'Timeout') {
+            $script:CancelRequested = $true
+            Write-UILog ($script:T.TK_TimeoutCancel -f $timeoutMin) 'WARN'
+            Update-TaskPanel
+            return
+        }
+        if ($wd.Action -eq 'HardStop') {
+            foreach ($m in (Select-ToolkitDisplayMessage (Get-ToolkitTaskMessage -Sync $engine.Sync -Max 100000))) { Write-UILog -Message $m.Text -Level $m.Level -NoFile }
+            $r = $wd.Report
+            Write-UILog ($script:T.TK_HardStop -f $r.Task.Name, $script:ToolkitTaskCancelGraceSeconds) 'WARN'
+            Write-ActivityLog ("Arret force de '{0}' (delai depasse : {1}, runspace recree : {2})" -f $r.Task.Name, $r.TimedOut, $r.Recycled) -Level 'WARN'
+            # Fenetre de choix encore ouverte pour cette tache : la reponse sera ignoree
+            $script:PendingUiRequest = $null
+            Complete-TaskRun -Task $r.Task -Outcome $r
+            if ($engine.Phase -eq 'Stopped') {
+                # Fil bloque abandonne : un nouveau moteur est demarre, la file reprendra
+                # des qu'il sera pret (Invoke-TaskDispatch -> Start-BackgroundEngine).
+                $script:TaskEngine = $null
+            }
+            Invoke-TaskDispatch
+            Update-TaskPanel
+        }
+    }
+    catch { Write-ToolkitErrorLog $_ -Context 'Surveillance des taches' }
+    finally { $script:InWatchdogTick = $false }
 }
 
 $script:PendingUiRequest = $null
@@ -1271,6 +1322,10 @@ function Invoke-UiRequestForTask {
 $script:TaskTimer = [System.Windows.Threading.DispatcherTimer]::new()
 $script:TaskTimer.Interval = [TimeSpan]::FromMilliseconds(100)
 $script:TaskTimer.Add_Tick({ Update-TaskEngineTick; Update-TaskPanel; Invoke-LogAutoScroll })   # le panneau gere aussi l'expiration des taches terminees
+# Surveillance separee : l'arret force ne depend pas de la minuterie principale
+$script:WatchdogTimer = [System.Windows.Threading.DispatcherTimer]::new()
+$script:WatchdogTimer.Interval = [TimeSpan]::FromMilliseconds(500)
+$script:WatchdogTimer.Add_Tick({ Invoke-TaskWatchdogTick })
 
 # Retourne @{ Ok = $true; Time = [datetime] ou $null (live) }
 function Get-SnapshotDateTime {
@@ -1970,6 +2025,7 @@ $script:Window.Add_Closing({
     }
     Save-MainWindowPlacement
     $script:TaskTimer.Stop()
+    $script:WatchdogTimer.Stop()
     # ORDRE IMPORTANT : d'abord arreter le moteur (annulation puis arret force, 8 s au plus),
     # ENSUITE se deconnecter. Sinon l'action en cours perdrait la connexion en plein appel.
     if ($script:TaskEngine) {
@@ -2083,6 +2139,7 @@ $script:Window.Add_SourceInitialized({
 $script:Window.Add_Loaded({
     $script:Window.Activate()
     $script:TaskTimer.Start()
+    $script:WatchdogTimer.Start()
     if (Test-BackgroundMode) {
         # Prechauffage differe : la fenetre s'affiche d'abord, puis le runspace charge
         # les modules pendant que l'utilisateur lit l'ecran.

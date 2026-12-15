@@ -174,6 +174,18 @@ function Set-LauncherBusy {
     $script:_LN.Busy = $Busy
 }
 
+function ConvertTo-LauncherErrorText {
+    <#
+    .SYNOPSIS
+        Pure : message d'erreur utile ('' si aucun). Ignore les valeurs vides ou faites
+        d'espaces qu'une fonction peut renvoyer par megarde ($null ecrit dans la sortie).
+    #>
+    param([AllowNull()] [object[]]$Value)
+    $texts = @($Value | ForEach-Object { "$_".Trim() } | Where-Object { $_ })
+    if ($texts.Count -eq 0) { return '' }
+    return $texts[-1]
+}
+
 function Invoke-LauncherExtraction {
     <#
     .SYNOPSIS
@@ -195,12 +207,13 @@ function Invoke-LauncherExtraction {
     try {
         while (-not $job.Handle.IsCompleted) {
             $key = switch ($job.Sync.Step) { 'Verify' { 'LN_PkgVerify' } 'Extract' { 'LN_PkgExtract' } 'Warm' { 'LN_PkgWarm' } default { 'LN_PkgJoin' } }
-            if (-not $script:_LN.Closed) { Set-LauncherRow -Id $name -State 'working' -RightKey $key -RightArgs $job.Sync.Percent }
-            & $flush
-            Update-UiNow
+            # $null = : rien ne doit s'ajouter a la valeur de retour (message d'erreur)
+            if (-not $script:_LN.Closed) { $null = Set-LauncherRow -Id $name -State 'working' -RightKey $key -RightArgs $job.Sync.Percent }
+            $null = & $flush
+            $null = Update-UiNow
             Start-Sleep -Milliseconds 100
         }
-        & $flush
+        $null = & $flush
         try {
             $null = $job.Ps.EndInvoke($job.Handle)
             if ($job.Ps.HadErrors -and $job.Ps.Streams.Error.Count -gt 0) { throw $job.Ps.Streams.Error[0].Exception }
@@ -242,7 +255,7 @@ function Invoke-LauncherChecks {
         $packageErrors = @{}
         foreach ($entry in @(Get-BundledPackagesToExtract -DependenciesPath $deps -Names @($modules.Name))) {
             Set-LauncherStatus 'LN_StExtracting' $entry.Name
-            $err = Invoke-LauncherExtraction -Entry $entry
+            $err = ConvertTo-LauncherErrorText @(Invoke-LauncherExtraction -Entry $entry)
             if ($script:_LN.Closed) { return }
             if ($err) { $packageErrors[$entry.Name] = $err }
         }
@@ -273,7 +286,8 @@ function Invoke-LauncherChecks {
         }
         # Avertissement bien visible : le paquet du projet est abime, une autre version tourne
         foreach ($f in $fallbacks) {
-            Show-ToolkitMessage -Text (Get-LauncherText 'LN_WarnSystemFallback' @($f.Name, $f.Version, $f.Expected, $f.PackageError)) `
+            $detail = if ("$($f.PackageError)".Trim()) { "$($f.PackageError)".Trim() } else { Get-LauncherText 'LN_WarnUnknownDetail' $script:ToolkitLogDirectory }
+            Show-ToolkitMessage -Text (Get-LauncherText 'LN_WarnSystemFallback' @($f.Name, $f.Version, $f.Expected, $detail)) `
                 -Title $script:T.LN_WarnSystemFallbackTitle -Icon Warning | Out-Null
         }
 

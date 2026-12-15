@@ -1,5 +1,21 @@
 ﻿# Release Notes
 
+## v5.4.2
+> Les modules fournis avec l'outil sont utilisés dès le premier lancement ; l'annulation d'une tâche bloquée aboutit toujours.
+
+### Premier lancement
+- Corrigé : juste après la décompression des modules, l'outil affichait « Paquet du module endommagé » (avec un détail vide) et utilisait les versions installées sur le PC (ex. MilestonePSTools 23.3.1) au lieu de celles fournies (25.2.61). Cause : une valeur vide renvoyée par la fonction de rafraîchissement de la fenêtre était prise pour une erreur. Il fallait relancer l'outil pour avoir les bonnes versions.
+- Si le module fourni est bien présent sur le disque, il est désormais toujours chargé avant de se rabattre sur la version du PC.
+- L'avertissement indique toujours une raison (ou renvoie au journal), jamais un détail vide.
+
+### Analyse et annulation
+- Corrigé : après « Annuler », le compte à rebours pouvait se figer et l'arrêt forcé ne jamais arriver. L'arrêt forcé est maintenant assuré par une minuterie de surveillance séparée, qui relance aussi l'affichage des tâches s'il ne se met plus à jour.
+- Les fenêtres de choix demandées par une action ne retiennent plus la minuterie des tâches pendant qu'elles sont ouvertes.
+- L'analyse bloquée sur « Get-ItemState » venait surtout de l'ancien module chargé par erreur (sans délai maximal) : avec le module fourni, l'état temps réel abandonne au bout de 30 s si l'Event Server ne répond pas. Avec un module ancien, un avertissement l'indique dans le journal.
+
+### À propos
+- MipSdkRedist n'est plus signalé en orange : il n'est plus nécessaire (inclus dans MilestonePSTools 25). Il n'apparaît que s'il est installé sur le PC, avec la mention « non requis ».
+
 ## v5.4.1
 > Fenêtres de choix fiables (plus de tâche « en cours » sans fin), annulation visible, journal plus lisible, inventaire sans Excel réparé, « À propos » enrichi.
 
