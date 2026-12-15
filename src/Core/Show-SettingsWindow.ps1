@@ -91,7 +91,8 @@ function Show-SettingsWindow {
         foreach ($row in @(Get-ToolkitModuleVersionRows)) {
             $line = Format-ToolkitModuleRow -Row $row -Strings $script:T
             $moduleLines.Add($line)
-            $warn = $row.Mismatch -or $row.State -ne 'Loaded'
+            # Un module non requis (MipSdkRedist) n'est jamais une alerte
+            $warn = $row.Required -and ($row.Mismatch -or $row.State -ne 'Loaded')
             $moduleItems.Add([pscustomobject]@{ Text = $line; Brush = $(if ($warn) { $warnBrush } else { $textBrush }) })
         }
     }

@@ -4,4 +4,4 @@
     Dot-source par Bootstrap.ps1 et App.ps1. Ne pas dupliquer ailleurs.
 #>
 
-$script:AppVersion = '5.4.1'
+$script:AppVersion = '5.4.2'

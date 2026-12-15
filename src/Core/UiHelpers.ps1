@@ -435,8 +435,11 @@ function Update-UiNow {
         Utile seulement en mode classique (actions sur le fil de l'interface) : sans
         cet appel regulier, la fenetre semblerait figee et Annuler ne reagirait pas.
         Appele depuis le fil d'arriere-plan, il ne fait rien d'utile ni de nuisible.
+        IMPORTANT : [void] devant Invoke. Cette methode .NET renvoie $null, que PowerShell
+        ecrirait dans la sortie de la fonction appelante (v5.4.2 : une "erreur" fantome
+        faisait charger les modules du PC au premier lancement).
     #>
-    [System.Windows.Threading.Dispatcher]::CurrentDispatcher.Invoke(
+    [void][System.Windows.Threading.Dispatcher]::CurrentDispatcher.Invoke(
         [System.Windows.Threading.DispatcherPriority]::Background, [Action]{})
 }
 

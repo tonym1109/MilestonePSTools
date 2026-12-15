@@ -135,8 +135,10 @@ Describe 'Modules PowerShell (A propos)' {
         $a.State | Should -Be 'Absent'
         $a.DiagnosticText | Should -Be 'absent ; version embarquee 1.0'
     }
-    It 'liste les trois modules suivis' {
-        @(Get-ToolkitModuleVersionRows).Name | Should -Be @('MilestonePSTools', 'MipSdkRedist', 'ImportExcel')
+    It 'liste les modules requis (MipSdkRedist seulement s''il est present)' {
+        $names = @(Get-ToolkitModuleVersionRows).Name
+        $names | Should -Contain 'MilestonePSTools'
+        $names | Should -Contain 'ImportExcel'
     }
     It 'la fenetre Parametres contient le bouton de mise a jour et la liste des modules' {
         $x = Get-Content (Join-Path $PSScriptRoot '..\src\UI\SettingsWindow.xaml') -Raw

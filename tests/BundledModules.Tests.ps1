@@ -289,6 +289,29 @@ Describe 'Chargement des modules embarques' {
         ($messages -join "`n") | Should -Match "ERROR Paquet du module Fake endommage"
         ($messages -join "`n") | Should -Match 'WARN'
     }
+    It 'erreur faite d''espaces (valeur parasite) : charge quand meme le projet' {
+        $deps = New-FakeDependencies -Root (Join-Path $TestDrive 'blank')
+        Install-BundledPackage -DependenciesPath $deps -Name 'Fake' | Out-Null
+        $r = Import-BundledModule -Name 'Fake' -Version '1.2.3' -DependenciesPath $deps -NoExtract -KnownPackageError '   '
+        $r.Source | Should -Be 'bundled'
+        $r.PackageError | Should -BeNullOrEmpty
+    }
+    It 'erreur signalee mais bonne version sur le disque : charge le projet' {
+        $deps = New-FakeDependencies -Root (Join-Path $TestDrive 'known')
+        Install-BundledPackage -DependenciesPath $deps -Name 'Fake' | Out-Null
+        $messages = [System.Collections.Generic.List[string]]::new()
+        $r = Import-BundledModule -Name 'Fake' -Version '1.2.3' -DependenciesPath $deps -NoExtract `
+            -KnownPackageError 'prechauffage interrompu' -Log { param($Message, $Level) $messages.Add("$Level $Message") }
+        $r.Source | Should -Be 'bundled'
+        ($messages -join "`n") | Should -Match 'WARN .*prechauffage interrompu'
+    }
+    It 'erreur signalee et rien sur le disque : secours avec un detail non vide' {
+        $deps = New-FakeDependencies -Root (Join-Path $TestDrive 'knownmissing')
+        Mock Get-Module -ParameterFilter { $ListAvailable } { }
+        $r = Import-BundledModule -Name 'Fake' -Version '1.2.3' -DependenciesPath $deps -NoExtract -KnownPackageError 'Paquet REFUSE'
+        $r.Source | Should -Be 'none'
+        $r.PackageError | Should -Be 'Paquet REFUSE'
+    }
     It 'ni paquet ni version du PC : echec explicite' {
         $deps = Join-Path $TestDrive 'vide/Dependencies'
         New-Item -ItemType Directory -Path $deps -Force | Out-Null

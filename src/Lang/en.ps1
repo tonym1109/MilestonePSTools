@@ -959,3 +959,6 @@ $script:T['TK_WaitingDialog']          = 'Waiting for your choice in the open wi
 $script:T['TK_CancelRequested']        = 'Cancel requested: the action stops as soon as possible.'
 $script:T['TK_CancelCountdown']        = 'Cancelling: forced stop in {0} s if the action does not stop by itself.'
 $script:T['TK_CancelWaiting']          = 'Cancelling...'
+$script:T['LN_WarnUnknownDetail']      = 'unknown reason: see the log ({0}).'
+$script:T['AB_ModNotRequired']         = '(not required: included in MilestonePSTools 25)'
+$script:T['DB_OldItemStateModule']     = 'Old MilestonePSTools module: real-time state may wait a long time if the Event Server does not respond (Cancel remains available).'

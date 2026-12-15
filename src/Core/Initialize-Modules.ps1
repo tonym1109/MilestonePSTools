@@ -56,7 +56,17 @@ function Import-BundledModule {
     )
     $result = [pscustomobject]@{ Name = $Name; Expected = "$Version"; Version = ''; Source = 'none'
                                  Path = ''; PackageError = ''; Error = '' }
-    $packageError = "$KnownPackageError"
+    # Une "erreur" vide ou faite d'espaces n'en est pas une (v5.4.2)
+    $packageError = "$KnownPackageError".Trim()
+    # Erreur signalee par la decompression, mais la bonne version est bien sur le disque
+    # (ex. echec au prechauffage) : on essaie quand meme le module du projet.
+    if ($packageError -and $Version) {
+        $knownPsd1 = Get-BundledModuleManifestPath -DependenciesPath $DependenciesPath -Name $Name -Version $Version
+        if (-not (Test-BundledExtractionNeeded -ExtractedVersion (Get-ModuleManifestVersion -Path $knownPsd1) -PackageVersion $Version)) {
+            & $Log "Module $Name : erreur signalee a la decompression ($packageError), mais la version $Version est presente : chargement depuis le projet" 'WARN'
+            $packageError = ''
+        }
+    }
 
     if (-not $packageError -and -not $Version) {
         $packageError = 'manifeste des paquets absent ou illisible (Dependencies/packages/manifest.json)'
