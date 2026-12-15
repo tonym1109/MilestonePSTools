@@ -1,5 +1,11 @@
 ﻿# Release Notes
 
+## v5.4.3
+> Correctif : les fenêtres de choix s'ouvrent de nouveau.
+
+- Corrigé : depuis la 5.4.1, les fenêtres de choix (colonnes de l'inventaire Excel, dossiers de caméras, création d'alarmes en masse) ne s'ouvraient plus et la tâche attendait sans fin. La demande d'ouverture était placée après un point de sortie de la minuterie et n'était donc jamais exécutée.
+- Accueil : le sous-titre du site compte seulement les caméras actives (les caméras désactivées ne sont plus incluses).
+
 ## v5.4.2
 > Les modules fournis avec l'outil sont utilisés dès le premier lancement ; l'annulation d'une tâche bloquée aboutit toujours.
 

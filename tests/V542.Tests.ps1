@@ -172,6 +172,39 @@ Describe 'Minuterie de surveillance separee' {
     }
 }
 
+Describe 'Fenetre de choix demandee pendant une tache (v5.4.3)' {
+    It 'le code qui ouvre la fenetre est avant le premier return du tick' {
+        $tick = Get-FunctionText -Path (Join-Path $script:SrcPath 'App.ps1') -Name 'Update-TaskEngineTick'
+        $tick.IndexOf('BeginInvoke') | Should -BeGreaterThan 0
+        $tick.IndexOf('BeginInvoke') | Should -BeLessThan $tick.IndexOf('if (-not $report) { return }')
+    }
+    BeforeAll {
+        if ($script:IsWin) { Add-Type -AssemblyName WindowsBase }
+        foreach ($t in @(Import-FunctionFromFile -Path (Join-Path $script:SrcPath 'App.ps1') -Name 'Update-TaskEngineTick')) {
+            . ([scriptblock]::Create($t))
+        }
+        function Write-UILog { param($Message, $Level, [switch]$NoFile) }
+        function Write-ToolkitErrorLog { param($ErrorRecord, $Context, $Level) throw "tick : $ErrorRecord" }
+    }
+    It 'est postee meme quand le tick se termine tot (tache toujours en cours)' -Skip:(-not $script:IsWin) {
+        $disp = [pscustomobject]@{ Calls = [System.Collections.Generic.List[object]]::new() }
+        $disp | Add-Member ScriptMethod BeginInvoke { param($p, $a) $this.Calls.Add($a) } -Force
+        $script:Window = [pscustomobject]@{ Dispatcher = $disp }
+        $sync = New-ToolkitTaskSync
+        $sync.UiRequest = @{ Id = 1; Command = 'Show-ExportColumnSelector'; Arguments = @{} }
+        # Moteur "en cours" sans fin de tache : Receive-ToolkitTaskEngine renvoie $null -> return
+        $script:TaskEngine = @{ Sync = $sync; Phase = 'Running'; Task = $null; Ps = $null; Handle = $null }
+        $script:InTaskTick = $false; $script:UiRequestBusy = $false; $script:UiRequestPosted = $false
+        $script:PendingUiRequest = $null
+        Update-TaskEngineTick
+        $disp.Calls.Count | Should -Be 1
+        $script:PendingUiRequest.Id | Should -Be 1
+        $sync.UiRequest | Should -BeNullOrEmpty
+        Update-TaskEngineTick                      # pas de double ouverture
+        $disp.Calls.Count | Should -Be 1
+    }
+}
+
 Describe 'Etat temps reel avec un module ancien' {
     It 'previent dans le journal si Get-ItemState ne connait pas -Timeout' {
         (Get-Content (Join-Path $script:SrcPath 'Actions\Get-DashboardData.ps1') -Raw) | Should -Match 'DB_OldItemStateModule'
