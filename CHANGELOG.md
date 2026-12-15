@@ -1,5 +1,11 @@
 ﻿# Release Notes
 
+## v5.5.1
+> Inventaire Excel beaucoup plus rapide, et le fichier Excel est de nouveau créé sur un poste sans Excel.
+
+- Inventaire : les colonnes de base (nom, fabricant, modèle, IP, MAC, firmware, serveur, utilisateur, mot de passe) sont lues directement, plusieurs boîtiers à la fois, avec une ligne de progression « Lecture des boîtiers : X / Y ». Avant, l'outil passait par une fonction du module Milestone qui chargeait toute la configuration et lisait les flux caméra par caméra : 4 minutes pour 439 caméras. L'ancienne méthode reste en secours.
+- Corrigé : sur un poste sans Excel, le fichier .xlsx n'était pas créé (« aucun fichier de module valide ») : le module ImportExcel fourni avec l'outil était désigné par son dossier de version au lieu de son manifeste. Concerne l'inventaire, « Contenu des groupes » et « Exporter la liste » de la page Caméras.
+
 ## v5.5.0
 > Carte « Matériel » par modèle, fiche caméra avec IP / modèle / MAC, et mise à jour directe depuis l'outil.
 

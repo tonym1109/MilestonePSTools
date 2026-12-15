@@ -482,12 +482,9 @@ function Get-CameraGroupHardwareMap {
 function Get-CameraGroupExcelModulePath {
     # Chemin d'import d'ImportExcel (module charge, sinon installe) ; '' si absent.
     # Pas de telechargement ici : le CSV contient deja toutes les donnees.
-    $m = Get-Module -Name ImportExcel | Select-Object -First 1
-    if (-not $m) { $m = Get-Module -ListAvailable -Name ImportExcel | Sort-Object Version -Descending | Select-Object -First 1 }
-    if (-not $m) { return '' }
-    $psd1 = Join-Path $m.ModuleBase 'ImportExcel.psd1'
-    if (Test-Path -LiteralPath $psd1) { return $psd1 }
-    return "$($m.ModuleBase)"
+    $p = Get-ToolkitImportExcelPath
+    if ($p) { return $p }
+    return ''
 }
 
 function Export-CameraGroupContentExcel {
