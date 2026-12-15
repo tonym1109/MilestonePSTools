@@ -396,7 +396,7 @@ function Update-HomeHeader {
     # Titre de l'accueil : nom du serveur ; sous-titre : taille du parc si deja analyse
     $C.TxtSiteTitle.Text = if ($script:ServerName) { $script:ServerName } else { $script:T.MW_AppTitle }
     $sum = $script:DashboardSummary
-    $C.TxtSiteSub.Text = if ($sum) { $script:T.HM_SiteSub -f $sum.Cameras.Total, $sum.RecordingServers }
+    $C.TxtSiteSub.Text = if ($sum) { $script:T.HM_SiteSub -f $sum.Cameras.Enabled, $sum.RecordingServers }
                          elseif ($script:IsConnected -and $script:ServerName) { $script:T.HM_SiteSubNone -f $script:ServerName }
                          else { '' }
 }
@@ -1163,6 +1163,17 @@ function Update-TaskEngineTick {
             $script:PendingUiRequest = $sync.UiRequest
             $sync.UiRequest = $null
         }
+        # Fenetre de choix : ouverte APRES ce tick, par un message separe (BeginInvoke).
+        # - une minuterie WPF n'est rearmee qu'a la fin de son traitement : ouvrir une
+        #   fenetre modale ici l'aurait arretee tant que la fenetre restait ouverte ;
+        # - poste ICI (et non apres le try) : les "return" plus bas sortent de la fonction
+        #   sans passer par le code place apres le bloc try/finally (bug v5.4.1-5.4.2 :
+        #   la fenetre ne s'ouvrait jamais).
+        if ($script:PendingUiRequest -and -not $script:UiRequestPosted) {
+            $script:UiRequestPosted = $true
+            $script:Window.Dispatcher.BeginInvoke([System.Windows.Threading.DispatcherPriority]::Normal,
+                [Action]{ Invoke-PendingUiRequest }) | Out-Null
+        }
 
         $running = $engine.Task
         if ($running -and $engine.Phase -eq 'Running') {
@@ -1207,14 +1218,6 @@ function Update-TaskEngineTick {
     }
     catch { Write-ToolkitErrorLog $_ -Context 'Minuterie des taches' }
     finally { $script:InTaskTick = $false }
-    # Fenetre de choix : ouverte APRES ce tick, par un message separe (BeginInvoke).
-    # Une minuterie WPF n'est rearmee qu'a la fin de son traitement : ouvrir une fenetre
-    # modale ici l'aurait arretee tant que la fenetre restait ouverte.
-    if ($script:PendingUiRequest -and -not $script:UiRequestPosted) {
-        $script:UiRequestPosted = $true
-        $script:Window.Dispatcher.BeginInvoke([System.Windows.Threading.DispatcherPriority]::Normal,
-            [Action]{ Invoke-PendingUiRequest }) | Out-Null
-    }
 }
 
 function Invoke-PendingUiRequest {
