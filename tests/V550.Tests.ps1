@@ -1,4 +1,4 @@
-# Tests v5.5.0 : carte "Materiel" (statistiques par modele), adresse MAC, export de la
+﻿# Tests v5.5.0 : carte "Materiel" (statistiques par modele), adresse MAC, export de la
 # liste des cameras, retrait de "Etat cameras", installation directe des mises a jour.
 
 BeforeAll {
@@ -201,9 +201,13 @@ Describe 'Mise a jour directe : application' {
     It 'apres un echec, le bandeau repasse au lien de telechargement' {
         $script:App | Should -Match '\$script:UpdateInstallFailed = \$true'
     }
-    It 'le script de publication cree la release avec l empreinte' {
-        $sh = Get-Content (Join-Path $script:SrcPath '..\tools\Publish-ToMain.sh') -Raw
-        $sh | Should -Match 'repos/\$REPO/releases'
-        $sh | Should -Match 'sha256: %s'
+    It 'publication : le tag declenche la release et son empreinte (workflow publie sur main)' {
+        $root = Join-Path $script:SrcPath '..'
+        (Get-Content (Join-Path $root 'tools\Publish-ToMain.sh') -Raw) | Should -Match 'refs/tags/\$tag'
+        $wf = Get-Content (Join-Path $root '.github\workflows\release-sha256.yml') -Raw
+        $wf | Should -Match "tags: \['v\*'\]"
+        $wf | Should -Match 'gh release create'
+        $wf | Should -Match 'sha256: %s'
+        (Get-Content (Join-Path $root 'release-files.txt') -Raw) | Should -Match '(?m)^\.github/workflows/release-sha256\.yml'
     }
 }

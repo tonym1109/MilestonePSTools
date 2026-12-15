@@ -46,41 +46,18 @@ done
 TREE=$(git write-tree)
 unset GIT_INDEX_FILE
 
-# Release GitHub "v<version>" (installation directe depuis l'application) :
-#   - tag sur le commit de main ;
-#   - notes = section de la version dans CHANGELOG.md + "sha256: <empreinte du zipball>".
-# Le workflow release-sha256.yml ne peut pas le faire : il n'existe que sur la branche
-# de developpement, et GitHub lance le workflow du commit tague (celui de main).
-REPO=$(git remote get-url origin | sed -E 's#.*github\.com[:/]+##; s#\.git$##; s#^git/##')
-case "$REPO" in */*) ;; *) REPO=tonym1109/MilestonePSTools ;; esac
+# Release GitHub "v<version>" (installation directe depuis l'application) : on pousse
+# seulement le TAG sur le commit de main. Le workflow .github/workflows/release-sha256.yml
+# (publie lui aussi sur main) cree alors la release avec les notes du CHANGELOG et
+# ajoute l'empreinte "sha256: ..." de l'archive que l'application telechargera.
 publish_release() {
   local commit=$1 tag="v$VERSION"
-  if gh api "repos/$REPO/releases/tags/$tag" >/dev/null 2>&1; then
-    echo "Release $tag deja presente : rien a faire."; return 0
+  if git ls-remote --exit-code --tags origin "refs/tags/$tag" >/dev/null 2>&1; then
+    echo "Tag $tag deja present : rien a faire."; return 0
   fi
-  local notes
-  notes=$(git show "$commit:CHANGELOG.md" | awk -v v="$VERSION" '
-    /^## / { if (found) exit; h=$0; sub(/[ \t\r]+$/, "", h); if (h == "## v" v || h == "## " v) { found=1; next } }
-    found { print }')
-  [ -n "$notes" ] || notes="Version $VERSION"
-  if [ "${DRY_RUN:-0}" = 1 ]; then
-    echo "DRY_RUN : release $tag non creee. Notes :"; printf '%s\n' "$notes" | head -20; return 0
-  fi
-  gh api "repos/$REPO/releases" -f tag_name="$tag" -f target_commitish="$commit" \
-    -f name="Milestone Toolkit $VERSION" -f body="$notes" >/dev/null
-  # Empreinte de l'archive EXACTE que l'application telechargera (zipball du tag)
-  local tmp hash id
-  tmp=$(mktemp)
-  for i in 1 2 3 4 5; do
-    # Sans authentification, comme l'application (depot public)
-    if curl -fsSL "https://api.github.com/repos/$REPO/zipball/$tag" -o "$tmp"; then break; fi
-    sleep $((i * 3))
-  done
-  [ -s "$tmp" ] || { rm -f "$tmp"; echo "Archive $tag introuvable : empreinte non ajoutee (l'application proposera le lien seul)." >&2; return 1; }
-  hash=$(sha256sum "$tmp" | cut -d' ' -f1); rm -f "$tmp"
-  id=$(gh api "repos/$REPO/releases/tags/$tag" -q .id)
-  gh api -X PATCH "repos/$REPO/releases/$id" -f body="$(printf '%s\n\nsha256: %s\n' "$notes" "$hash")" >/dev/null
-  echo "Release $tag creee (sha256: $hash)."
+  if [ "${DRY_RUN:-0}" = 1 ]; then echo "DRY_RUN : tag $tag non pousse."; return 0; fi
+  git push origin "$commit:refs/tags/$tag"
+  echo "Tag $tag pousse : le workflow GitHub cree la release et son empreinte."
 }
 
 if [ "$TREE" = "$(git rev-parse "$OLD_MAIN^{tree}")" ]; then

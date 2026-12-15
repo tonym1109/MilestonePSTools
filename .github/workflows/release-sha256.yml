@@ -1,71 +1,73 @@
-name: Injecter le SHA256 dans les notes de release
+name: Release et empreinte SHA256
 
-# A chaque release publiee, calcule le SHA256 de l'archive source et l'ajoute
-# automatiquement dans les notes sous forme "sha256: <hash>".
-# L'application verifie ce hash au telechargement de la mise a jour.
-# 100% automatique : aucune action manuelle requise.
-# Le declenchement manuel (workflow_dispatch) permet de (re)traiter un tag existant.
+# Mise a jour directe de Milestone Toolkit : l'application telecharge l'archive de la
+# release "v<version>" et verifie son empreinte "sha256: <hash>" lue dans les notes.
+#
+# - push d'un tag v* (tools/Publish-ToMain.sh) : cree la release (notes = section du
+#   CHANGELOG) puis ajoute l'empreinte de l'archive ;
+# - release publiee ou modifiee a la main : ajoute l'empreinte si elle manque ;
+# - declenchement manuel : (re)traite un tag existant.
+# Ce fichier est aussi publie sur main : GitHub lance le workflow du commit tague.
 
 on:
+  push:
+    tags: ['v*']
   release:
     types: [published, edited]
   workflow_dispatch:
     inputs:
       tag:
-        description: "Tag de la release a traiter (ex: 4.9.8)"
+        description: "Tag de la release a traiter (ex: v5.5.0)"
         required: true
 
 permissions:
   contents: write
 
 jobs:
-  sha256:
+  release:
     runs-on: ubuntu-latest
+    env:
+      GH_TOKEN: ${{ github.token }}
+      REPO: ${{ github.repository }}
+      TAG: ${{ github.event.release.tag_name || github.event.inputs.tag || github.ref_name }}
     steps:
       - name: Verifier que src/Version.ps1 correspond au tag
-        env:
-          GH_TOKEN: ${{ github.token }}
-          TAG: ${{ github.event.release.tag_name || github.event.inputs.tag }}
-          REPO: ${{ github.repository }}
         run: |
           set -euo pipefail
           RAW=$(gh api "repos/$REPO/contents/src/Version.ps1?ref=$TAG" -q .content | base64 -d)
           VER=$(printf '%s' "$RAW" | grep -oE "[0-9]+\.[0-9]+\.[0-9]+" | head -n1)
-          CLEAN_TAG="${TAG#v}"
-          echo "Version.ps1 = $VER | tag = $CLEAN_TAG"
-          if [ "$VER" != "$CLEAN_TAG" ]; then
-            echo "::error::src/Version.ps1 ($VER) ne correspond pas au tag ($CLEAN_TAG). L'auto-updater comparerait des versions incoherentes."
+          echo "Version.ps1 = $VER | tag = $TAG"
+          if [ "$VER" != "${TAG#v}" ]; then
+            echo "::error::src/Version.ps1 ($VER) ne correspond pas au tag ($TAG)."
             exit 1
           fi
 
-      - name: Calculer et injecter le SHA256
-        env:
-          GH_TOKEN: ${{ github.token }}
-          TAG: ${{ github.event.release.tag_name || github.event.inputs.tag }}
-          REPO: ${{ github.repository }}
+      - name: Creer la release (notes du CHANGELOG)
+        if: github.event_name == 'push'
         run: |
           set -euo pipefail
-          echo "Traitement du tag: $TAG"
-
-          # Recupere les notes actuelles
-          BODY=$(gh release view "$TAG" --repo "$REPO" --json body -q .body)
-
-          # Si un hash est deja present, on ne fait rien (evite une boucle sur "edited")
-          if printf '%s' "$BODY" | grep -qiE '^[[:space:]]*sha256[[:space:]]*[:=]'; then
-            echo "SHA256 deja present dans les notes, rien a faire."
-            exit 0
+          if gh release view "$TAG" --repo "$REPO" >/dev/null 2>&1; then
+            echo "Release $TAG deja presente."; exit 0
           fi
+          VER="${TAG#v}"
+          gh api "repos/$REPO/contents/CHANGELOG.md?ref=$TAG" -q .content | base64 -d > changelog.md
+          awk -v v="$VER" '/^## / { if (found) exit; h=$0; sub(/[ \t\r]+$/, "", h); if (h == "## v" v || h == "## " v) { found=1; next } } found { print }' changelog.md > notes.md
+          [ -s notes.md ] || echo "Version $VER" > notes.md
+          gh release create "$TAG" --repo "$REPO" --title "Milestone Toolkit $VER" --notes-file notes.md --verify-tag
 
-          # Telecharge l'archive source EXACTE que l'application ira chercher (zipball_url)
-          curl -sSL \
-            -H "Authorization: Bearer $GH_TOKEN" \
-            -H "Accept: application/vnd.github+json" \
-            "https://api.github.com/repos/$REPO/zipball/$TAG" -o release.zip
-
+      - name: Calculer et injecter le SHA256
+        run: |
+          set -euo pipefail
+          BODY=$(gh release view "$TAG" --repo "$REPO" --json body -q .body)
+          if printf '%s' "$BODY" | grep -qiE '^[[:space:]]*sha256[[:space:]]*[:=]'; then
+            echo "SHA256 deja present dans les notes, rien a faire."; exit 0
+          fi
+          # Archive EXACTE que l'application telecharge (zipball du tag, sans authentification)
+          for i in 1 2 3 4 5; do
+            curl -fsSL "https://api.github.com/repos/$REPO/zipball/$TAG" -o release.zip && break
+            sleep $((i * 5))
+          done
           HASH=$(sha256sum release.zip | cut -d' ' -f1)
           echo "SHA256 = $HASH"
-
-          # Ajoute la ligne a la fin des notes existantes
-          NEWBODY=$(printf '%s\n\nsha256: %s\n' "$BODY" "$HASH")
-          gh release edit "$TAG" --repo "$REPO" --notes "$NEWBODY"
-          echo "Notes de release mises a jour."
+          printf '%s\n\nsha256: %s\n' "$BODY" "$HASH" > body.md
+          gh release edit "$TAG" --repo "$REPO" --notes-file body.md

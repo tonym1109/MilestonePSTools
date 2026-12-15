@@ -1,7 +1,7 @@
-# Liste blanche des fichiers publies sur la branche "main" (version livrable).
+﻿# Liste blanche des fichiers publies sur la branche "main" (version livrable).
 # Une ligne = un fichier ou un dossier (chemin depuis la racine du depot).
 # Tout ce qui n'est pas liste reste uniquement sur la branche de developpement
-# (tests/, docs/, tools/, .github/workflows/, ce fichier...).
+# (tests/, docs/, tools/, les autres workflows, ce fichier...).
 # Utilise par tools/Publish-ToMain.sh.
 
 Demarrer Milestone Toolkit.bat
@@ -13,3 +13,5 @@ CHANGELOG.md
 LICENSE
 .gitignore
 .github/ISSUE_TEMPLATE/
+# Workflow de release : GitHub lance celui du commit tague (sur main)
+.github/workflows/release-sha256.yml
