@@ -60,6 +60,7 @@ function Get-DefaultSettings {
         dashboard       = [ordered]@{
             refreshOnStart       = $false  # L'analyse de sante se lance a la demande (bouton Actualiser)
             includeRetention     = $false  # Analyse de retention (plus lente sur gros parcs)
+            includeMac           = $true   # Adresses MAC des boitiers (un appel par boitier, en parallele)
             licenseWarningDays   = 30
             retentionWarningDays = 7
         }
@@ -263,6 +264,7 @@ function Test-ToolkitSettings {
 
     $s.dashboard.refreshOnStart       = ConvertTo-SafeBool $s.dashboard.refreshOnStart   $d.dashboard.refreshOnStart
     $s.dashboard.includeRetention     = ConvertTo-SafeBool $s.dashboard.includeRetention $d.dashboard.includeRetention
+    $s.dashboard.includeMac           = ConvertTo-SafeBool $s.dashboard.includeMac $d.dashboard.includeMac
     $s.dashboard.licenseWarningDays   = ConvertTo-SafeInt $s.dashboard.licenseWarningDays   $d.dashboard.licenseWarningDays   1 365
     $s.dashboard.retentionWarningDays = ConvertTo-SafeInt $s.dashboard.retentionWarningDays $d.dashboard.retentionWarningDays 1 3650
 

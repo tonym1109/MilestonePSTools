@@ -66,6 +66,8 @@ function Get-CameraViewRows {
             Model          = "$($cam.Model)"
             Server         = "$($cam.RecordingServer)"
             Address        = "$($cam.Address)"
+            Mac            = $(if ($cam.PSObject.Properties['Mac']) { "$($cam.Mac)" } else { '' })
+            HardwareName   = $(if ($cam.PSObject.Properties['HardwareName']) { "$($cam.HardwareName)" } else { '' })
             RetentionDays  = $days
             RetentionText  = if ($null -ne $days) { "$days j" } else { '-' }
             FirstRecording = $first
@@ -78,8 +80,8 @@ function Get-CameraViewRows {
 function Select-CameraViewRows {
     <#
     .SYNOPSIS
-        Filtre les lignes : Filter = All / Offline / Disabled ; Text = recherche libre
-        (sans casse) dans le nom, le modele, l'adresse IP et le serveur.
+        Filtre les lignes : Filter = All (cameras ACTIVES) / Offline / Disabled ; Text =
+        recherche libre (sans casse) dans le nom, le modele, l'adresse IP, la MAC et le serveur.
     #>
     param(
         [AllowNull()] [object[]]$Rows,
@@ -92,12 +94,13 @@ function Select-CameraViewRows {
         $okState = switch ($Filter) {
             'Offline'  { $row.StateKey -eq 'Offline' }
             'Disabled' { $row.StateKey -eq 'Disabled' }
-            default    { $true }
+            default    { $row.StateKey -ne 'Disabled' }
         }
         $okState -and ($needle -eq '' -or
             $row.Name.IndexOf($needle, [StringComparison]::OrdinalIgnoreCase) -ge 0 -or
             $row.Model.IndexOf($needle, [StringComparison]::OrdinalIgnoreCase) -ge 0 -or
             $row.Address.IndexOf($needle, [StringComparison]::OrdinalIgnoreCase) -ge 0 -or
+            "$($row.Mac)".IndexOf($needle, [StringComparison]::OrdinalIgnoreCase) -ge 0 -or
             $row.Server.IndexOf($needle, [StringComparison]::OrdinalIgnoreCase) -ge 0)
     })
 }
@@ -107,8 +110,29 @@ function Get-CameraViewCounts {
     param([AllowNull()] [object[]]$Rows)
     $all = @($Rows | Where-Object { $_ })
     [pscustomobject]@{
-        All      = $all.Count
+        All      = @($all | Where-Object StateKey -ne 'Disabled').Count
         Offline  = @($all | Where-Object StateKey -eq 'Offline').Count
         Disabled = @($all | Where-Object StateKey -eq 'Disabled').Count
+    }
+}
+
+function ConvertTo-CameraExportRows {
+    <#
+    .SYNOPSIS
+        Pure : lignes du CSV "Exporter la liste" (page Cameras), en-tetes traduits.
+    #>
+    param([AllowNull()] [object[]]$Rows, [hashtable]$Strings = @{})
+    $h = { param($k, $d) if ($Strings[$k]) { $Strings[$k] } else { $d } }
+    foreach ($r in @($Rows | Where-Object { $_ })) {
+        $o = [ordered]@{}
+        $o[(& $h 'CV_ColName' 'Camera')]          = $r.Name
+        $o[(& $h 'CV_ColState' 'Etat')]           = $r.StateText
+        $o[(& $h 'CV_ColModel' 'Modele')]         = $r.Model
+        $o[(& $h 'CV_Address' 'Adresse IP')]      = $r.Address
+        $o[(& $h 'CV_Mac' 'Adresse MAC')]         = $r.Mac
+        $o[(& $h 'CV_Hardware' 'Boitier')]        = $r.HardwareName
+        $o[(& $h 'CV_ColServer' 'Serveur')]       = $r.Server
+        $o[(& $h 'CV_ColRetention' 'Retention')]  = if ($null -ne $r.RetentionDays) { $r.RetentionDays } else { '' }
+        [pscustomobject]$o
     }
 }

@@ -1,5 +1,26 @@
 ﻿# Release Notes
 
+## v5.5.0
+> Carte « Matériel » par modèle, fiche caméra avec IP / modèle / MAC, et mise à jour directe depuis l'outil.
+
+### Accueil
+- Nouvelle carte **Matériel** : nombre de boîtiers actifs et de modèles. Un clic ouvre le détail par modèle (boîtiers, caméras actives, hors ligne, serveurs) avec un lien « Voir les caméras » qui filtre la page Caméras sur ce modèle.
+- Le rapport HTML de l'analyse contient la même section « Matériel par modèle ».
+- L'analyse lit l'**adresse MAC** de chaque boîtier actif (plusieurs à la fois). Case « Adresses MAC » à côté de « Rétention » pour une analyse plus rapide sans les MAC.
+
+### Page Caméras
+- Seules les caméras **actives** sont affichées par défaut (filtre « Actives ») ; les désactivées restent dans leur filtre.
+- Nouvelle colonne **Adresse IP**. La fiche de la caméra sélectionnée montre l'adresse MAC et le nom du boîtier, avec un bouton **Copier** (pratique pour un ticket ou le service réseau).
+- Bouton **Exporter la liste** (CSV + Excel) : caméras affichées, filtre et recherche appliqués.
+
+### Actions
+- Retrait de « État caméras » : il faisait doublon avec l'analyse (même source). « État détaillé » reste et sa description dit ce qu'il apporte en plus.
+
+### Mise à jour directe
+- Quand une nouvelle version est publiée, le bouton devient **« Installer la version X »**. Après confirmation, l'outil télécharge la mise à jour, vérifie son empreinte SHA256, se ferme, remplace ses fichiers et redémarre. Paramètres (UserData), journaux et exports sont conservés.
+- Refusée tant qu'une action est en cours. En cas d'échec, l'ancienne version est restaurée, un message l'explique au lancement suivant et le lien de téléchargement reste disponible.
+- Les PC en 5.4.x doivent installer cette version 5.5.0 à la main une dernière fois.
+
 ## v5.4.3
 > Correctif : les fenêtres de choix s'ouvrent de nouveau.
 

@@ -222,6 +222,58 @@ function Get-LicenseHealthInfo {
     }
 }
 
+function Get-HardwareStats {
+    <#
+    .SYNOPSIS
+        Pure : boitiers (materiel) et statistiques par modele, pour la carte "Materiel".
+        Seuls les boitiers ACTIFS et leurs cameras actives sont comptes par modele.
+    .PARAMETER Data
+        Hardware : @{ Id; Name; Enabled; Model; Address; Server; Mac }
+        Cameras  : @{ Id; Enabled; HardwareId }
+    .PARAMETER StateById
+        Etat temps reel par Id de camera (minuscules) : 'Responding' = en ligne.
+    .OUTPUTS
+        @{ Total; Enabled; Disabled; ModelCount; Models = @{ Model; Hardware; Cameras;
+           Online; Offline; Unknown; Servers } (du plus repandu au moins repandu) }
+    #>
+    param([Parameter(Mandatory)] $Data, [hashtable]$StateById = @{})
+    $all = @($Data.Hardware | Where-Object { $_ })
+    $enabledHw = @($all | Where-Object { $_.Enabled })
+    $camsByHw = @{}
+    foreach ($c in @($Data.Cameras | Where-Object { $_ -and $_.Enabled -and $_.HardwareId })) {
+        $k = "$($c.HardwareId)".ToLowerInvariant()
+        if (-not $camsByHw.ContainsKey($k)) { $camsByHw[$k] = [System.Collections.Generic.List[object]]::new() }
+        $camsByHw[$k].Add($c)
+    }
+    $models = foreach ($g in @($enabledHw | Group-Object { if ("$($_.Model)".Trim()) { "$($_.Model)".Trim() } else { '?' } })) {
+        $cams = @(foreach ($h in $g.Group) { $list = $camsByHw["$($h.Id)".ToLowerInvariant()]; if ($list) { $list } })
+        $on = 0; $off = 0; $unk = 0
+        foreach ($c in $cams) {
+            $k = "$($c.Id)".ToLowerInvariant()
+            if (-not $StateById.ContainsKey($k)) { $unk++ }
+            elseif ($StateById[$k] -eq 'Responding') { $on++ }
+            else { $off++ }
+        }
+        [pscustomobject]@{
+            Model    = $g.Name
+            Hardware = $g.Count
+            Cameras  = $cams.Count
+            Online   = $on
+            Offline  = $off
+            Unknown  = $unk
+            Servers  = @($g.Group | ForEach-Object { "$($_.Server)" } | Where-Object { $_ } | Sort-Object -Unique)
+        }
+    }
+    $sorted = @($models | Sort-Object @{ Expression = 'Hardware'; Descending = $true }, Model)
+    [pscustomobject]@{
+        Total      = $all.Count
+        Enabled    = $enabledHw.Count
+        Disabled   = $all.Count - $enabledHw.Count
+        ModelCount = $sorted.Count
+        Models     = $sorted
+    }
+}
+
 function Get-HealthSummary {
     <#
     .PARAMETER Data
@@ -411,6 +463,7 @@ function Get-HealthSummary {
             Unknown  = $unknown
         }
         RecordingServers = @($Data.RecordingServers | Where-Object { $_ }).Count
+        Hardware         = $(if ($Data.PSObject.Properties['Hardware']) { Get-HardwareStats -Data $Data -StateById $stateById } else { $null })
         Recorders        = $recorders
         RecordersOffline = @($recorders | Where-Object { $_.State -eq 'Offline' }).Count
         LicenseInfo      = $licenseInfo
@@ -569,6 +622,18 @@ function ConvertTo-HealthReportHtml {
             $hw  = if ($null -ne $r.HardwareCount) { "$($r.HardwareCount)" } else { '-' }
             $ret = if ($null -ne $r.MinRetentionDays) { "$($r.MinRetentionDays) j" } else { '-' }
             [void]$sb.Append("<tr><td><b>$(& $e $r.Name)</b><br><span style='color:#6b7280'>$(& $e $r.HostName)</span></td><td style='color:$($stateColor[$r.State]);font-weight:600'>$(& $e $Strings["HS_SrvState_$($r.State)"])</td><td>$($r.CamerasOnline) / $($r.CamerasEnabled)</td><td>$hw</td><td>$stores</td><td>$ret</td></tr>`n")
+        }
+        [void]$sb.Append("</table>`n")
+    }
+
+    # ------------------------------------------------------------- materiel par modele
+    $hwStats = if ($Summary.PSObject.Properties['Hardware']) { $Summary.Hardware } else { $null }
+    if ($hwStats -and @($hwStats.Models).Count) {
+        [void]$sb.Append("<h2>$(& $e $Strings.HS_SectionHardware)</h2>`n<p>$(& $e ($Strings.HS_HardwareSummary -f $hwStats.Enabled, $hwStats.ModelCount, $hwStats.Disabled))</p>`n")
+        [void]$sb.Append("<table><tr><th>$(& $e $Strings.HS_ColModel)</th><th>$(& $e $Strings.HS_ColHardware)</th><th>$(& $e $Strings.HS_ColCameras)</th><th>$(& $e $Strings.HS_ColOffline)</th><th>$(& $e $Strings.HS_ColServer)</th></tr>`n")
+        foreach ($m in $hwStats.Models) {
+            $offCol = if ($m.Offline -gt 0) { '#c62828' } else { 'inherit' }
+            [void]$sb.Append("<tr><td>$(& $e $m.Model)</td><td>$($m.Hardware)</td><td>$($m.Online) / $($m.Cameras)</td><td style='color:$offCol'>$($m.Offline)</td><td>$(& $e ($m.Servers -join ', '))</td></tr>`n")
         }
         [void]$sb.Append("</table>`n")
     }
