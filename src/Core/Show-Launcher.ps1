@@ -327,8 +327,10 @@ function Set-LauncherState {
     $c.TxtFooterStatus.Text    = $script:T.LN_ChecksDone
 
     $s = $script:_LN.Settings
-    $c.CboServer.ItemsSource = [string[]]@($s.recentServers)
-    $c.CboServer.Text        = if ($s.lastServer) { $s.lastServer } elseif (@($s.recentServers).Count -gt 0) { @($s.recentServers)[0] } else { '' }
+    # Serveurs de l'outil + historique du profil Windows, "localhost" a defaut
+    $choice = Get-LauncherServerChoice -LastServer $s.lastServer -Recent $s.recentServers -Shared (Read-SharedServerHistory)
+    $c.CboServer.ItemsSource = $choice.Items
+    $c.CboServer.Text        = $choice.Text
     switch ($s.authMode) {
         'windowsOther' { $c.RbWindowsOther.IsChecked = $true }
         'basic'        { $c.RbBasic.IsChecked = $true }
@@ -345,7 +347,8 @@ function Set-LauncherState {
     # courant (aucun mot de passe n'est memorise).
     if (-not $script:_LN.AutoTried -and $s.autoConnect -and $s.lastServer -and $s.authMode -eq 'windows') {
         $script:_LN.AutoTried = $true
-        $script:_LN.AutoLeft  = 3
+        # Court : on peut toujours se deconnecter ensuite pour changer de serveur
+        $script:_LN.AutoLeft  = 1
         $c.BrdAutoConnect.Visibility = 'Visible'
         $c.TxtAutoConnect.Text = Get-LauncherText 'LN_AutoIn' @($s.lastServer, $script:_LN.AutoLeft)
         $script:_LN.AutoTimer = [System.Windows.Threading.DispatcherTimer]::new()
@@ -404,9 +407,12 @@ function Complete-LauncherConnection {
     param([string]$Server, [hashtable]$Info, [bool]$FromMilestoneDialog)
     $c = $script:_LN.C
     $s = $script:_LN.Settings
-    if (-not $FromMilestoneDialog -and $Server) {
+    if ($Server) {
         $s.recentServers = @(Add-RecentServer -Recent $s.recentServers -Server $Server)
         $s.lastServer    = $Server
+        Save-SharedServerHistory -Server $Server
+    }
+    if (-not $FromMilestoneDialog -and $Server) {
         $s.authMode      = $script:_LN.AuthMode
         if ($script:_LN.AuthMode -ne 'windows') { $s.lastUser = $c.TxtUser.Text.Trim() }
     }
@@ -477,7 +483,14 @@ function Invoke-LauncherMilestoneDialog {
             $info.ServerName = "$($ms.Name)"; $info.Version = "$($ms.Version)"
         }
         catch { Write-ToolkitErrorLog $_ -Context 'Lecture du serveur de gestion' -Level 'WARN' }
-        Complete-LauncherConnection -Server '' -Info $info -FromMilestoneDialog $true
+        # Le dialogue Milestone garde son propre historique : on retient aussi le serveur choisi
+        $server = ''
+        try {
+            $login = Get-LoginSettings -ErrorAction Stop | Select-Object -First 1
+            if ($login) { $server = ConvertFrom-LoginUri -Uri $login.Uri }
+        }
+        catch { Write-ToolkitErrorLog $_ -Context 'Lecture du serveur choisi dans le dialogue Milestone' -Level 'WARN' }
+        Complete-LauncherConnection -Server $server -Info $info -FromMilestoneDialog $true
     }
     catch {
         Write-ToolkitErrorLog $_ -Context 'Connexion au serveur Milestone (dialogue Milestone)'
