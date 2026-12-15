@@ -3,14 +3,16 @@ name: Release et empreinte SHA256
 # Mise a jour directe de Milestone Toolkit : l'application telecharge l'archive de la
 # release "v<version>" et verifie son empreinte "sha256: <hash>" lue dans les notes.
 #
-# - push d'un tag v* (tools/Publish-ToMain.sh) : cree la release (notes = section du
-#   CHANGELOG) puis ajoute l'empreinte de l'archive ;
+# - publication sur main (tools/Publish-ToMain.sh) ou push d'un tag v* : cree le tag
+#   v<version> (lu dans src/Version.ps1) et la release (notes = section du CHANGELOG)
+#   si elle n'existe pas encore, puis ajoute l'empreinte de l'archive ;
 # - release publiee ou modifiee a la main : ajoute l'empreinte si elle manque ;
 # - declenchement manuel : (re)traite un tag existant.
 # Ce fichier est aussi publie sur main : GitHub lance le workflow du commit tague.
 
 on:
   push:
+    branches: [main]
     tags: ['v*']
   release:
     types: [published, edited]
@@ -31,11 +33,23 @@ jobs:
       REPO: ${{ github.repository }}
       TAG: ${{ github.event.release.tag_name || github.event.inputs.tag || github.ref_name }}
     steps:
+      - name: Determiner le tag (publication sur main)
+        if: github.event_name == 'push' && github.ref_type == 'branch'
+        run: |
+          set -euo pipefail
+          RAW=$(gh api "repos/$REPO/contents/src/Version.ps1?ref=$GITHUB_SHA" -q .content | base64 -d)
+          VER=$(printf '%s' "$RAW" | sed -n "s/^[^#]*AppVersion[[:space:]]*=[[:space:]]*'\([0-9.]*\)'.*/\1/p" | head -n1)
+          [ -n "$VER" ] || { echo "::error::Version introuvable dans src/Version.ps1"; exit 1; }
+          echo "TAG=v$VER" >> "$GITHUB_ENV"
+          echo "Version publiee : $VER"
+
       - name: Verifier que src/Version.ps1 correspond au tag
         run: |
           set -euo pipefail
-          RAW=$(gh api "repos/$REPO/contents/src/Version.ps1?ref=$TAG" -q .content | base64 -d)
-          VER=$(printf '%s' "$RAW" | grep -oE "[0-9]+\.[0-9]+\.[0-9]+" | head -n1)
+          REF="$TAG"
+          if [ "$GITHUB_EVENT_NAME" = push ] && [ "$GITHUB_REF_TYPE" = branch ]; then REF="$GITHUB_SHA"; fi
+          RAW=$(gh api "repos/$REPO/contents/src/Version.ps1?ref=$REF" -q .content | base64 -d)
+          VER=$(printf '%s' "$RAW" | sed -n "s/^[^#]*AppVersion[[:space:]]*=[[:space:]]*'\([0-9.]*\)'.*/\1/p" | head -n1)
           echo "Version.ps1 = $VER | tag = $TAG"
           if [ "$VER" != "${TAG#v}" ]; then
             echo "::error::src/Version.ps1 ($VER) ne correspond pas au tag ($TAG)."
@@ -50,10 +64,15 @@ jobs:
             echo "Release $TAG deja presente."; exit 0
           fi
           VER="${TAG#v}"
-          gh api "repos/$REPO/contents/CHANGELOG.md?ref=$TAG" -q .content | base64 -d > changelog.md
+          gh api "repos/$REPO/contents/CHANGELOG.md?ref=$GITHUB_SHA" -q .content | base64 -d > changelog.md
           awk -v v="$VER" '/^## / { if (found) exit; h=$0; sub(/[ \t\r]+$/, "", h); if (h == "## v" v || h == "## " v) { found=1; next } } found { print }' changelog.md > notes.md
           [ -s notes.md ] || echo "Version $VER" > notes.md
-          gh release create "$TAG" --repo "$REPO" --title "Milestone Toolkit $VER" --notes-file notes.md --verify-tag
+          if [ "$GITHUB_REF_TYPE" = tag ]; then
+            gh release create "$TAG" --repo "$REPO" --title "Milestone Toolkit $VER" --notes-file notes.md --verify-tag
+          else
+            # Le tag n'existe pas encore : il est cree sur le commit publie
+            gh release create "$TAG" --repo "$REPO" --title "Milestone Toolkit $VER" --notes-file notes.md --target "$GITHUB_SHA"
+          fi
 
       - name: Calculer et injecter le SHA256
         run: |
