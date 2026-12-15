@@ -43,7 +43,7 @@ $script:TaskCoreFiles = @(
 $script:ActionFiles = @(
     'Get-SnapshotSelected', 'Get-SnapshotAll', 'Get-PtzPresetSnapshot', 'Export-HardwareReport',
     'Set-CameraGroupByModel', 'New-BulkAlarm', 'Get-RecordingStats', 'Get-LicenseInfo',
-    'Get-CameraStatus', 'Get-PlaybackReport', 'Get-DashboardData',
+    'Get-PlaybackReport', 'Get-DashboardData',
     'Get-CameraGroupContent', 'Get-CameraDetailedStatus', 'Test-RetentionCompliance'
 )
 
@@ -215,8 +215,10 @@ $textKeys = [ordered]@{
     TxtTasksTitle = 'HM_TasksTitle'; TxtTasksHint = 'HM_TasksHint'
     DbTitle = 'DB_Title'; DbIssuesTitle = 'HS_IssuesTitle'; DbPlaceholder = 'HS_NoIssues'; RingSub = 'HM_RingOnline'
     Kpi1Title = 'HS_CardCameras'; Kpi2Title = 'HS_CardOffline'; Kpi3Title = 'HM_KpiLicense'
-    Kpi4Title = 'HS_CardServers'; Kpi5Title = 'HS_CardRetention'
-    Kpi3Hint = 'DB_DetailHint'; Kpi4Hint = 'DB_DetailHint'; DbLicProductsTitle = 'DB_LicProducts'
+    Kpi4Title = 'HS_CardServers'; Kpi5Title = 'HS_CardRetention'; Kpi6Title = 'HS_CardHardware'
+    Kpi3Hint = 'DB_DetailHint'; Kpi4Hint = 'DB_DetailHint'; Kpi6Hint = 'DB_DetailHint'; DbLicProductsTitle = 'DB_LicProducts'
+    DbHwColModel = 'HS_ColModel'; DbHwColHardware = 'HS_ColHardware'; DbHwColCameras = 'HS_ColCameras'; DbHwColOffline = 'HS_ColOffline'
+    LblDetMac = 'CV_Mac'; LblDetHardware = 'CV_Hardware'
     TxtCamTitle = 'CV_Title'; TxtCamEmptyTitle = 'CV_EmptyTitle'; TxtCamEmptyBody = 'CV_EmptyBody'
     TxtCamNoRows = 'CV_NoRows'; TxtDetTitle = 'CV_DetailTitle'; DetEmpty = 'CV_DetailNone'
     LblDetModel = 'CV_ColModel'; LblDetServer = 'CV_ColServer'; LblDetAddress = 'CV_Address'
@@ -235,8 +237,9 @@ foreach ($name in $textKeys.Keys) { $C[$name].Text = $script:T[$textKeys[$name]]
 $contentKeys = [ordered]@{
     BtnChangeServer = 'MW_BtnChangeServer'; BtnUpdateNotes = 'HM_UpdateNotes'; BtnUpdateDownload = 'HM_UpdateDownload'
     BtnAnalyse = 'HM_BtnAnalyse'; BtnCamAnalyse = 'HM_BtnAnalyse'; BtnDbRefresh = 'HM_BtnRerun'; BtnDbReport = 'HM_BtnClientReport'
-    ChkDbRetention = 'DB_ChkRetention'; ChkDbRetention2 = 'DB_ChkRetention'
+    ChkDbRetention = 'DB_ChkRetention'; ChkDbRetention2 = 'DB_ChkRetention'; ChkDbMac = 'DB_ChkMac'; ChkDbMac2 = 'DB_ChkMac'
     BtnCamExport = 'CV_BtnExport'; BtnCamSnapshot = 'CV_BtnSnap'; BtnCamRefresh = 'CV_BtnRefresh'
+    BtnCamCsv = 'CV_BtnCsv'; BtnDetCopy = 'CV_BtnCopy'
     BtnOutputDir = 'MW_BtnOutputDir'; BtnOpenOutput = 'MW_BtnOpenOutput'
     BtnClearLog = 'MW_BtnClearLog'; BtnLogFolder = 'MW_BtnLogFolder'; BtnDiagnostic = 'MW_BtnDiagnostic'
 }
@@ -254,8 +257,11 @@ $C.NavChangesBadge.ToolTip  = $script:T.HM_TagWrite
 $C.CamGrid.Columns[0].Header = $script:T.CV_ColName
 $C.CamGrid.Columns[1].Header = $script:T.CV_ColState
 $C.CamGrid.Columns[2].Header = $script:T.CV_ColModel
-$C.CamGrid.Columns[3].Header = $script:T.CV_ColServer
-$C.CamGrid.Columns[4].Header = $script:T.CV_ColRetention
+$C.CamGrid.Columns[3].Header = $script:T.CV_Address
+$C.CamGrid.Columns[4].Header = $script:T.CV_ColServer
+$C.CamGrid.Columns[5].Header = $script:T.CV_ColRetention
+foreach ($chk in @($C.ChkDbMac, $C.ChkDbMac2)) { $chk.ToolTip = $script:T.DB_ChkMacTip }
+$C.BtnCamCsv.ToolTip = $script:T.CV_BtnCsvTip
 
 # Accessibilite : boutons sans texte et elements de navigation (lus par les lecteurs d'ecran).
 # Noms et aides viennent des fichiers de langue (jamais ecrits en dur dans le XAML).
@@ -268,6 +274,7 @@ Set-AutomationName $C.BtnUpdateClose $script:T.HM_Dismiss
 Set-AutomationName $C.BtnTasksHide   $script:T.TK_BtnHide
 Set-AutomationName $C.BtnDbDetailClose $script:T.DB_DetailClose
 Set-AutomationName $C.BtnKpiServers  $script:T.HS_CardServers $script:T.DB_DetailServersTitle
+Set-AutomationName $C.BtnKpiHardware $script:T.HS_CardHardware $script:T.DB_DetailHardwareTitle
 Set-AutomationName $C.BtnKpiLicenses $script:T.HM_KpiLicense $script:T.DB_DetailLicensesTitle
 $C.BtnDbDetailClose.ToolTip = $script:T.DB_DetailClose
 Set-AutomationName $C.CamFilter      $script:T.CV_FilterHint $script:T.MW_TipSearch
@@ -292,7 +299,6 @@ $script:ActionDefs = @(
     @{ Btn = 'BtnExportHardware';   Txt = 'TxtExportHardware';   Desc = 'DescExportHardware';   Label = 'MW_BtnExportHardware'; Tip = 'TT_ExportHW' }
     @{ Btn = 'BtnGroupByModel';     Txt = 'TxtGroupByModel';     Desc = 'DescGroupByModel';     Label = 'MW_BtnGroupByModel';   Tip = 'TT_GroupModel' }
     @{ Btn = 'BtnAlarms';           Txt = 'TxtAlarms';           Desc = 'DescAlarms';           Label = 'MW_BtnAlarms';         Tip = 'TT_Alarms' }
-    @{ Btn = 'BtnCameraStatus';     Txt = 'TxtCameraStatus';     Desc = 'DescCameraStatus';     Label = 'MW_BtnCameraStatus';   Tip = 'TT_CamStatus' }
     @{ Btn = 'BtnPlaybackReport';   Txt = 'TxtPlaybackReport';   Desc = 'DescPlaybackReport';   Label = 'MW_BtnPlaybackReport'; Tip = 'TT_Playback' }
     @{ Btn = 'BtnRecordingStats';   Txt = 'TxtRecordingStats';   Desc = 'DescRecordingStats';   Label = 'MW_BtnRecordingStats'; Tip = 'TT_RecStats' }
     @{ Btn = 'BtnLicenseInfo';      Txt = 'TxtLicenseInfo';      Desc = 'DescLicenseInfo';      Label = 'MW_BtnLicenseInfo';    Tip = 'TT_License' }
@@ -313,7 +319,6 @@ foreach ($def in $script:ActionDefs) {
 $script:TileDefs = @(
     @{ Tile = 'TileExportHW';      Title = 'MW_BtnExportHardware'; Desc = 'HM_TileExportDesc'; Tip = 'TT_ExportHW';   Write = $false }
     @{ Tile = 'TileSnapshots';     Title = 'HM_TileSnap';          Desc = 'HM_TileSnapDesc';   Tip = 'TT_SnapshotAll'; Write = $false }
-    @{ Tile = 'TileCamStatus';     Title = 'MW_BtnCameraStatus';   Desc = 'HM_TileStatusDesc'; Tip = 'TT_CamStatus';   Write = $false }
     @{ Tile = 'TileReport';        Title = 'HM_BtnClientReport';   Desc = 'HM_TileReportDesc'; Tip = 'DB_NoData';      Write = $false }
     @{ Tile = 'TileGroupByModel';  Title = 'MW_BtnGroupByModel';   Desc = 'HM_TileGroupDesc';  Tip = 'TT_GroupModel';  Write = $true }
     @{ Tile = 'TileAlarms';        Title = 'MW_BtnAlarms';         Desc = 'HM_TileAlarmDesc';  Tip = 'TT_Alarms';      Write = $true }
@@ -375,6 +380,9 @@ function Update-SettingsView {
     $retention = [bool]$script:Settings.dashboard.includeRetention
     $C.ChkDbRetention.IsChecked  = $retention
     $C.ChkDbRetention2.IsChecked = $retention
+    $mac = [bool]$script:Settings.dashboard.includeMac
+    $C.ChkDbMac.IsChecked  = $mac
+    $C.ChkDbMac2.IsChecked = $mac
 }
 
 function Update-ConnectionView {
@@ -1394,11 +1402,11 @@ function Show-NotAnalysed {
 }
 
 # --- Accueil : panneau de detail (serveurs d'enregistrement ou licences)
-$script:DashboardDetailKind = ''   # '', 'Servers' ou 'Licenses'
+$script:DashboardDetailKind = ''   # '', 'Servers', 'Licenses' ou 'Hardware'
 
 function Switch-DashboardDetail {
     # Clic sur une carte : ouvre son detail, ou le referme s'il est deja affiche
-    param([ValidateSet('Servers', 'Licenses', '')] [string]$Kind)
+    param([ValidateSet('Servers', 'Licenses', 'Hardware', '')] [string]$Kind)
     $script:DashboardDetailKind = if ($Kind -and $script:DashboardDetailKind -ne $Kind) { $Kind } else { '' }
     Update-DashboardDetail
 }
@@ -1414,7 +1422,9 @@ function Update-DashboardDetail {
     $C.DbDetailPanel.Visibility    = if ($kind -and $summary) { 'Visible' } else { 'Collapsed' }
     $C.Kpi3Hint.Text = if ($kind -eq 'Licenses') { $script:T.DB_DetailClose } else { $script:T.DB_DetailHint }
     $C.Kpi4Hint.Text = if ($kind -eq 'Servers')  { $script:T.DB_DetailClose } else { $script:T.DB_DetailHint }
+    $C.Kpi6Hint.Text = if ($kind -eq 'Hardware') { $script:T.DB_DetailClose } else { $script:T.DB_DetailHint }
     $C.DbDetailServers.Visibility  = 'Collapsed'
+    $C.DbDetailHardware.Visibility = 'Collapsed'
     $C.DbDetailLicenses.Visibility = 'Collapsed'
     $C.DbDetailEmpty.Visibility    = 'Collapsed'
     if (-not $kind -or -not $summary) { return }
@@ -1453,6 +1463,30 @@ function Update-DashboardDetail {
         $C.DbDetailServers.ItemsSource = $rows
         if ($rows.Count) { $C.DbDetailServers.Visibility = 'Visible' }
         else { $C.DbDetailEmpty.Text = $script:T.DB_NoRecorders; $C.DbDetailEmpty.Visibility = 'Visible' }
+        return
+    }
+
+    if ($kind -eq 'Hardware') {
+        $C.DbDetailTitle.Text = $script:T.DB_DetailHardwareTitle
+        $hw = $summary.Hardware
+        if (-not $hw -or $hw.Total -eq 0) {
+            $C.DbDetailEmpty.Text = $script:T.DB_NoHardware
+            $C.DbDetailEmpty.Visibility = 'Visible'
+            return
+        }
+        $C.DbHwHeader.Text = $script:T.HS_HardwareSummary -f $hw.Enabled, $hw.ModelCount, $hw.Disabled
+        $C.DbHwModels.ItemsSource = @(foreach ($m in @($hw.Models)) {
+            [pscustomobject]@{
+                Model        = $m.Model
+                Hardware     = $m.Hardware
+                CamerasText  = "$($m.Online) / $($m.Cameras)"
+                Offline      = $m.Offline
+                OfflineBrush = Get-DashboardDetailBrush $(if ($m.Offline -gt 0) { 'Bad' } else { 'Muted' })
+                ServersText  = $m.Servers -join ', '
+                LinkText     = $script:T.DB_SeeCameras
+            }
+        })
+        $C.DbDetailHardware.Visibility = 'Visible'
         return
     }
 
@@ -1549,6 +1583,13 @@ function Show-DashboardSummary {
     $srvOff = [int]$Summary.RecordersOffline
     $C.Kpi4Sub.Text   = if ($srvOff -gt 0) { $script:T.DB_Kpi4Offline -f $srvOff } else { '' }
     Set-CardTint $C.Kpi4Card $C.Kpi4Title $C.Kpi4Value ($srvOff -gt 0) $(if ($srvOff -gt 0) { '#A4262C' } else { '' })
+
+    $hw = $Summary.Hardware
+    if ($hw) {
+        $C.Kpi6Value.Text = "$($hw.Enabled)"
+        $C.Kpi6Sub.Text   = $script:T.DB_Kpi6Models -f $hw.ModelCount
+    }
+    else { $C.Kpi6Value.Text = '-'; $C.Kpi6Sub.Text = '' }
 
     # Panneau de detail : rafraichi s'il est ouvert (nouvelle analyse)
     if ($script:DashboardDetailKind) { Update-DashboardDetail }
@@ -1651,6 +1692,8 @@ function Update-CameraDetail {
     $C.DetModel.Text     = if ($row.Model)   { $row.Model }   else { $dash }
     $C.DetServer.Text    = if ($row.Server)  { $row.Server }  else { $dash }
     $C.DetAddress.Text   = if ($row.Address) { $row.Address } else { $dash }
+    $C.DetMac.Text       = if ($row.Mac) { $row.Mac } else { $dash }
+    $C.DetHardware.Text  = if ($row.HardwareName) { $row.HardwareName } else { $dash }
     $C.DetRetention.Text = $row.RetentionText
     $C.DetFirst.Text     = if ($row.FirstRecording) { $row.FirstRecording.ToString('dd/MM/yyyy HH:mm') } else { $dash }
     $C.DetLast.Text      = if ($row.LastRecording)  { $row.LastRecording.ToString('dd/MM/yyyy HH:mm') } else { $dash }
@@ -1660,8 +1703,8 @@ function Invoke-DashboardRefresh {
     # Une seule analyse a la fois (les boutons sont aussi grises pendant ce temps)
     if (Test-ToolkitTaskPending -Queue $script:TaskQueue -Kind 'Dashboard') { return }
     Submit-ToolkitTask -Name $script:T.Act_Dashboard -Kind 'Dashboard' -StayOnTab `
-        -Arguments @{ IncludeRetention = [bool]$C.ChkDbRetention.IsChecked } -Script {
-            Get-DashboardData -Log $logCallback -IncludeRetention:([bool]$TaskArgs.IncludeRetention) `
+        -Arguments @{ IncludeRetention = [bool]$C.ChkDbRetention.IsChecked; IncludeMac = [bool]$C.ChkDbMac.IsChecked } -Script {
+            Get-DashboardData -Log $logCallback -IncludeRetention:([bool]$TaskArgs.IncludeRetention) -IncludeMac:([bool]$TaskArgs.IncludeMac) `
                 -Cancel $script:IsCancelled -ReportProgress $script:ReportProgress
         } -OnCompleted {
             # Fil de la fenetre : analyse (rapide, sans serveur) et affichage
@@ -1765,16 +1808,37 @@ $C.BtnPtzSnapshot.Add_Click({      Invoke-PtzSnapshotAction })
 $C.BtnExportHardware.Add_Click({   Invoke-StandardAction 'Act_ExportHW'   'Export-HardwareReport' })
 $C.BtnGroupByModel.Add_Click({     Invoke-StandardAction 'Act_GroupModel' 'Set-CameraGroupByModel' })
 $C.BtnAlarms.Add_Click({           Invoke-StandardAction 'Act_Alarms'     'New-BulkAlarm' })
-$C.BtnCameraStatus.Add_Click({     Invoke-StandardAction 'Act_CamStatus'  'Get-CameraStatus' })
 $C.BtnPlaybackReport.Add_Click({   Invoke-StandardAction 'Act_Playback'   'Get-PlaybackReport' })
 $C.BtnRecordingStats.Add_Click({   Invoke-StandardAction 'Act_RecStats'   'Get-RecordingStats' })
 $C.BtnLicenseInfo.Add_Click({      Invoke-LicenseAction })
 $C.BtnGroupContent.Add_Click({     Invoke-StandardAction 'Act_GroupContent' 'Get-CameraGroupContent' })
 
+# --- Page Cameras : export de la liste affichee (filtre et recherche appliques) et copie
+$C.BtnCamCsv.Add_Click({
+    $rows = @(ConvertTo-CameraExportRows -Rows @($C.CamGrid.ItemsSource) -Strings $script:T)
+    if ($rows.Count -eq 0) { Write-UILog $script:T.CV_NoRows 'WARN'; return }
+    Submit-ToolkitTask -Name $script:T.Act_CamCsv -StayOnTab -Arguments @{ Rows = $rows } -Script {
+        Export-ToolkitReportTable -Config $script:Config -Rows @($TaskArgs.Rows) -FileName 'Cameras' -SheetName 'Cameras' -Log $logCallback
+    }
+})
+$C.BtnDetCopy.Add_Click({
+    $row = $C.CamGrid.SelectedItem
+    if (-not $row) { return }
+    $lines = @(
+        "$($row.Name)"
+        "$($script:T.CV_ColModel) : $($row.Model)"
+        "$($script:T.CV_Address) : $($row.Address)"
+        "$($script:T.CV_Mac) : $($row.Mac)"
+        "$($script:T.CV_ColServer) : $($row.Server)"
+    )
+    try { [System.Windows.Clipboard]::SetText(($lines -join "`r`n")); $C.BtnDetCopy.Content = $script:T.AB_Copied }
+    catch { Write-UILog ($script:T.App_OpenFailed -f $_) 'WARN' }
+})
+$C.CamGrid.Add_SelectionChanged({ $C.BtnDetCopy.Content = $script:T.CV_BtnCopy })
+
 # --- Tuiles de l'accueil
 $C.TileExportHW.Add_Click({     Invoke-StandardAction 'Act_ExportHW'   'Export-HardwareReport' })
 $C.TileSnapshots.Add_Click({    Show-Page -Name 'Exports' })    # le mode live / date se choisit sur la page Exports
-$C.TileCamStatus.Add_Click({    Invoke-StandardAction 'Act_CamStatus'  'Get-CameraStatus' })
 $C.TileGroupContent.Add_Click({ Invoke-StandardAction 'Act_GroupContent' 'Get-CameraGroupContent' })
 $C.TileReport.Add_Click({       Invoke-ClientReport })
 $C.TileGroupByModel.Add_Click({ Invoke-StandardAction 'Act_GroupModel' 'Set-CameraGroupByModel' })
@@ -1824,6 +1888,19 @@ $C.DbIssues.AddHandler([System.Windows.Controls.Primitives.ButtonBase]::ClickEve
 # Cartes cliquables de l'accueil et panneau de detail
 $C.BtnKpiServers.Add_Click({ Switch-DashboardDetail -Kind 'Servers' })
 $C.BtnKpiLicenses.Add_Click({ Switch-DashboardDetail -Kind 'Licenses' })
+$C.BtnKpiHardware.Add_Click({ Switch-DashboardDetail -Kind 'Hardware' })
+# "Voir les cameras" d'un modele : page Cameras filtree sur le modele
+$C.DbHwModels.AddHandler([System.Windows.Controls.Primitives.ButtonBase]::ClickEvent,
+    [System.Windows.RoutedEventHandler]{
+        param($eventSource, $e)
+        [void]$eventSource
+        $btn = $e.OriginalSource
+        if ($btn -is [System.Windows.Controls.Button] -and "$($btn.Tag)") {
+            $C.ChipAll.IsChecked = $true
+            $C.CamFilter.Text = "$($btn.Tag)"
+            Show-Page -Name 'Cameras'
+        }
+    })
 $C.BtnDbDetailClose.Add_Click({ Switch-DashboardDetail -Kind '' })
 # "Voir les cameras" d'un serveur : page Cameras filtree sur le nom du serveur
 $C.DbDetailServers.AddHandler([System.Windows.Controls.Primitives.ButtonBase]::ClickEvent,
@@ -1961,6 +2038,19 @@ $script:Window.Add_PreviewKeyDown({
     }
 })
 
+# Case "adresses MAC" (deux endroits de l'accueil) : memorisee
+foreach ($chk in @($C.ChkDbMac, $C.ChkDbMac2)) {
+    $chk.Add_Click({
+        param($eventSource, $e)
+        [void]$e
+        $value = [bool]$eventSource.IsChecked
+        $C.ChkDbMac.IsChecked  = $value
+        $C.ChkDbMac2.IsChecked = $value
+        $script:Settings.dashboard.includeMac = $value
+        try { $script:Settings = Save-ToolkitSettings -AppRoot $script:AppRoot -Settings $script:Settings } catch { Write-Verbose $_ }
+    })
+}
+
 # Case "inclure la retention" (presente a deux endroits de l'accueil) : memorisee
 foreach ($chk in @($C.ChkDbRetention, $C.ChkDbRetention2)) {
     $chk.Add_Click({
@@ -2061,20 +2151,55 @@ function Show-UpdateBanner {
     if (-not $upd) { $C.UpdateBanner.Visibility = 'Collapsed'; return }
     $C.UpdateTitle.Text = $script:T.HM_UpdateText -f $upd.Version
     $C.BtnUpdateNotes.Visibility = if (Test-UpdateLinkSafe "$($upd.NotesUrl)") { 'Visible' } else { 'Collapsed' }
-    $C.BtnUpdateDownload.Visibility = if ($script:UpdateAutoInstall -or (Test-UpdateLinkSafe "$($upd.DownloadUrl)")) { 'Visible' } else { 'Collapsed' }
+    if (Test-UpdateDirectInstall) {
+        # Installation directe : archive de confiance + empreinte SHA256 publiees
+        $C.UpdateSub.Text = $script:T.HM_UpdateSubInstall
+        $C.BtnUpdateDownload.Content = $script:T.HM_UpdateInstall -f $upd.Version
+        $C.BtnUpdateDownload.Visibility = 'Visible'
+    }
+    else {
+        # Secours : lien de telechargement (release pas encore prete, echec precedent...)
+        $C.UpdateSub.Text = $script:T.HM_UpdateSub
+        $C.BtnUpdateDownload.Content = $script:T.HM_UpdateDownload
+        $C.BtnUpdateDownload.Visibility = if (Test-UpdateLinkSafe "$($upd.DownloadUrl)") { 'Visible' } else { 'Collapsed' }
+    }
     $C.UpdateBanner.Visibility = 'Visible'
+}
+
+# Vrai si la mise a jour en attente peut etre installee directement. Apres un echec
+# dans cette session, on ne propose plus que le lien de telechargement.
+$script:UpdateInstallFailed = $false
+function Test-UpdateDirectInstall {
+    return ((-not $script:UpdateInstallFailed) -and (Test-ToolkitUpdateInstallable -Update $script:PendingUpdate))
 }
 
 # Mise a jour telechargee et verifiee, en attente de la fermeture DEFINITIVE de la
 # fenetre. L'updater n'est lance qu'apres ShowDialog (fin du script) : si la fermeture
 # est annulee, aucun updater ne tourne.
-# INSTALLATION AUTOMATIQUE DESACTIVEE ($script:UpdateAutoInstall = $false dans
-# UpdateCheck.ps1) : ce chemin est conserve pour plus tard mais n'est pas utilise.
+# Sequence : confirmation -> telechargement verifie (SHA256) -> fermeture -> Updater.ps1
+# remplace les fichiers (UserData, Logs, Output conserves) -> relance du .bat.
 $script:UpdatePackage = $null
+$script:UpdateInstalling = $false
 
 function Install-PendingUpdate {
     $upd = $script:PendingUpdate
-    if (-not $upd -or -not $script:UpdateAutoInstall) { return }
+    if (-not $upd -or $script:UpdateInstalling -or -not (Test-UpdateDirectInstall)) { return }
+    # Une action en cours serait coupee net par la fermeture : on refuse
+    $running = Get-RunningToolkitTask -Queue $script:TaskQueue
+    if ($running -or $script:UiThreadTaskRunning) {
+        $name = if ($running) { $running.Name } else { '' }
+        Show-ToolkitMessage -Text ($script:T.UP_BusyRefused -f $name) -Title $script:T.SC_AppUpdateTitle -Icon Warning | Out-Null
+        return
+    }
+    $answer = Show-ToolkitMessage -Text ($script:T.UP_Confirm -f $upd.Version, $script:AppVersion) `
+        -Title $script:T.SC_AppUpdateTitle -Buttons YesNo -Icon Question `
+        -ConfirmLabel $script:T.UP_ConfirmBtn -CancelLabel $script:T.TK_BtnKeepWorking
+    if ("$answer" -ne 'Yes') { return }
+
+    $script:UpdateInstalling = $true
+    $C.BtnUpdateDownload.IsEnabled = $false
+    $C.BtnUpdateDownload.Content = $script:T.UP_Downloading
+    Write-UILog $script:T.UP_Downloading 'INFO'
     try {
         # Telechargement + verification + extraction hors du fil de la fenetre (archive ~120 Mo)
         $job = Start-ToolkitUpdatePackageAsync -Update $upd
@@ -2084,8 +2209,14 @@ function Install-PendingUpdate {
     }
     catch {
         Write-ToolkitErrorLog $_ -Context 'Mise a jour de l application'
-        Show-ToolkitError -Message $script:T.App_UpdateFailedSimple -Details $_.Exception.Message `
-            -Title $script:T.SC_AppUpdateTitle
+        $script:UpdateInstallFailed = $true
+        Show-ToolkitError -Message ($script:T.App_UpdateFailedSimple + ' ' + $script:T.UP_FallbackLink) `
+            -Details $_.Exception.Message -Title $script:T.SC_AppUpdateTitle
+    }
+    finally {
+        $script:UpdateInstalling = $false
+        $C.BtnUpdateDownload.IsEnabled = $true
+        Show-UpdateBanner
     }
 }
 
@@ -2100,12 +2231,7 @@ function Open-UpdateLink {
 }
 
 $C.BtnUpdateDownload.Add_Click({
-    if ($script:UpdateAutoInstall) {
-        $C.BtnUpdateDownload.IsEnabled = $false
-        Install-PendingUpdate
-        $C.BtnUpdateDownload.IsEnabled = $true
-        return
-    }
+    if (Test-UpdateDirectInstall) { Install-PendingUpdate; return }
     $upd = $script:PendingUpdate
     if ($upd) {
         Open-UpdateLink "$($upd.DownloadUrl)"
@@ -2129,6 +2255,23 @@ $C.BtnUpdateClose.Add_Click({
 Write-UILog $script:T.App_Started 'SUCCESS'
 Write-UILog ($script:T.App_OutputDir -f $script:Config.outputDirectory)
 Show-UpdateBanner
+
+# Compte rendu de la derniere mise a jour directe (ecrit par Updater.ps1 dans %TEMP%)
+try {
+    $script:UpdaterReport = Get-ToolkitUpdaterReport
+    if ($script:UpdaterReport) {
+        Write-ActivityLog "Compte rendu de l'updater : $($script:UpdaterReport.Result)`n$($script:UpdaterReport.Text)" -Level 'INFO'
+        if ($script:UpdaterReport.Result -eq 'Updated') { Write-UILog ($script:T.UP_Done -f $script:AppVersion) 'SUCCESS' }
+        else {
+            Write-UILog ($script:T.UP_ReportFailed -f $script:UpdaterReport.Result) 'WARN'
+            $script:Window.Dispatcher.BeginInvoke([System.Windows.Threading.DispatcherPriority]::ContextIdle, [Action]{
+                Show-ToolkitError -Message ($script:T.UP_ReportFailed -f $script:UpdaterReport.Result) `
+                    -Details $script:UpdaterReport.Text -Title $script:T.SC_AppUpdateTitle
+            }) | Out-Null
+        }
+    }
+}
+catch { Write-ToolkitErrorLog $_ -Context 'Compte rendu de mise a jour' -Level 'WARN' }
 
 # Boites de dialogue rattachees a la fenetre principale (fil de la fenetre : objet WPF ;
 # fil d'arriere-plan : handle Windows, transmis au demarrage du moteur)

@@ -55,7 +55,11 @@ Describe 'Get-CameraViewRows' {
 Describe 'Select-CameraViewRows et Get-CameraViewCounts' {
     BeforeAll { $script:Rows = Get-CameraViewRows -Data $script:Data -Strings $script:Strings }
 
-    It 'sans filtre, retourne tout' { @(Select-CameraViewRows -Rows $script:Rows).Count | Should -Be 4 }
+    It 'sans filtre, retourne les cameras actives (pas les desactivees)' {
+        $r = @(Select-CameraViewRows -Rows $script:Rows)
+        $r.Count | Should -Be 3
+        $r.Name | Should -Not -Contain 'Atelier'
+    }
     It 'filtre les cameras hors ligne' {
         @(Select-CameraViewRows -Rows $script:Rows -Filter Offline).Name | Should -Be @('Quai 3 PTZ')
     }
@@ -65,8 +69,10 @@ Describe 'Select-CameraViewRows et Get-CameraViewCounts' {
     It 'recherche dans le nom, le modele, l IP et le serveur sans tenir compte de la casse' {
         @(Select-CameraViewRows -Rows $script:Rows -Text 'hall').Count | Should -Be 1
         @(Select-CameraViewRows -Rows $script:Rows -Text 'axis').Count | Should -Be 1
-        @(Select-CameraViewRows -Rows $script:Rows -Text '10.0.0.5').Count | Should -Be 1
-        @(Select-CameraViewRows -Rows $script:Rows -Text 'rec-02').Count | Should -Be 2
+        @(Select-CameraViewRows -Rows $script:Rows -Text '10.0.0.4').Count | Should -Be 1
+        @(Select-CameraViewRows -Rows $script:Rows -Filter Disabled -Text '10.0.0.5').Count | Should -Be 1
+        @(Select-CameraViewRows -Rows $script:Rows -Text 'rec-02').Count | Should -Be 1
+        @(Select-CameraViewRows -Rows $script:Rows -Filter Disabled -Text 'rec-02').Count | Should -Be 1
     }
     It 'combine filtre et recherche' {
         @(Select-CameraViewRows -Rows $script:Rows -Filter Offline -Text 'hall').Count | Should -Be 0
@@ -77,7 +83,7 @@ Describe 'Select-CameraViewRows et Get-CameraViewCounts' {
     }
     It 'compte les cameras' {
         $c = Get-CameraViewCounts -Rows $script:Rows
-        $c.All | Should -Be 4
+        $c.All | Should -Be 3
         $c.Offline | Should -Be 1
         $c.Disabled | Should -Be 1
     }

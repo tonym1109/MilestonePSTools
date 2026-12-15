@@ -76,8 +76,8 @@ Describe 'Verification de mise a jour par la branche main (lien de telechargemen
     It 'lit la branche main (version livrable) sur raw.githubusercontent.com' {
         (Get-ToolkitUpdateLinks).VersionUrl | Should -Be 'https://raw.githubusercontent.com/tonym1109/MilestonePSTools/main/src/Version.ps1'
     }
-    It 'installation automatique desactivee' {
-        $script:UpdateAutoInstall | Should -BeFalse
+    It 'installation directe activee (toujours apres confirmation)' {
+        $script:UpdateAutoInstall | Should -BeTrue
     }
 }
 

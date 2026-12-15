@@ -151,7 +151,8 @@
                                         <TextBlock x:Name="TxtNotAnalysedBody" Text="" Foreground="{DynamicResource LTextSoft}" Margin="0,8,0,0" MaxWidth="560" HorizontalAlignment="Left" TextWrapping="Wrap"/>
                                         <WrapPanel Orientation="Horizontal" Margin="0,14,0,0">
                                             <Button x:Name="BtnAnalyse" Content="Lancer l'analyse" Style="{DynamicResource LPrimaryButton}" Margin="0,0,20,0"/>
-                                            <CheckBox x:Name="ChkDbRetention" Content="Inclure la rétention" Style="{DynamicResource LCheckBox}" VerticalAlignment="Center"/>
+                                            <CheckBox x:Name="ChkDbRetention" Content="Inclure la rétention" Style="{DynamicResource LCheckBox}" VerticalAlignment="Center" Margin="0,0,16,0"/>
+                                            <CheckBox x:Name="ChkDbMac" Content="Adresses MAC" Style="{DynamicResource LCheckBox}" VerticalAlignment="Center"/>
                                         </WrapPanel>
                                         <TextBlock x:Name="TxtPrevAnalysis" Text="" FontSize="13" Foreground="{DynamicResource LTextMuted}" Margin="0,12,0,0" Visibility="Collapsed" TextWrapping="Wrap"/>
                                     </StackPanel>
@@ -163,6 +164,7 @@
                                 <DockPanel Margin="0,0,0,12">
                                     <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
                                         <CheckBox x:Name="ChkDbRetention2" Content="Inclure la rétention" Style="{DynamicResource LCheckBox}" VerticalAlignment="Center" Margin="0,0,16,0"/>
+                                        <CheckBox x:Name="ChkDbMac2" Content="Adresses MAC" Style="{DynamicResource LCheckBox}" VerticalAlignment="Center" Margin="0,0,16,0"/>
                                         <Button x:Name="BtnDbRefresh" Content="Relancer l'analyse" Style="{DynamicResource LSecondaryButton}" MinHeight="36" Margin="0,0,8,0"/>
                                         <Button x:Name="BtnDbReport" Content="Rapport client" Style="{DynamicResource LPrimaryButton}" MinHeight="36" Padding="16,0"/>
                                     </StackPanel>
@@ -257,6 +259,20 @@
                             </WrapPanel>
                         </StackPanel>
                     </Border>
+                    <Button x:Name="BtnKpiHardware" Style="{DynamicResource LCardButton}" Margin="0,0,0,12">
+                    <Border x:Name="Kpi6Card" Background="{DynamicResource LCard}" BorderBrush="{DynamicResource LBorder}" BorderThickness="1" CornerRadius="8" Padding="16,12">
+                        <StackPanel>
+                            <DockPanel>
+                                <TextBlock x:Name="Kpi6Hint" DockPanel.Dock="Right" Text="Détail ▾" FontSize="12" Foreground="{DynamicResource LAccent}" Margin="8,1,0,0" TextTrimming="CharacterEllipsis"/>
+                                <TextBlock x:Name="Kpi6Title" Text="Matériel" FontSize="13" Foreground="{DynamicResource LTextMuted}" TextWrapping="Wrap"/>
+                            </DockPanel>
+                            <WrapPanel Orientation="Horizontal">
+                                <TextBlock x:Name="Kpi6Value" Text="-" FontSize="30" FontWeight="Bold" Foreground="{DynamicResource LText}"/>
+                                <TextBlock x:Name="Kpi6Sub" Text="" FontSize="15" Foreground="{DynamicResource LTextMuted}" VerticalAlignment="Bottom" Margin="8,0,0,6"/>
+                            </WrapPanel>
+                        </StackPanel>
+                    </Border>
+                    </Button>
                                     </UniformGrid>
                                 </Grid>
 
@@ -304,6 +320,49 @@
                                                 </DataTemplate>
                                             </ItemsControl.ItemTemplate>
                                         </ItemsControl>
+
+                                        <!-- Materiel : une ligne par modele (boitiers actifs) -->
+                                        <StackPanel x:Name="DbDetailHardware" Visibility="Collapsed" Margin="0,0,10,0">
+                                            <TextBlock x:Name="DbHwHeader" Text="" FontSize="13" Foreground="{DynamicResource LTextSoft}" TextWrapping="Wrap" Margin="0,2,0,6"/>
+                                            <Grid Margin="0,0,0,2">
+                                                <Grid.ColumnDefinitions>
+                                                    <ColumnDefinition Width="*"/>
+                                                    <ColumnDefinition Width="80"/>
+                                                    <ColumnDefinition Width="110"/>
+                                                    <ColumnDefinition Width="80"/>
+                                                    <ColumnDefinition Width="130"/>
+                                                </Grid.ColumnDefinitions>
+                                                <TextBlock x:Name="DbHwColModel" Grid.Column="0" TextTrimming="CharacterEllipsis" Text="Modèle" FontSize="12" Foreground="{DynamicResource LTextMuted}"/>
+                                                <TextBlock x:Name="DbHwColHardware" Grid.Column="1" TextTrimming="CharacterEllipsis" Text="Boîtiers" FontSize="12" Foreground="{DynamicResource LTextMuted}"/>
+                                                <TextBlock x:Name="DbHwColCameras" Grid.Column="2" TextTrimming="CharacterEllipsis" Text="Caméras" FontSize="12" Foreground="{DynamicResource LTextMuted}"/>
+                                                <TextBlock x:Name="DbHwColOffline" Grid.Column="3" TextTrimming="CharacterEllipsis" Text="Hors ligne" FontSize="12" Foreground="{DynamicResource LTextMuted}"/>
+                                            </Grid>
+                                            <ItemsControl x:Name="DbHwModels">
+                                                <ItemsControl.ItemTemplate>
+                                                    <DataTemplate>
+                                                        <Border BorderBrush="{DynamicResource LBg}" BorderThickness="0,1,0,0" Padding="0,6">
+                                                            <Grid>
+                                                                <Grid.ColumnDefinitions>
+                                                                    <ColumnDefinition Width="*"/>
+                                                                    <ColumnDefinition Width="80"/>
+                                                                    <ColumnDefinition Width="110"/>
+                                                                    <ColumnDefinition Width="80"/>
+                                                                    <ColumnDefinition Width="130"/>
+                                                                </Grid.ColumnDefinitions>
+                                                                <StackPanel Grid.Column="0" Margin="0,0,8,0">
+                                                                    <TextBlock Text="{Binding Model}" FontWeight="SemiBold" TextWrapping="Wrap"/>
+                                                                    <TextBlock Text="{Binding ServersText}" FontSize="12" Foreground="{DynamicResource LTextMuted}" TextWrapping="Wrap"/>
+                                                                </StackPanel>
+                                                                <TextBlock Grid.Column="1" Text="{Binding Hardware}"/>
+                                                                <TextBlock Grid.Column="2" Text="{Binding CamerasText}"/>
+                                                                <TextBlock Grid.Column="3" Text="{Binding Offline}" Foreground="{Binding OfflineBrush}" FontWeight="SemiBold"/>
+                                                                <Button Grid.Column="4" Tag="{Binding Model}" Content="{Binding LinkText}" Style="{DynamicResource LLinkButton}" HorizontalAlignment="Left" VerticalAlignment="Top"/>
+                                                            </Grid>
+                                                        </Border>
+                                                    </DataTemplate>
+                                                </ItemsControl.ItemTemplate>
+                                            </ItemsControl>
+                                        </StackPanel>
 
                                         <!-- Licences : produit, types (utilisation) et produits -->
                                         <StackPanel x:Name="DbDetailLicenses" Visibility="Collapsed" Margin="0,0,10,0">
@@ -396,14 +455,6 @@
                         <TextBlock x:Name="TagTileSnapshots" Text="Lecture seule" FontSize="12" FontWeight="SemiBold" Foreground="{DynamicResource LOk}"/>
                     </StackPanel>
                 </Button>
-                <Button x:Name="TileCamStatus" Style="{DynamicResource LTile}" Margin="0,0,12,12">
-                    <StackPanel>
-                        <Path Data="M3,12 H7 L10,5 L14,19 L17,12 H21" Stroke="{DynamicResource LAccent}" StrokeThickness="1.8" Width="22" Height="22" Stretch="Uniform" StrokeLineJoin="Round" StrokeStartLineCap="Round" StrokeEndLineCap="Round" Margin="0,0,0,8" VerticalAlignment="Center"/>
-                        <TextBlock x:Name="TxtTileCamStatus" Text="État des caméras" FontWeight="SemiBold" TextWrapping="Wrap"/>
-                        <TextBlock x:Name="DescTileCamStatus" Text="En ligne ou hors ligne." FontSize="13" Foreground="{DynamicResource LTextMuted}" TextWrapping="Wrap" Margin="0,4,0,8"/>
-                        <TextBlock x:Name="TagTileCamStatus" Text="Lecture seule" FontSize="12" FontWeight="SemiBold" Foreground="{DynamicResource LOk}"/>
-                    </StackPanel>
-                </Button>
                 <Button x:Name="TileReport" Style="{DynamicResource LTile}" Margin="0,0,12,12">
                     <StackPanel>
                         <Path Data="M6,3 H15 L19,7 V21 H6 Z M15,3 V7 H19 M9,12 H16 M9,16 H16" Stroke="{DynamicResource LAccent}" StrokeThickness="1.8" Width="22" Height="22" Stretch="Uniform" StrokeLineJoin="Round" StrokeStartLineCap="Round" StrokeEndLineCap="Round" Margin="0,0,0,8" VerticalAlignment="Center"/>
@@ -479,6 +530,7 @@
                                     <Button x:Name="BtnCamExport" Content="Inventaire Excel" Style="{DynamicResource LPrimaryButton}" MinHeight="36" Padding="16,0" Margin="0,0,6,6"/>
                                     <Button x:Name="BtnCamSnapshot" Content="Capturer la sélection" Style="{DynamicResource LSecondaryButton}" MinHeight="36" Margin="0,0,6,6"/>
                                     <Button x:Name="BtnCamRefresh" Content="Actualiser" Style="{DynamicResource LSecondaryButton}" MinHeight="36" Margin="0,0,6,6"/>
+                                    <Button x:Name="BtnCamCsv" Content="Exporter la liste" Style="{DynamicResource LSecondaryButton}" MinHeight="36" Margin="0,0,6,6"/>
                                 </WrapPanel>
                                 <Border Grid.Column="1" Background="{DynamicResource LCard}" BorderBrush="{DynamicResource LFieldBorder}" BorderThickness="1"
                                         CornerRadius="4" Width="240" Padding="8,0" VerticalAlignment="Top" Margin="8,0,0,6">
@@ -530,6 +582,7 @@
                                                 </DataGridTemplateColumn.CellTemplate>
                                             </DataGridTemplateColumn>
                                             <DataGridTextColumn Header="Modèle" Binding="{Binding Model}" SortMemberPath="Model" Width="150"/>
+                                            <DataGridTextColumn Header="Adresse IP" Binding="{Binding Address}" SortMemberPath="Address" Width="110"/>
                                             <DataGridTextColumn Header="Serveur" Binding="{Binding Server}" SortMemberPath="Server" Width="100"/>
                                             <DataGridTextColumn Header="Rétention" Binding="{Binding RetentionText}" SortMemberPath="RetentionDays" Width="90"/>
                                         </DataGrid.Columns>
@@ -554,12 +607,17 @@
                                         <TextBlock x:Name="DetServer" Text="" TextWrapping="Wrap" Margin="0,0,0,8"/>
                                         <TextBlock x:Name="LblDetAddress" Text="Adresse IP" FontSize="12" Foreground="{DynamicResource LTextMuted}"/>
                                         <TextBlock x:Name="DetAddress" Text="" TextWrapping="Wrap" Margin="0,0,0,8"/>
+                                        <TextBlock x:Name="LblDetMac" Text="Adresse MAC" FontSize="12" Foreground="{DynamicResource LTextMuted}"/>
+                                        <TextBlock x:Name="DetMac" Text="" TextWrapping="Wrap" Margin="0,0,0,8"/>
+                                        <TextBlock x:Name="LblDetHardware" Text="Boîtier" FontSize="12" Foreground="{DynamicResource LTextMuted}"/>
+                                        <TextBlock x:Name="DetHardware" Text="" TextWrapping="Wrap" Margin="0,0,0,8"/>
                                         <TextBlock x:Name="LblDetRetention" Text="Rétention" FontSize="12" Foreground="{DynamicResource LTextMuted}"/>
                                         <TextBlock x:Name="DetRetention" Text="" TextWrapping="Wrap" Margin="0,0,0,8"/>
                                         <TextBlock x:Name="LblDetFirst" Text="Premier enregistrement" FontSize="12" Foreground="{DynamicResource LTextMuted}"/>
                                         <TextBlock x:Name="DetFirst" Text="" TextWrapping="Wrap" Margin="0,0,0,8"/>
                                         <TextBlock x:Name="LblDetLast" Text="Dernier enregistrement" FontSize="12" Foreground="{DynamicResource LTextMuted}"/>
                                         <TextBlock x:Name="DetLast" Text="" TextWrapping="Wrap"/>
+                                        <Button x:Name="BtnDetCopy" Content="Copier" Style="{DynamicResource LSecondaryButton}" HorizontalAlignment="Left" MinHeight="30" Margin="0,12,0,0"/>
                                     </StackPanel>
                                 </StackPanel>
                             </Border>
@@ -588,16 +646,6 @@
                     <StackPanel>
                         <TextBlock x:Name="TxtExportHardware" Text="Export Hardware (Excel)" FontWeight="SemiBold"/>
                         <TextBlock x:Name="DescExportHardware" Text="" FontSize="13" Foreground="{DynamicResource LTextMuted}" TextWrapping="Wrap" Margin="0,3,0,0"/>
-                    </StackPanel>
-                </DockPanel>
-            </Border>
-            <Border Style="{DynamicResource LCardBorder}" Padding="18,14" Margin="0,0,0,10">
-                <DockPanel>
-                    <Button x:Name="BtnCameraStatus" DockPanel.Dock="Right" Style="{DynamicResource LSecondaryButton}" MinWidth="96" MinHeight="34"
-                            Content="Lancer" VerticalAlignment="Center" Margin="20,0,0,0"/>
-                    <StackPanel>
-                        <TextBlock x:Name="TxtCameraStatus" Text="État des caméras" FontWeight="SemiBold"/>
-                        <TextBlock x:Name="DescCameraStatus" Text="" FontSize="13" Foreground="{DynamicResource LTextMuted}" TextWrapping="Wrap" Margin="0,3,0,0"/>
                     </StackPanel>
                 </DockPanel>
             </Border>

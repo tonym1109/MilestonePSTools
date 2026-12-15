@@ -410,7 +410,7 @@ Describe 'Script d initialisation de l application' {
                             'Settings', 'ExportPresets', 'HealthSummary', 'UiHelpers', 'BackgroundTask')
             ActionFiles = @('Get-SnapshotSelected', 'Get-SnapshotAll', 'Get-PtzPresetSnapshot', 'Export-HardwareReport',
                             'Set-CameraGroupByModel', 'New-BulkAlarm', 'Get-RecordingStats', 'Get-LicenseInfo',
-                            'Get-CameraStatus', 'Get-PlaybackReport', 'Get-DashboardData', 'Get-CameraGroupContent')
+                            'Get-PlaybackReport', 'Get-DashboardData', 'Get-CameraGroupContent')
         }
         $e = Start-ToolkitTaskEngine -InitScript (Get-ToolkitTaskInitScript) -InitParameters $params `
             -Variables @{ ToolkitLogDirectory = $logDir; LogSessionId = 'test01'; LogDebugEnabled = $false; Lang = 'fr' }

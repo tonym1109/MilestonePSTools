@@ -178,8 +178,7 @@ function Show-SettingsWindow {
     })
 
     # Mise a jour a la demande : verification sans bloquer la fenetre (minuterie qui
-    # interroge le resultat), puis lien de telechargement GitHub si une version existe.
-    # Aucune installation automatique.
+    # interroge le resultat), puis installation directe (confirmee) ou lien GitHub.
     $script:_ST_Update = @{ Check = $null; Found = $null }
     $updateTimer = [System.Windows.Threading.DispatcherTimer]::new()
     $updateTimer.Interval = [TimeSpan]::FromMilliseconds(250)
@@ -196,7 +195,8 @@ function Show-SettingsWindow {
                 $st.Found = $res.Update
                 $script:PendingUpdate = $res.Update   # bandeau de l'accueil aussi
                 $c.LblAboutUpdateStatus.Text = $script:T.AB_UpdateAvailable -f $res.Update.Version
-                $c.BtnAboutUpdate.Content    = $script:T.AB_BtnUpdateDownload -f $res.Update.Version
+                $c.BtnAboutUpdate.Content    = if (Test-ToolkitUpdateInstallable -Update $res.Update) {
+                    $script:T.AB_BtnUpdateInstall -f $res.Update.Version } else { $script:T.AB_BtnUpdateDownload -f $res.Update.Version }
                 $c.BtnAboutNotes.Visibility  = 'Visible'
             }
             'UpToDate' { $c.LblAboutUpdateStatus.Text = $script:T.AB_UpdateUpToDate -f $script:AppVersion }
@@ -219,6 +219,16 @@ function Show-SettingsWindow {
     $c.BtnAboutUpdate.Add_Click({
         $st = $script:_ST_Update
         if ($st.Found) {
+            # Installation directe : on ferme les parametres et la fenetre principale
+            # prend le relais (confirmation, telechargement verifie, redemarrage)
+            if ((Test-ToolkitUpdateInstallable -Update $st.Found) -and
+                (Get-Command Install-PendingUpdate -ErrorAction SilentlyContinue) -and $script:Window) {
+                $script:PendingUpdate = $st.Found
+                $win.Close()
+                $script:Window.Dispatcher.BeginInvoke([System.Windows.Threading.DispatcherPriority]::Background,
+                    [Action]{ Install-PendingUpdate }) | Out-Null
+                return
+            }
             & $openSafeLink "$($st.Found.DownloadUrl)"
             $c.LblAboutUpdateStatus.Text = $script:T.AB_UpdateHowTo
             return

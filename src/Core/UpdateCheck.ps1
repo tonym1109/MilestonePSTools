@@ -1,14 +1,18 @@
 ﻿<#
 .SYNOPSIS
-    Mises a jour de Milestone Toolkit : verification (non bloquante) et lien de telechargement.
+    Mises a jour de Milestone Toolkit : verification (non bloquante), installation directe
+    (apres confirmation) et lien de telechargement en secours.
 .DESCRIPTION
     La verification tourne dans un runspace separe pendant que la fenetre de demarrage
     reste utilisable. Elle lit src/Version.ps1 sur la branche "main" (version livrable)
     du depot GitHub et compare avec la version locale. Le resultat est memorise dans
     $script:PendingUpdate et affiche sur l'accueil avec un lien "Telecharger sur GitHub".
 
-    INSTALLATION AUTOMATIQUE : DESACTIVEE pour le moment ($script:UpdateAutoInstall).
-    Le code (telechargement verifie + src/Core/Updater.ps1) est conserve pour plus tard.
+    INSTALLATION DIRECTE (5.5.0) : si une version plus recente existe, la verification
+    lit aussi la release GitHub "v<version>" (archive + empreinte SHA256 publiee par
+    tools/Publish-ToMain.sh). Avec ces deux informations, l'outil propose "Installer" :
+    telechargement verifie, fermeture, remplacement des fichiers par src/Core/Updater.ps1
+    puis redemarrage. Sans release ou sans empreinte : lien de telechargement seul.
 #>
 
 # SECURITE : depot de mise a jour CODE EN DUR et non configurable. Un fichier
@@ -19,10 +23,10 @@ $script:TrustedUpdateRepo = 'tonym1109/MilestonePSTools'
 # Branche livrable lue par la verification (la branche de developpement n'est jamais proposee)
 $script:UpdateReleaseBranch = 'main'
 
-# Installation automatique depuis l'application : DESACTIVEE (choix du mainteneur).
+# Installation directe depuis l'application (toujours apres confirmation de l'utilisateur).
 # Constante dans le code et non dans settings.json : un fichier local modifie ne doit
-# pas pouvoir activer un telechargement + remplacement de fichiers.
-$script:UpdateAutoInstall = $false
+# pas pouvoir changer ce comportement.
+$script:UpdateAutoInstall = $true
 
 function Get-ToolkitVersionFromScript {
     <#
@@ -57,16 +61,60 @@ function New-ToolkitUpdateCheckResult {
         src/Version.ps1 (ou $null si le telechargement a echoue).
     #>
     param([AllowNull()][AllowEmptyString()][string]$RemoteContent, [string]$CurrentVersion,
-        [string]$Repo = $script:TrustedUpdateRepo)
+        [string]$Repo = $script:TrustedUpdateRepo,
+        # Release GitHub "v<version>" (objet JSON de l'API : zipball_url, body), si lue
+        [AllowNull()] $Release = $null)
     $remote = Get-ToolkitVersionFromScript -Content $RemoteContent
     if (-not $remote) { return @{ Status = 'Error'; Update = $null } }
     if (-not (Test-UpdateAvailable -RemoteTag $remote -CurrentVersion $CurrentVersion)) {
         return @{ Status = 'UpToDate'; Update = $null }
     }
     $links = Get-ToolkitUpdateLinks -Repo $Repo
-    return @{ Status = 'Available'; Update = @{
+    $update = @{
         Version = $remote; Tag = "v$remote"
-        DownloadUrl = $links.DownloadUrl; NotesUrl = $links.NotesUrl } }
+        DownloadUrl = $links.DownloadUrl; NotesUrl = $links.NotesUrl }
+    # Installation directe possible seulement si la release correspond EXACTEMENT a la
+    # version annoncee, que son archive est sur notre depot et que l'empreinte est publiee.
+    if ($Release) {
+        $tag  = "$($Release.tag_name)"
+        $zip  = "$($Release.zipball_url)"
+        $body = "$($Release.body)"
+        if ($tag -eq "v$remote" -and (Test-TrustedUpdateUrl -Url $zip -Repo $Repo) -and
+            (Get-UpdateExpectedHash -Notes $body)) {
+            $update.ZipUrl = $zip
+            $update.Notes  = $body
+        }
+    }
+    return @{ Status = 'Available'; Update = $update }
+}
+
+function Test-ToolkitUpdateInstallable {
+    <#
+    .SYNOPSIS
+        Pure : $true si la mise a jour peut etre installee directement (archive de
+        confiance + empreinte SHA256), sinon seul le lien de telechargement est propose.
+    #>
+    param([AllowNull()] $Update)
+    if (-not $script:UpdateAutoInstall -or -not ($Update -is [System.Collections.IDictionary])) { return $false }
+    return [bool]((Test-TrustedUpdateUrl -Url "$($Update.ZipUrl)") -and (Get-UpdateExpectedHash -Notes "$($Update.Notes)"))
+}
+
+function Get-ToolkitUpdaterReport {
+    <#
+    .SYNOPSIS
+        Lit (puis supprime) le compte rendu laisse par Updater.ps1 lors de la derniere
+        mise a jour : @{ Result = 'Updated'|'RolledBack'|'Aborted'|'Failed'|'Unknown'; Text }
+        ou $null s'il n'y en a pas.
+    #>
+    param([string]$Path = (Join-Path ([System.IO.Path]::GetTempPath()) 'MilestoneToolkitUpdate_error.txt'),
+        [switch]$Keep)
+    if (-not (Test-Path -LiteralPath $Path -PathType Leaf)) { return $null }
+    $text = try { (Get-Content -LiteralPath $Path -Raw -Encoding UTF8 -ErrorAction Stop).Trim() } catch { '' }
+    if (-not $Keep) { Remove-Item -LiteralPath $Path -Force -ErrorAction SilentlyContinue }
+    $result = 'Unknown'
+    $m = [regex]::Matches($text, 'Mise a jour terminee : (\w+)')
+    if ($m.Count -gt 0) { $result = $m[$m.Count - 1].Groups[1].Value }
+    return @{ Result = $result; Text = $text }
 }
 
 function Test-UpdateAvailable {
@@ -184,13 +232,27 @@ function Start-UpdateCheckAsync {
     $url = (Get-ToolkitUpdateLinks -Repo $Repo).VersionUrl
     $ps = [powershell]::Create()
     [void]$ps.AddScript({
-        param($Url)
+        param($Url, $Repo, $CoreFile, $Current)
         [Net.ServicePointManager]::SecurityProtocol =
             [Net.ServicePointManager]::SecurityProtocol -bor [Net.SecurityProtocolType]::Tls12
-        $r = Invoke-WebRequest -Uri $Url -UseBasicParsing -TimeoutSec 10 -ErrorAction Stop `
-            -Headers @{ 'User-Agent' = 'MilestoneToolkitUpdateCheck' }
-        "$($r.Content)"
-    }).AddArgument($url)
+        $headers = @{ 'User-Agent' = 'MilestoneToolkitUpdateCheck' }
+        $r = Invoke-WebRequest -Uri $Url -UseBasicParsing -TimeoutSec 10 -ErrorAction Stop -Headers $headers
+        $content = "$($r.Content)"
+        $release = $null
+        # Version plus recente : on lit aussi la release (archive + empreinte). Un echec ici
+        # n'empeche pas la proposition : on retombe sur le simple lien de telechargement.
+        try {
+            . $CoreFile
+            $remote = Get-ToolkitVersionFromScript -Content $content
+            if ($remote -and (Test-UpdateAvailable -RemoteTag $remote -CurrentVersion $Current)) {
+                $rel = Invoke-WebRequest -Uri "https://api.github.com/repos/$Repo/releases/tags/v$remote" `
+                    -UseBasicParsing -TimeoutSec 10 -ErrorAction Stop -Headers $headers
+                $release = $rel.Content | ConvertFrom-Json
+            }
+        }
+        catch { $release = $null }
+        [pscustomobject]@{ Content = $content; Release = $release }
+    }).AddArgument($url).AddArgument($Repo).AddArgument($PSCommandPath).AddArgument($CurrentVersion)
     return [pscustomobject]@{ Ps = $ps; Handle = $ps.BeginInvoke(); Current = $CurrentVersion; Repo = $Repo; Done = $false }
 }
 
@@ -204,9 +266,12 @@ function Get-UpdateCheckResult {
     if (-not $Check.Handle.IsCompleted) { return $null }
     try {
         $out = @($Check.Ps.EndInvoke($Check.Handle))
-        if ($Check.Ps.HadErrors) { return @{ Status = 'Error'; Update = $null } }
-        $content = ($out | Where-Object { $_ -is [string] }) -join "`n"
-        return New-ToolkitUpdateCheckResult -RemoteContent $content -CurrentVersion $Check.Current -Repo $Check.Repo
+        # Pas de test de HadErrors : une erreur rattrapee (lecture de la release) peut le
+        # positionner alors que la version, elle, a bien ete lue.
+        $res = $out | Where-Object { $_ -and $_.PSObject.Properties['Content'] } | Select-Object -First 1
+        if (-not $res) { return @{ Status = 'Error'; Update = $null } }
+        return New-ToolkitUpdateCheckResult -RemoteContent "$($res.Content)" -CurrentVersion $Check.Current `
+            -Repo $Check.Repo -Release $res.Release
     }
     catch { return @{ Status = 'Error'; Update = $null } }
     finally { $Check.Ps.Dispose() }

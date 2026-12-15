@@ -16,6 +16,7 @@ function Get-DashboardData {
     param(
         [Parameter(Mandatory)] [scriptblock]$Log,
         [switch]$IncludeRetention,
+        [switch]$IncludeMac,
         [scriptblock]$Cancel = { $false },
         [scriptblock]$ReportProgress = {}
     )
@@ -25,6 +26,7 @@ function Get-DashboardData {
         CollectedAt      = Get-Date
         ServerName       = ''
         Cameras          = @()
+        Hardware         = @()
         States           = @()
         RecordingServers = @()
         Licenses         = @()
@@ -35,7 +37,7 @@ function Get-DashboardData {
         Errors           = $errors
     }
 
-    $steps = if ($IncludeRetention) { 5 } else { 4 }
+    $steps = 4 + [int][bool]$IncludeRetention + [int][bool]$IncludeMac
     $script:_DB_Cams = @()
 
     # Execute une section ; en cas d'echec, journalise et continue.
@@ -89,7 +91,10 @@ function Get-DashboardData {
                         $hwWatch = [System.Diagnostics.Stopwatch]::StartNew()
                         $hwList = @(Measure-VmsCall "Tableau de bord / Get-VmsHardware ($($rs.Name))" { Get-VmsHardwareCompat -RecordingServer $rs -ErrorAction Stop })
                         foreach ($hw in $hwList) {
-                            $hwByPath["$($hw.Path)"] = [pscustomobject]@{ Model = "$($hw.Model)"; Address = "$($hw.Address)"; Server = "$($rs.Name)"; ServerId = "$($rs.Id)" }
+                            $hwByPath["$($hw.Path)"] = [pscustomobject]@{
+                                Id = "$($hw.Id)"; Name = "$($hw.Name)"; Enabled = if ($null -ne $hw.Enabled) { [bool]$hw.Enabled } else { $true }
+                                Model = "$($hw.Model)"; Address = "$($hw.Address)"; Server = "$($rs.Name)"; ServerId = "$($rs.Id)"; Mac = ''
+                            }
                         }
                         $script:_DB_HwCount["$($rs.Id)"] = $hwList.Count
                         # Une ligne par serveur : on voit l'analyse avancer sur un site a plusieurs serveurs
@@ -111,8 +116,23 @@ function Get-DashboardData {
                     Address = if ($hw) { $hw.Address } else { '' }
                     RecordingServer = if ($hw) { $hw.Server } else { '' }
                     RecordingServerId = if ($hw) { $hw.ServerId } else { '' }
+                    HardwareId = if ($hw) { $hw.Id } else { '' }
+                    HardwareName = if ($hw) { $hw.Name } else { '' }
+                    Mac = ''
                 }
             })
+            # Boitiers (materiel) : base de la carte "Materiel" et des statistiques par modele
+            $data.Hardware = @($hwByPath.Values | Sort-Object Name)
+        }
+        if (& $Cancel) { return $data }
+
+        # --- Adresses MAC (optionnel) : un appel par boitier ACTIF, plusieurs a la fois
+        if ($IncludeMac) {
+            & $runSection $script:T.DB_SectionMac {
+                $macById = Get-DashboardHardwareMac -Hardware @($data.Hardware | Where-Object { $_.Enabled }) -Log $Log -Cancel $Cancel
+                foreach ($h in $data.Hardware) { if ($macById.ContainsKey($h.Id)) { $h.Mac = $macById[$h.Id] } }
+                foreach ($c in $data.Cameras) { if ($c.HardwareId -and $macById.ContainsKey($c.HardwareId)) { $c.Mac = $macById[$c.HardwareId] } }
+            }
         }
         $vmsCameras = @($script:_DB_Cams | Where-Object { $_ })
         if (& $Cancel) { return $data }
@@ -213,6 +233,57 @@ function Get-DashboardData {
     finally {
         Write-ActivityLog ("Tableau de bord : duree totale {0:N1} s" -f $dbTotalWatch.Elapsed.TotalSeconds) -Level 'DEBUG'
     }
+}
+
+function Get-DashboardHardwareMac {
+    <#
+    .SYNOPSIS
+        Adresse MAC de chaque boitier (Get-HardwareSetting), plusieurs boitiers a la fois.
+        Retourne @{ <Id du boitier> = 'AA:BB:...' }. Un boitier qui ne repond pas est
+        simplement absent du resultat (l'analyse continue).
+    #>
+    param(
+        [AllowEmptyCollection()] [object[]]$Hardware,
+        [Parameter(Mandatory)] [scriptblock]$Log,
+        [scriptblock]$Cancel = { $false }
+    )
+    $result = @{}
+    $list = @($Hardware | Where-Object { $_ -and $_.Id })
+    if ($list.Count -eq 0) { return $result }
+    # Bloc AUTONOME (execute dans le pool de runspaces) : voir src/Core/ParallelRunner.ps1
+    $work = {
+        param($Item, $Shared)
+        [void]$Shared
+        $hw = Get-VmsHardware -Id $Item -ErrorAction Stop
+        "$((Get-HardwareSetting -Hardware $hw -ErrorAction Stop).MacAddress)"
+    }
+    $total = $list.Count
+    $stats = @{ Failed = 0 }
+    $onResult = {
+        param($r)
+        if ($r.Error) { $stats.Failed++; Write-ActivityLog ("Tableau de bord : MAC du boitier {0} indisponible : {1}" -f $r.Item, $r.Error) -Level 'DEBUG' }
+        elseif ("$($r.Result)".Trim()) { $result["$($r.Item)"] = (ConvertTo-ToolkitMacText "$($r.Result)") }
+    }
+    $onProgress = {
+        param($done, $count)
+        if (Test-ToolkitProgressStep -Done $done -Total $count) {
+            Write-ToolkitItemProgress ($script:T.DB_LogMacProgress -f $done, $count) -Log $Log
+        }
+    }
+    $null = Invoke-ToolkitParallel -InputObject @($list | ForEach-Object { "$($_.Id)" }) -ScriptBlock $work `
+        -ThrottleLimit (Get-ToolkitParallelism) -Modules (Get-ToolkitParallelModulePath) `
+        -Cancel $Cancel -OnResult $onResult -OnProgress $onProgress -Name 'Adresses MAC'
+    & $Log ($script:T.DB_LogMacDone -f $result.Count, $total)
+    if ($stats.Failed -gt 0) { & $Log ("AVERTISSEMENT: " + ($script:T.DB_LogMacFailed -f $stats.Failed)) }
+    return $result
+}
+
+function ConvertTo-ToolkitMacText {
+    # Pure : "00408CFA1234" ou "00-40-8c-fa-12-34" -> "00:40:8C:FA:12:34" (inchange si autre format)
+    param([string]$Value)
+    $hex = ("$Value" -replace '[^0-9A-Fa-f]', '').ToUpperInvariant()
+    if ($hex.Length -ne 12) { return "$Value".Trim() }
+    return (($hex -split '(..)' | Where-Object { $_ }) -join ':')
 }
 
 function Get-DashboardRecorderStorage {

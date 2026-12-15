@@ -6,7 +6,6 @@ BeforeAll {
     $src = Join-Path $PSScriptRoot '..\src'
     . (Join-Path $src 'Core\Write-ActivityLog.ps1')
     . (Join-Path $src 'Core\VmsCompat.ps1')
-    . (Join-Path $src 'Actions\Get-CameraStatus.ps1')
     . (Join-Path $src 'Actions\Set-CameraGroupByModel.ps1')
 
     # Fausse commande : nom, type, et parametres (nom -> type)
@@ -159,24 +158,3 @@ Describe 'ConvertTo-CameraModelList' {
     }
 }
 
-Describe 'Get-CameraStatusName' {
-    It 'utilise le nom natif quand il est present' {
-        Get-CameraStatusName -State ([pscustomobject]@{ Name = 'Quai'; FQID = [pscustomobject]@{ ObjectId = 'g1' } }) | Should -Be 'Quai'
-    }
-    It 'revient a l identifiant si le nom est indisponible ou absent' {
-        Get-CameraStatusName -State ([pscustomobject]@{ Name = 'Not available'; FQID = [pscustomobject]@{ ObjectId = 'g1' } }) | Should -Be 'g1'
-        Get-CameraStatusName -State ([pscustomobject]@{ FQID = [pscustomobject]@{ ObjectId = 'g2' } }) | Should -Be 'g2'
-    }
-}
-
-Describe 'Test-ProgressDue' {
-    It 'signale tout quand il y a peu d elements' {
-        @(1..50 | Where-Object { Test-ProgressDue -Current $_ -Total 50 }).Count | Should -Be 50
-    }
-    It 'limite le nombre de mises a jour avec des milliers de cameras' {
-        $n = @(1..5000 | Where-Object { Test-ProgressDue -Current $_ -Total 5000 }).Count
-        $n | Should -BeLessOrEqual 202
-        Test-ProgressDue -Current 1 -Total 5000 | Should -BeTrue
-        Test-ProgressDue -Current 5000 -Total 5000 | Should -BeTrue
-    }
-}
