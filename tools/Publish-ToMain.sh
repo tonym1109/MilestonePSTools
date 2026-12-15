@@ -46,24 +46,13 @@ done
 TREE=$(git write-tree)
 unset GIT_INDEX_FILE
 
-# Release GitHub "v<version>" (installation directe depuis l'application) : on pousse
-# seulement le TAG sur le commit de main. Le workflow .github/workflows/release-sha256.yml
-# (publie lui aussi sur main) cree alors la release avec les notes du CHANGELOG et
-# ajoute l'empreinte "sha256: ..." de l'archive que l'application telechargera.
-publish_release() {
-  local commit=$1 tag="v$VERSION"
-  if git ls-remote --exit-code --tags origin "refs/tags/$tag" >/dev/null 2>&1; then
-    echo "Tag $tag deja present : rien a faire."; return 0
-  fi
-  if [ "${DRY_RUN:-0}" = 1 ]; then echo "DRY_RUN : tag $tag non pousse."; return 0; fi
-  git push origin "$commit:refs/tags/$tag"
-  echo "Tag $tag pousse : le workflow GitHub cree la release et son empreinte."
-}
+# Release GitHub "v<version>" (installation directe depuis l'application) : rien a faire
+# ici. Le push sur main declenche .github/workflows/release-sha256.yml (publie lui aussi
+# sur main), qui cree le tag et la release (notes du CHANGELOG) puis ajoute l'empreinte
+# "sha256: ..." de l'archive que l'application telechargera.
 
 if [ "$TREE" = "$(git rev-parse "$OLD_MAIN^{tree}")" ]; then
-  echo "main contient deja exactement ces fichiers : rien a publier."
-  publish_release "$OLD_MAIN"
-  exit 0
+  echo "main contient deja exactement ces fichiers : rien a publier."; exit 0
 fi
 
 MSG="Version $VERSION
@@ -77,7 +66,6 @@ git merge-base --is-ancestor "$OLD_MAIN" "$NEW_MAIN"
 echo "Commit main : $NEW_MAIN (version $VERSION, $(git ls-tree -r "$NEW_MAIN" | wc -l) fichiers)"
 git ls-tree -r --name-only "$NEW_MAIN" | sed 's#/.*##' | sort | uniq -c
 
-if [ "${DRY_RUN:-0}" = 1 ]; then echo "DRY_RUN : rien n'est pousse."; publish_release "$NEW_MAIN"; exit 0; fi
+if [ "${DRY_RUN:-0}" = 1 ]; then echo "DRY_RUN : rien n'est pousse."; exit 0; fi
 git push origin "$NEW_MAIN:refs/heads/main"
-echo "main publie en version $VERSION."
-publish_release "$NEW_MAIN"
+echo "main publie en version $VERSION : le workflow GitHub cree la release v$VERSION et son empreinte."
