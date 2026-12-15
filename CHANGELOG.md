@@ -1,5 +1,13 @@
 ﻿# Release Notes
 
+## v5.5.2
+> Mise à jour directe plus fiable : fichier joint à la release, reprise après coupure, progression en Mo.
+
+- Corrigé : la mise à jour directe échouait si la connexion était coupée pendant le téléchargement (« connexion fermée par l'hôte distant »). Elle téléchargeait l'archive générée à la volée par GitHub, sans taille annoncée et sans reprise, en une seule tentative.
+- Chaque release contient maintenant un fichier `MilestoneToolkit-<version>.zip` avec sa propre empreinte (`sha256-asset`). L'outil le télécharge en 4 tentatives au plus, en reprenant là où la coupure a eu lieu, puis en secours via BITS (service de transfert de Windows). L'empreinte SHA256 reste obligatoire.
+- Le bouton affiche la progression (« Téléchargement : 45 / 118 Mo »). Après un échec, il propose « Réessayer » ; après un deuxième, le lien de téléchargement. Le détail (Mo reçus, serveur, erreur) est dans « Voir les détails » et dans le journal.
+- Les versions 5.5.0 et 5.5.1 ont encore l'ancien téléchargement : installez cette 5.5.2 à la main.
+
 ## v5.5.1
 > Inventaire Excel beaucoup plus rapide, et le fichier Excel est de nouveau créé sur un poste sans Excel.
 

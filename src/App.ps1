@@ -2154,7 +2154,7 @@ function Show-UpdateBanner {
     if (Test-UpdateDirectInstall) {
         # Installation directe : archive de confiance + empreinte SHA256 publiees
         $C.UpdateSub.Text = $script:T.HM_UpdateSubInstall
-        $C.BtnUpdateDownload.Content = $script:T.HM_UpdateInstall -f $upd.Version
+        $C.BtnUpdateDownload.Content = if ($script:UpdateInstallAttempts -gt 0) { $script:T.UP_Retry -f $upd.Version } else { $script:T.HM_UpdateInstall -f $upd.Version }
         $C.BtnUpdateDownload.Visibility = 'Visible'
     }
     else {
@@ -2166,9 +2166,21 @@ function Show-UpdateBanner {
     $C.UpdateBanner.Visibility = 'Visible'
 }
 
-# Vrai si la mise a jour en attente peut etre installee directement. Apres un echec
-# dans cette session, on ne propose plus que le lien de telechargement.
+# Vrai si la mise a jour en attente peut etre installee directement. Apres un premier
+# echec : "Reessayer" ; apres le deuxieme, on ne propose plus que le lien de telechargement.
 $script:UpdateInstallFailed = $false
+$script:UpdateInstallAttempts = 0
+
+function Format-UpdateDownloadProgress {
+    # Pure : texte du bouton pendant le telechargement ("Telechargement : 45 / 118 Mo")
+    param([AllowNull()] $Progress)
+    if (-not $Progress -or [long]$Progress.Received -le 0) { return $script:T.UP_Downloading }
+    $got = [Math]::Round(([double]$Progress.Received) / 1MB)
+    if ([long]$Progress.Total -gt 0) {
+        return ($script:T.UP_DownloadProgress -f $got, [Math]::Round(([double]$Progress.Total) / 1MB))
+    }
+    return ($script:T.UP_DownloadProgressNoTotal -f $got)
+}
 function Test-UpdateDirectInstall {
     return ((-not $script:UpdateInstallFailed) -and (Test-ToolkitUpdateInstallable -Update $script:PendingUpdate))
 }
@@ -2203,15 +2215,21 @@ function Install-PendingUpdate {
     try {
         # Telechargement + verification + extraction hors du fil de la fenetre (archive ~120 Mo)
         $job = Start-ToolkitUpdatePackageAsync -Update $upd
-        $script:UpdatePackage = Wait-ToolkitUpdatePackage -Job $job -OnWait { Update-UiNow }
+        $script:UpdateDownloadProgress = $job.Progress
+        $script:UpdatePackage = Wait-ToolkitUpdatePackage -Job $job -OnWait {
+            $C.BtnUpdateDownload.Content = Format-UpdateDownloadProgress -Progress $script:UpdateDownloadProgress
+            Update-UiNow
+        }
         Write-ActivityLog "Mise a jour $($upd.Tag) telechargee et verifiee (SHA256) : fermeture de l'application" -Level 'INFO'
         $script:Window.Close()
     }
     catch {
         Write-ToolkitErrorLog $_ -Context 'Mise a jour de l application'
-        $script:UpdateInstallFailed = $true
-        Show-ToolkitError -Message ($script:T.App_UpdateFailedSimple + ' ' + $script:T.UP_FallbackLink) `
-            -Details $_.Exception.Message -Title $script:T.SC_AppUpdateTitle
+        $script:UpdateInstallAttempts++
+        # Deux echecs : on arrete d'insister, le bandeau repasse au lien de telechargement
+        if ($script:UpdateInstallAttempts -ge 2) { $script:UpdateInstallFailed = $true }
+        $msg = if ($script:UpdateInstallFailed) { $script:T.UP_FailedLink } else { $script:T.UP_FailedRetry }
+        Show-ToolkitError -Message $msg -Details $_.Exception.Message -Title $script:T.SC_AppUpdateTitle
     }
     finally {
         $script:UpdateInstalling = $false
