@@ -7,8 +7,11 @@
 function Show-ExportColumnSelector {
     param(
         [string]$AppRoot = $script:AppRoot,
-        [string]$SelectedPresetId = ''
+        [string]$SelectedPresetId = '',
+        # Formats coches a l'ouverture (ceux des parametres) : @{ Html; Xlsx; Csv }
+        $Formats = $null
     )
+    if (-not $Formats) { $Formats = Get-ToolkitReportFormats -Config @{} }
     # Textes proteges pour le XAML (un & ou un guillemet casserait le chargement)
     $t = @{}
     foreach ($k in @('EH_DialogTitle', 'EP_Label', 'EP_BtnDelete', 'EP_BtnSave', 'EP_PasswordNote', 'EH_BtnSelectAll',
@@ -17,7 +20,7 @@ function Show-ExportColumnSelector {
                      'EH_GrpFlux', 'EH_ChkCodecRec', 'EH_ChkResRec', 'EH_ChkFpsRec', 'EH_ChkCodecLive', 'EH_ChkResLive',
                      'EH_ChkFpsLive', 'EH_ChkFluxSupp', 'EH_GrpRetention', 'EH_ChkRetention', 'EH_GrpOptions',
                      'EH_ChkImagesRef', 'EH_ChkSnapshotJ7', 'EH_ChkSnapshot', 'EH_GrpMiseEnPage', 'EH_LblRowsPerPage',
-                     'EH_RppUnlimited', 'EH_BtnCancel', 'EH_BtnExport')) {
+                     'EH_RppUnlimited', 'EH_BtnCancel', 'EH_BtnExport', 'RF_Title', 'RF_Html', 'RF_Xlsx', 'RF_Csv', 'RF_Hint')) {
         $t[$k] = ConvertTo-XamlText $script:T[$k]
     }
 
@@ -118,6 +121,19 @@ function Show-ExportColumnSelector {
                     </StackPanel>
                 </Border>
 
+                <!-- Format du rapport : choisi ici, retenu pour les prochains exports -->
+                <Border Style="{DynamicResource LCardBorder}" Padding="16,10" Margin="0,0,0,8">
+                    <StackPanel>
+                        <TextBlock Text="$($t.RF_Title)" FontWeight="SemiBold" Margin="0,0,0,6"/>
+                        <WrapPanel Orientation="Horizontal">
+                            <CheckBox x:Name="ChkFmtHtml" Content="$($t.RF_Html)" Margin="0,0,18,4"/>
+                            <CheckBox x:Name="ChkFmtXlsx" Content="$($t.RF_Xlsx)" Margin="0,0,18,4"/>
+                            <CheckBox x:Name="ChkFmtCsv"  Content="$($t.RF_Csv)"  Margin="0,0,18,4"/>
+                        </WrapPanel>
+                        <TextBlock Text="$($t.RF_Hint)" Style="{DynamicResource LHint}" TextWrapping="Wrap"/>
+                    </StackPanel>
+                </Border>
+
                 <Border Style="{DynamicResource LCardBorder}" Padding="16,10">
                     <StackPanel>
                         <TextBlock Text="$($t.EH_GrpMiseEnPage)" FontWeight="SemiBold" Margin="0,0,0,6"/>
@@ -205,6 +221,8 @@ function Show-ExportColumnSelector {
     $cboPreset    = $window.FindName('CboPreset')
     $btnPresetDel = $window.FindName('BtnPresetDelete')
     $cboRpp       = $window.FindName('CboRowsPerPage')
+    $chkFmt = @{ Html = $window.FindName('ChkFmtHtml'); Xlsx = $window.FindName('ChkFmtXlsx'); Csv = $window.FindName('ChkFmtCsv') }
+    foreach ($k in $chkFmt.Keys) { $chkFmt[$k].IsChecked = [bool]$Formats.$k }
     $script:_EP_Applying = $false
 
     # Selectionne dans la liste "lignes par page" la valeur demandee (0 = illimite)
@@ -317,12 +335,22 @@ function Show-ExportColumnSelector {
             Show-ToolkitMessage -Text $script:T.EH_NoColumn -Title $script:T.EH_NoColumnTitle -Icon Warning -Owner $window | Out-Null
             return
         }
+        $fmt = [pscustomobject]@{ Html = [bool]$chkFmt.Html.IsChecked; Xlsx = [bool]$chkFmt.Xlsx.IsChecked; Csv = [bool]$chkFmt.Csv.IsChecked }
+        if (-not ($fmt.Html -or $fmt.Xlsx -or $fmt.Csv)) {
+            Show-ToolkitMessage -Text $script:T.RF_NoneChecked -Icon Warning -Owner $window | Out-Null
+            return
+        }
+        # Le choix devient le format par defaut (parametres) : fenetre principale seulement
+        if (Get-Command Set-ToolkitReportFormats -ErrorAction SilentlyContinue) {
+            Set-ToolkitReportFormats -Html $fmt.Html -Xlsx $fmt.Xlsx -Csv $fmt.Csv
+        }
         $rppRaw = $window.FindName('CboRowsPerPage').SelectedItem.Content
         $rpp    = if ($rppRaw -eq $script:T.EH_RppUnlimited) { 0 } else { [int]$rppRaw }
         $presetTag = $cboPreset.SelectedItem.Tag
         $window.Tag = @{
             Columns = [string[]]$sel; RowsPerPage = $rpp; RefImagesFolder = [string]$chkRef.Tag
             PresetId = if ($presetTag) { $presetTag.Id } else { '' }
+            Formats  = $fmt
         }
         $window.DialogResult = $true
     })
@@ -561,7 +589,8 @@ function Export-HardwareReport {
         }
     }
 
-    $exportConfig = Invoke-ToolkitUiRequest -Command 'Show-ExportColumnSelector' -Arguments @{ AppRoot = "$($Config.appRoot)"; SelectedPresetId = "$($Config.lastExportPreset)" }
+    $exportConfig = Invoke-ToolkitUiRequest -Command 'Show-ExportColumnSelector' -Arguments @{
+        AppRoot = "$($Config.appRoot)"; SelectedPresetId = "$($Config.lastExportPreset)"; Formats = (Get-ToolkitReportFormats -Config $Config) }
     if ($null -eq $exportConfig) {
         & $Log $script:T.EH_Cancelled
         return
@@ -936,6 +965,8 @@ function Export-HardwareReport {
         $xlsxError = ''
         # Formats choisis (Parametres) : HTML livrable par defaut, Excel / CSV en option
         $formats = Get-ToolkitReportFormats -Config $Config
+        # Choix fait dans la fenetre des colonnes : prioritaire sur les parametres
+        if ($exportConfig.Formats) { $formats = $exportConfig.Formats }
 
         # Tenter Excel COM — echec silencieux, on bascule sur ImportExcel si absent
         $excel = $null
@@ -1233,7 +1264,9 @@ function ConvertTo-InventoryHtml {
             $kpis += [pscustomobject]@{ Label = (& $t $pair[1] $pair[2]); Value = "$(& $count $pair[0])"; Tone = '' }
         }
     }
-    $section = [pscustomobject]@{ Title = $Title; Rows = @($out); Severity = @(); Note = '' }
+    # Mot de passe : masque dans la page, revele par la case "Afficher les mots de passe"
+    $sensitive = @($Columns | Where-Object Name -eq 'MotDePasse' | ForEach-Object { $_.Header })
+    $section = [pscustomobject]@{ Title = $Title; Rows = @($out); Severity = @(); Note = ''; Sensitive = $sensitive }
     return (New-ToolkitHtmlReport -Title $Title -Sections @($section) -Kpis $kpis -CompanyName $CompanyName `
         -ServerName $ServerName -AppVersion $AppVersion -Strings $Strings)
 }

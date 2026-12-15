@@ -74,12 +74,16 @@ function ConvertTo-ToolkitHtmlTable {
     <#
     .SYNOPSIS
         Pure : tableau HTML d'une liste d'objets (une colonne par propriete).
-        Une valeur qui commence par "data:image/" est affichee comme image.
+          - valeur "data:image/..." : affichee comme image (clic = agrandir) ;
+          - colonne de -Sensitive (ex. mot de passe) : masquee, revelee par une case ;
+          - texte long : la cellule passe a la ligne, sinon une ligne par camera.
         Severity : 'error' / 'warn' / '' par ligne (meme ordre que Rows).
+        Chaque cellule porte la classe c<N> : le choix des colonnes les masque par CSS.
     #>
     param(
         [AllowEmptyCollection()] [object[]]$Rows = @(),
         [AllowEmptyCollection()] [string[]]$Severity = @(),
+        [AllowEmptyCollection()] [string[]]$Sensitive = @(),
         [string]$Id = 't1'
     )
     $e = { param($v) ConvertTo-ToolkitHtmlText $v }
@@ -88,23 +92,31 @@ function ConvertTo-ToolkitHtmlTable {
     $headers = @($list[0].PSObject.Properties | ForEach-Object { $_.Name })
     $sb = [System.Text.StringBuilder]::new()
     [void]$sb.Append("<div class=""tw""><table id=""$(& $e $Id)""><thead><tr>")
-    $i = 0
-    foreach ($h in $headers) { [void]$sb.Append("<th data-c=""$i"">$(& $e $h)</th>"); $i++ }
+    for ($i = 0; $i -lt $headers.Count; $i++) {
+        [void]$sb.Append("<th class=""c$i"" data-c=""$i"">$(& $e $headers[$i])</th>")
+    }
     [void]$sb.Append("</tr></thead><tbody>`n")
     for ($r = 0; $r -lt $list.Count; $r++) {
         $sev = if ($r -lt $Severity.Count) { "$($Severity[$r])" } else { '' }
         $cls = if ($sev -in @('error', 'warn')) { " class=""$sev""" } else { '' }
         [void]$sb.Append("<tr$cls>")
-        foreach ($h in $headers) {
+        for ($i = 0; $i -lt $headers.Count; $i++) {
+            $h = $headers[$i]
             $v = $list[$r].$h
             $txt = if ($null -eq $v) { '' } else { "$v" }
             if ($txt.StartsWith('data:image/')) {
                 # Pas d'echappement du contenu base64 (caracteres surs), mais l'attribut est borne
                 $safe = $txt -replace '[^A-Za-z0-9+/=:;,._-]', ''
-                [void]$sb.Append("<td class=""img""><img src=""$safe"" alt="""" loading=""lazy""></td>")
+                [void]$sb.Append("<td class=""c$i img""><img src=""$safe"" alt="""" loading=""lazy""></td>")
+            }
+            elseif ($txt -and $Sensitive -contains $h) {
+                [void]$sb.Append("<td class=""c$i""><span class=""pw"" data-v=""$(& $e $txt)"">&#8226;&#8226;&#8226;&#8226;&#8226;&#8226;</span></td>")
+            }
+            elseif ($txt.Length -gt 60) {
+                [void]$sb.Append("<td class=""c$i long"">$(& $e $txt)</td>")
             }
             else {
-                [void]$sb.Append("<td>$(& $e $txt)</td>")
+                [void]$sb.Append("<td class=""c$i"">$(& $e $txt)</td>")
             }
         }
         [void]$sb.Append("</tr>`n")
@@ -113,55 +125,76 @@ function ConvertTo-ToolkitHtmlTable {
     return $sb.ToString()
 }
 
-# Feuille de style des rapports (sobre, imprimable, lisible en noir et blanc)
+# Feuille de style des rapports (sobre, imprimable, lisible en noir et blanc).
+# Tableaux : hauteur limitee a l'ecran, donc barre de defilement horizontale toujours
+# visible en bas ; en-tete et premiere colonne figes pendant le defilement.
 $script:ToolkitHtmlReportCss = @'
-:root{--ink:#1f2937;--muted:#6b7280;--line:#e5e7eb;--soft:#f6f7f9;--accent:#1d4ed8;--err:#b91c1c;--errbg:#fde8e8;--warn:#9a5b00;--warnbg:#fff4d6;--ok:#15803d}
+:root{--ink:#1f2937;--muted:#6b7280;--line:#e5e7eb;--soft:#f3f5f8;--accent:#1d4ed8;--err:#b91c1c;--errbg:#fde8e8;--warn:#9a5b00;--warnbg:#fff4d6;--ok:#15803d}
 *{box-sizing:border-box}
-body{margin:0;font-family:'Segoe UI',Arial,sans-serif;color:var(--ink);background:#fff;font-size:13px}
-header{background:#1f2a37;color:#fff;padding:26px 36px 22px}
+html,body{margin:0}
+body{font-family:'Segoe UI',Arial,sans-serif;color:var(--ink);background:#f7f8fa;font-size:13px}
+header{background:#1f2a37;color:#fff;padding:22px 28px 18px}
 header .co{font-size:12px;letter-spacing:.08em;text-transform:uppercase;color:#cbd5e1}
-header h1{margin:4px 0 6px;font-size:24px;font-weight:600}
+header h1{margin:4px 0 6px;font-size:23px;font-weight:600}
 header .meta{color:#cbd5e1;font-size:12.5px}
 header .sub{margin-top:8px;color:#e5e7eb;font-size:13px}
-main{padding:22px 36px 30px}
-.cards{display:flex;flex-wrap:wrap;gap:12px;margin:0 0 18px}
-.card{border:1px solid var(--line);border-left:4px solid var(--accent);border-radius:6px;padding:10px 16px;min-width:140px;background:#fff}
+main{padding:18px 28px 24px}
+.cards{display:flex;flex-wrap:wrap;gap:12px;margin:0 0 16px}
+.card{border:1px solid var(--line);border-left:4px solid var(--accent);border-radius:6px;padding:9px 16px;min-width:140px;background:#fff}
 .card .l{font-size:11px;color:var(--muted);text-transform:uppercase;letter-spacing:.04em}
-.card .v{font-size:24px;font-weight:700;margin-top:2px}
+.card .v{font-size:23px;font-weight:700;margin-top:2px}
 .card.error{border-left-color:var(--err)} .card.error .v{color:var(--err)}
 .card.warn{border-left-color:#d97706} .card.warn .v{color:var(--warn)}
 .card.ok{border-left-color:var(--ok)} .card.ok .v{color:var(--ok)}
-.tools{display:flex;flex-wrap:wrap;align-items:center;gap:14px;margin:4px 0 14px}
-.tools input[type=search]{padding:7px 10px;border:1px solid #cfd4dc;border-radius:5px;min-width:260px;font:inherit}
-.tools label{color:var(--muted);cursor:pointer}
+.tools{position:sticky;top:0;z-index:5;display:flex;flex-wrap:wrap;align-items:center;gap:10px 16px;margin:0 -28px 12px;padding:10px 28px;background:#f7f8fa;border-bottom:1px solid var(--line)}
+.tools input[type=search]{padding:7px 10px;border:1px solid #cfd4dc;border-radius:5px;min-width:260px;font:inherit;background:#fff}
+.tools label{color:var(--muted);cursor:pointer;white-space:nowrap}
+.tools button{font:inherit;padding:6px 12px;border:1px solid #cfd4dc;border-radius:5px;background:#fff;cursor:pointer}
+.tools button:hover{border-color:var(--accent);color:var(--accent)}
 .legend{color:var(--muted);font-size:12px}
 .legend i{display:inline-block;width:10px;height:10px;border-radius:2px;margin:0 4px 0 10px;vertical-align:-1px}
-section{margin:0 0 26px}
-section h2{font-size:16px;margin:0 0 4px;padding-bottom:6px;border-bottom:2px solid var(--line)}
-section .note{color:var(--muted);margin:6px 0 10px}
+.colmenu{position:relative}
+.colmenu .list{display:none;position:absolute;top:34px;left:0;z-index:20;background:#fff;border:1px solid var(--line);border-radius:6px;box-shadow:0 8px 24px #0002;padding:8px 12px;max-height:60vh;overflow:auto;min-width:220px}
+.colmenu.open .list{display:block}
+.colmenu .list label{display:block;padding:3px 0;color:var(--ink)}
+section{margin:0 0 24px}
+section h2{font-size:16px;margin:0 0 8px}
+section .note{color:var(--muted);margin:4px 0 10px}
 section .count{color:var(--muted);font-weight:400;font-size:13px;margin-left:6px}
-.tw{overflow-x:auto;border:1px solid var(--line);border-radius:6px}
-table{border-collapse:collapse;width:100%}
-th{position:sticky;top:0;background:var(--soft);text-align:left;font-weight:600;padding:8px 10px;border-bottom:1px solid var(--line);white-space:nowrap;cursor:pointer;user-select:none}
+.tw{overflow:auto;max-height:calc(100vh - 70px);border:1px solid var(--line);border-radius:6px;background:#fff}
+table{border-collapse:separate;border-spacing:0;min-width:100%}
+th{position:sticky;top:0;z-index:2;background:var(--soft);text-align:left;font-weight:600;padding:8px 10px;border-bottom:1px solid #d6dae1;white-space:nowrap;cursor:pointer;user-select:none}
 th:hover{color:var(--accent)} th.asc:after{content:' \25B2';font-size:9px} th.desc:after{content:' \25BC';font-size:9px}
-td{padding:7px 10px;border-bottom:1px solid var(--line);vertical-align:top}
-tbody tr:nth-child(even){background:#fbfbfc}
-tr.error td{background:var(--errbg);color:var(--err)} tr.warn td{background:var(--warnbg);color:var(--warn)}
-td.img img{width:200px;max-width:none;border-radius:3px;display:block}
+td{padding:6px 10px;border-bottom:1px solid var(--line);vertical-align:middle;white-space:nowrap;background:#fff}
+td.long{white-space:normal;min-width:260px;max-width:460px}
+th:first-child,td:first-child{position:sticky;left:0;z-index:1;box-shadow:inset -1px 0 0 var(--line)}
+th:first-child{z-index:3}
+tbody tr:nth-child(even) td{background:#fafbfc}
+tbody tr:hover td{background:#eef4ff}
+tr.error td{background:var(--errbg)!important;color:var(--err)} tr.warn td{background:var(--warnbg)!important;color:var(--warn)}
+td.img{padding:4px 6px}
+td.img img{width:180px;max-width:none;border-radius:3px;display:block;cursor:zoom-in}
+.pw{font-family:Consolas,monospace;letter-spacing:1px;color:var(--muted)}
 .empty{color:var(--muted);padding:12px 0}
-footer{color:#9ca3af;font-size:11px;padding:0 36px 26px}
+#zoom{display:none;position:fixed;inset:0;z-index:50;background:#000c;align-items:center;justify-content:center;cursor:zoom-out}
+#zoom.on{display:flex} #zoom img{max-width:92vw;max-height:92vh;border-radius:4px;background:#fff}
+footer{color:#9ca3af;font-size:11px;padding:0 28px 22px}
+@page{size:landscape;margin:10mm}
 @media print{
- header{background:#fff;color:var(--ink);border-bottom:2px solid var(--ink);padding:0 0 10px}
+ body{background:#fff;font-size:10.5px}
+ header{background:#fff;color:var(--ink);border-bottom:2px solid var(--ink);padding:0 0 8px}
  header .co,header .meta,header .sub{color:var(--muted)}
- main{padding:14px 0} footer{padding:0} .tools{display:none}
- .tw{overflow:visible;border:none} th{position:static}
+ main{padding:10px 0} footer{padding:0} .tools,#zoom{display:none!important}
+ .tw{overflow:visible;max-height:none;border:none} th,td:first-child,th:first-child{position:static;box-shadow:none}
+ td{white-space:normal} td.img img{width:120px}
  thead{display:table-header-group} tr{page-break-inside:avoid}
- tr.error td,tr.warn td,.card{-webkit-print-color-adjust:exact;print-color-adjust:exact}
+ tr.error td,tr.warn td,.card,th{-webkit-print-color-adjust:exact;print-color-adjust:exact}
  tr[hidden]{display:none}
 }
 '@
 
-# Tri (clic sur un en-tete), recherche et filtre "problemes uniquement" : sans dependance
+# Tri (clic sur un en-tete), recherche, "problemes uniquement", choix des colonnes,
+# mots de passe a reveler, agrandissement des images : sans dependance externe
 $script:ToolkitHtmlReportJs = @'
 (function(){
  function num(t){var s=t.replace(/\s/g,'').replace(',','.');return /^-?\d+(\.\d+)?$/.test(s)?parseFloat(s):null}
@@ -179,6 +212,20 @@ $script:ToolkitHtmlReportJs = @'
   document.querySelectorAll('tbody tr').forEach(function(r){var ok=(!v||r.textContent.toLowerCase().indexOf(v)>=0)&&(!only||r.classList.contains('error')||r.classList.contains('warn'));r.hidden=!ok});
   document.querySelectorAll('section').forEach(function(s){var n=s.querySelectorAll('tbody tr:not([hidden])').length,c=s.querySelector('.count');if(c)c.textContent='('+n+')'})}
  if(q)q.addEventListener('input',apply);if(p)p.addEventListener('change',apply);
+ var pw=document.getElementById('pw');
+ if(pw)pw.addEventListener('change',function(){document.querySelectorAll('.pw').forEach(function(s){s.textContent=pw.checked?s.dataset.v:'••••••'})});
+ var hide=document.createElement('style');document.head.appendChild(hide);
+ var menu=document.getElementById('cols');
+ if(menu){var list=menu.querySelector('.list'),first=document.querySelector('table');
+  if(first){first.querySelectorAll('th').forEach(function(th){var l=document.createElement('label'),cb=document.createElement('input');cb.type='checkbox';cb.checked=true;cb.dataset.c=th.dataset.c;
+   l.appendChild(cb);l.appendChild(document.createTextNode(' '+th.textContent));list.appendChild(l);
+   cb.addEventListener('change',function(){var off=[];list.querySelectorAll('input').forEach(function(x){if(!x.checked)off.push('.c'+x.dataset.c)});hide.textContent=off.length?off.join(',')+'{display:none}':''})})}
+  menu.querySelector('button').addEventListener('click',function(ev){ev.stopPropagation();menu.classList.toggle('open')});
+  list.addEventListener('click',function(ev){ev.stopPropagation()});
+  document.addEventListener('click',function(){menu.classList.remove('open')})}
+ var z=document.getElementById('zoom');
+ if(z){document.querySelectorAll('td.img img').forEach(function(i){i.addEventListener('click',function(){z.querySelector('img').src=i.src;z.classList.add('on')})});
+  z.addEventListener('click',function(){z.classList.remove('on')})}
 })();
 '@
 
@@ -187,7 +234,8 @@ function New-ToolkitHtmlReport {
     .SYNOPSIS
         Pure : document HTML complet d'un rapport.
     .PARAMETER Sections
-        @{ Title; Rows; Severity (facultatif); Note (facultatif) } : un tableau par section.
+        @{ Title; Rows; Severity (facultatif); Note (facultatif); Sensitive (en-tetes des
+        colonnes a masquer, facultatif) } : un tableau par section.
     .PARAMETER Kpis
         Cartes de synthese @{ Label; Value; Tone = ok|warn|error|'' }. Absent : calculees
         par Get-ToolkitReportSummary.
@@ -208,6 +256,15 @@ function New-ToolkitHtmlReport {
     $secs = @($Sections | Where-Object { $_ })
     if ($null -eq $Kpis) { $Kpis = @(Get-ToolkitReportSummary -Sections $secs -Strings $Strings) }
     $hasSev = @($secs | Where-Object { @($_.Severity | Where-Object { $_ }).Count }).Count -gt 0
+    $hasPw  = @($secs | Where-Object { @($_.Sensitive | Where-Object { $_ }).Count }).Count -gt 0
+    $hasImg = $false
+    foreach ($s in $secs) {
+        foreach ($r in @($s.Rows | Where-Object { $_ })) {
+            foreach ($p in $r.PSObject.Properties) { if ("$($p.Value)".StartsWith('data:image/')) { $hasImg = $true; break } }
+            if ($hasImg) { break }
+        }
+        if ($hasImg) { break }
+    }
 
     $meta = @()
     if ($ServerName) { $meta += (& $t 'HR_Server' 'Serveur') + ' ' + (& $e $ServerName) }
@@ -225,8 +282,16 @@ function New-ToolkitHtmlReport {
         [void]$sb.Append("<div class=""card$tone""><div class=""l"">$(& $e $k.Label)</div><div class=""v"">$(& $e $k.Value)</div></div>")
     }
     [void]$sb.Append("</div>`n<div class=""tools""><input type=""search"" id=""q"" placeholder=""$(& $e (& $t 'HR_Search' 'Rechercher...'))"">")
+    # Choix des colonnes (premier tableau du rapport) : utile pour les inventaires larges
+    [void]$sb.Append("<div class=""colmenu"" id=""cols""><button type=""button"">$(& $e (& $t 'HR_Columns' 'Colonnes')) &#9662;</button><div class=""list""></div></div>")
     if ($hasSev) {
         [void]$sb.Append("<label><input type=""checkbox"" id=""p""> $(& $e (& $t 'HR_OnlyIssues' 'Problemes uniquement'))</label>")
+    }
+    if ($hasPw) {
+        [void]$sb.Append("<label><input type=""checkbox"" id=""pw""> $(& $e (& $t 'HR_ShowPasswords' 'Afficher les mots de passe'))</label>")
+    }
+    [void]$sb.Append("<button type=""button"" onclick=""window.print()"">$(& $e (& $t 'HR_Print' 'Imprimer / PDF'))</button>")
+    if ($hasSev) {
         [void]$sb.Append("<span class=""legend""><i style=""background:#fde8e8;border:1px solid #b91c1c""></i>$(& $e (& $t 'HR_LegendError' 'Probleme'))<i style=""background:#fff4d6;border:1px solid #d97706""></i>$(& $e (& $t 'HR_LegendWarn' 'A verifier'))</span>")
     }
     [void]$sb.Append("</div>`n")
@@ -237,11 +302,12 @@ function New-ToolkitHtmlReport {
         [void]$sb.Append("<section><h2>$(& $e $s.Title)<span class=""count"">($($rows.Count))</span></h2>")
         if ($s.Note) { [void]$sb.Append("<p class=""note"">$(& $e $s.Note)</p>") }
         if ($rows.Count -eq 0) { [void]$sb.Append("<p class=""empty"">$(& $e (& $t 'HR_NoRows' 'Aucune donnee.'))</p>") }
-        else { [void]$sb.Append((ConvertTo-ToolkitHtmlTable -Rows $rows -Severity @($s.Severity) -Id "t$n")) }
+        else { [void]$sb.Append((ConvertTo-ToolkitHtmlTable -Rows $rows -Severity @($s.Severity) -Sensitive @($s.Sensitive | Where-Object { $_ }) -Id "t$n")) }
         [void]$sb.Append("</section>`n")
     }
     $foot = 'Milestone Toolkit'
     if ($AppVersion) { $foot += " $AppVersion" }
+    if ($hasImg) { [void]$sb.Append("<div id=""zoom""><img alt=""""></div>") }
     [void]$sb.Append("</main>`n<footer>$(& $e $foot)</footer>`n<script>$($script:ToolkitHtmlReportJs)</script>`n</body></html>")
     return $sb.ToString()
 }

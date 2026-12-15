@@ -216,6 +216,69 @@ function ConvertTo-ServerUri {
     return $a.TrimEnd('/')
 }
 
+# ------------------------------------------------------------
+# Historique des serveurs partage entre installations
+# ------------------------------------------------------------
+# Les parametres (settings.json) sont dans le dossier de l'outil : une installation dans
+# un nouveau dossier repartait avec une liste vide. Cet historique est range dans le profil
+# Windows (%LOCALAPPDATA%\MilestoneToolkit), comme le fait le dialogue Milestone : il survit
+# aux mises a jour manuelles et aux reinstallations.
+function Get-SharedServerHistoryPath {
+    param([string]$BaseDirectory = $env:LOCALAPPDATA)
+    if (-not $BaseDirectory) { return $null }
+    return (Join-Path (Join-Path $BaseDirectory 'MilestoneToolkit') 'recent-servers.json')
+}
+
+function Read-SharedServerHistory {
+    param([string]$Path = (Get-SharedServerHistoryPath))
+    if (-not $Path -or -not (Test-Path -LiteralPath $Path)) { return @() }
+    try {
+        $data = Get-Content -LiteralPath $Path -Raw -Encoding UTF8 | ConvertFrom-Json
+        return @(ConvertTo-RecentServerList -Servers $data.servers)
+    }
+    catch { return @() }   # fichier abime : on l'ignore, il sera reecrit
+}
+
+function Save-SharedServerHistory {
+    param([string]$Server, [string]$Path = (Get-SharedServerHistoryPath))
+    if (-not $Path -or -not "$Server".Trim()) { return }
+    try {
+        $list = @(Add-RecentServer -Recent (Read-SharedServerHistory -Path $Path) -Server $Server)
+        $dir = Split-Path -Parent $Path
+        if (-not (Test-Path -LiteralPath $dir)) { New-Item -ItemType Directory -Path $dir -Force | Out-Null }
+        [ordered]@{ servers = $list } | ConvertTo-Json | Set-Content -LiteralPath $Path -Encoding UTF8
+    }
+    catch { Write-Verbose "Historique partage des serveurs non enregistre : $_" }
+}
+
+function Get-LauncherServerChoice {
+    <#
+    .SYNOPSIS
+        Liste proposee dans la case "Serveur" et texte pre-rempli : serveurs de l'outil,
+        puis historique partage, et "localhost" a defaut (jamais de case vide).
+    #>
+    param([string]$LastServer, $Recent, $Shared)
+    $items = @(ConvertTo-RecentServerList -Servers (@($Recent) + @($Shared)))
+    if ($items.Count -eq 0) { $items = @('localhost') }
+    $text = if ("$LastServer".Trim()) { "$LastServer".Trim() } else { $items[0] }
+    return [pscustomobject]@{ Items = [string[]]$items; Text = $text }
+}
+
+function ConvertFrom-LoginUri {
+    <#
+    .SYNOPSIS
+        Adresse a memoriser apres une connexion par le dialogue Milestone : "srv01" pour
+        http sur le port 80, sinon l'adresse complete ("https://srv01", "http://srv01:8080").
+    #>
+    param($Uri)
+    $u = $null
+    if ($Uri -is [System.Uri]) { $u = $Uri }
+    elseif (-not [System.Uri]::TryCreate("$Uri", [System.UriKind]::Absolute, [ref]$u)) { return '' }
+    if ($u.Scheme -notin @('http', 'https') -or -not $u.Host) { return '' }
+    if ($u.Scheme -eq 'http' -and $u.IsDefaultPort) { return $u.Host }
+    return "$($u.Scheme)://$($u.Authority)"
+}
+
 function Resolve-DefaultLanguage {
     <#
     .SYNOPSIS

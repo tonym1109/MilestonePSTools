@@ -1,5 +1,24 @@
 ﻿# Release Notes
 
+## v5.6.1
+> Rapport HTML plus lisible, format choisi au moment de l'export, serveur pré-rempli à la connexion.
+
+### Rapport HTML
+- Le tableau défile horizontalement, avec l'en-tête et la première colonne figés. Les cellules restent sur une ligne (seuls les textes longs reviennent à la ligne), ce qui évite les lignes très hautes.
+- Bouton **Colonnes** : masquer ou afficher des colonnes dans la page.
+- Les **mots de passe** de l'inventaire sont masqués (••••••). La case « Afficher les mots de passe » les révèle. Ils restent présents dans le fichier : ne le transmettez qu'à des personnes autorisées.
+- Bouton **Imprimer / PDF** (paysage), clic sur une capture pour l'agrandir, en-têtes lisibles (« Modèle », « Serveur d'enregistrement », « Mot de passe »).
+
+### Format des rapports
+- La fenêtre de l'inventaire propose maintenant **HTML / Excel / CSV**. Le choix est retenu pour les exports suivants.
+- La page **Exports** affiche aussi ces cases, synchronisées avec Paramètres. Au moins un format reste toujours coché.
+
+### Connexion
+- La case « Serveur » n'est plus vide : serveurs déjà utilisés, sinon **localhost**.
+- Le serveur choisi dans le **dialogue Milestone** est maintenant retenu.
+- L'historique des serveurs est aussi gardé dans le profil Windows (%LOCALAPPDATA%\MilestoneToolkit). Il survit ainsi à une installation dans un nouveau dossier.
+- Connexion automatique après **1 seconde** au lieu de 3.
+
 ## v5.6.0
 > Rapports HTML livrables au client par défaut, vue Périphériques, état des caméras plus fiable, filtres En ligne / État inconnu.
 

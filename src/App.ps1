@@ -232,7 +232,7 @@ $textKeys = [ordered]@{
     LblDetModel = 'CV_ColModel'; LblDetServer = 'CV_ColServer'; LblDetAddress = 'CV_Address'
     LblDetRetention = 'CV_ColRetention'; LblDetFirst = 'CV_FirstRec'; LblDetLast = 'CV_LastRec'
     TxtExTitle = 'EX_Title'; TxtExSub = 'EX_Sub'; TxtExGroupReports = 'EX_GroupReports'; TxtExGroupSnaps = 'EX_GroupSnaps'
-    LblModeCapture = 'EX_CaptureMode'; LblOutputDirHeader = 'MW_LblOutputDir'; LblDate = 'MW_LblDate'; LblHeure = 'MW_LblHeure'
+    LblModeCapture = 'EX_CaptureMode'; LblOutputDirHeader = 'MW_LblOutputDir'; LblReportFmtHeader = 'RF_Header'; LblDate = 'MW_LblDate'; LblHeure = 'MW_LblHeure'
     TxtChTitle = 'CH_Title'; TxtChSub = 'CH_Sub'; TxtChWarn = 'CH_Warn'
     TagTextGroupByModel = 'HM_TagWrite'; TagTextAlarms = 'HM_TagWrite'
     TxtJnTitle = 'MW_LblJournal'; TxtJournalHint = 'MW_JournalHint'
@@ -250,6 +250,7 @@ $contentKeys = [ordered]@{
     BtnCamCsv = 'CV_BtnCsv'; BtnDetCopy = 'CV_BtnCopy'; BtnDevCopy = 'CV_BtnCopy'
     ViewCameras = 'DV_ViewCameras'; ViewDevices = 'DV_ViewDevices'
     BtnOutputDir = 'MW_BtnOutputDir'; BtnOpenOutput = 'MW_BtnOpenOutput'
+    ChkFmtHtml = 'RF_Html'; ChkFmtXlsx = 'RF_Xlsx'; ChkFmtCsv = 'RF_Csv'
     BtnClearLog = 'MW_BtnClearLog'; BtnLogFolder = 'MW_BtnLogFolder'; BtnDiagnostic = 'MW_BtnDiagnostic'
 }
 foreach ($name in $contentKeys.Keys) { $C[$name].Content = $script:T[$contentKeys[$name]] }
@@ -391,6 +392,14 @@ function Update-SettingsView {
     $C.CompanyText.Visibility = if ($company) { 'Visible' } else { 'Collapsed' }
     $C.OutputDirText.Text     = $script:Config.outputDirectory
     $C.OutputDirText.ToolTip  = $script:Config.outputDirectory
+    # Cases du format des rapports (page Exports) : reflet des parametres
+    $script:SyncingFormats = $true
+    try {
+        $C.ChkFmtHtml.IsChecked = [bool]$script:Settings.reports.html
+        $C.ChkFmtXlsx.IsChecked = [bool]$script:Settings.reports.xlsx
+        $C.ChkFmtCsv.IsChecked  = [bool]$script:Settings.reports.csv
+    }
+    finally { $script:SyncingFormats = $false }
     $C.SimulationBanner.Visibility = if ($script:Settings.simulationMode) { 'Visible' } else { 'Collapsed' }
     $C.TxtChSim.Text = if ($script:Settings.simulationMode) { $script:T.CH_SimOn } else { $script:T.CH_SimOff }
     $retention = [bool]$script:Settings.dashboard.includeRetention
@@ -2098,6 +2107,34 @@ $C.BtnOpenOutput.Add_Click({
     if (-not (Test-Path -LiteralPath $dir)) { New-Item -Path $dir -ItemType Directory -Force | Out-Null }
     Open-ToolkitPath -Path $dir | Out-Null
 })
+
+# --- Format des rapports : enregistre le choix (page Exports ou fenetre d'export)
+function Set-ToolkitReportFormats {
+    param([bool]$Html, [bool]$Xlsx, [bool]$Csv)
+    if (-not ($Html -or $Xlsx -or $Csv)) { $Html = $true }   # toujours au moins un format
+    $r = $script:Settings.reports
+    if ([bool]$r.html -eq $Html -and [bool]$r.xlsx -eq $Xlsx -and [bool]$r.csv -eq $Csv) { return }
+    $script:Settings.reports = [ordered]@{ html = $Html; xlsx = $Xlsx; csv = $Csv }
+    try { $script:Settings = Save-ToolkitSettings -AppRoot $script:AppRoot -Settings $script:Settings }
+    catch { Write-ToolkitErrorLog $_ -Context 'Enregistrement du format des rapports' -Level 'WARN' }
+    Update-RuntimeConfig
+    Update-SettingsView
+}
+$script:SyncingFormats = $false
+$onFormatChanged = {
+    if ($script:SyncingFormats) { return }
+    $h = [bool]$C.ChkFmtHtml.IsChecked; $x = [bool]$C.ChkFmtXlsx.IsChecked; $v = [bool]$C.ChkFmtCsv.IsChecked
+    if (-not ($h -or $x -or $v)) {
+        # Decocher le dernier format : on le recoche (il en faut au moins un)
+        $script:SyncingFormats = $true
+        try { $this.IsChecked = $true } finally { $script:SyncingFormats = $false }
+        return
+    }
+    Set-ToolkitReportFormats -Html $h -Xlsx $x -Csv $v
+}
+foreach ($chk in @($C.ChkFmtHtml, $C.ChkFmtXlsx, $C.ChkFmtCsv)) {
+    $chk.Add_Checked($onFormatChanged); $chk.Add_Unchecked($onFormatChanged)
+}
 
 $C.BtnOutputDir.Add_Click({
     $dialog = [System.Windows.Forms.FolderBrowserDialog]::new()
