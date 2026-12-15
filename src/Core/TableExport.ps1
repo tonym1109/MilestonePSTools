@@ -20,13 +20,31 @@ $script:ToolkitXlsxSeverityColors = @{
 function Get-ToolkitImportExcelPath {
     <#
     .SYNOPSIS
-        Dossier du module ImportExcel s'il est deja charge ou installe, sinon $null.
+        Chemin a passer a Import-Module dans le sous-processus Excel : le MANIFESTE
+        (...\ImportExcel.psd1) du module charge ou installe, sinon $null.
         Aucun telechargement ici : l'Excel de ces rapports est facultatif.
+    .NOTES
+        Surtout pas le dossier du module : celui fourni avec l'outil est range dans
+        Dependencies\ImportExcel\7.8.10, et "Import-Module <dossier 7.8.10>" cherche un
+        fichier "7.8.10.psd1" (erreur "aucun fichier de module valide", v5.5.0).
     #>
     $m = Get-Module -Name ImportExcel | Select-Object -First 1
     if (-not $m) { $m = Get-Module -ListAvailable -Name ImportExcel | Sort-Object Version -Descending | Select-Object -First 1 }
-    if ($m) { return $m.ModuleBase }
-    return $null
+    if (-not $m) { return $null }
+    return (Get-ToolkitModuleManifestPath -Module $m)
+}
+
+function Get-ToolkitModuleManifestPath {
+    <#
+    .SYNOPSIS
+        Pure (lecture disque) : manifeste <ModuleBase>\<Nom>.psd1 s'il existe, sinon le
+        fichier du module ($Module.Path), sinon le dossier en dernier recours.
+    #>
+    param([Parameter(Mandatory)] $Module)
+    $psd1 = Join-Path "$($Module.ModuleBase)" ("{0}.psd1" -f $Module.Name)
+    if (Test-Path -LiteralPath $psd1 -PathType Leaf) { return $psd1 }
+    if ($Module.Path -and (Test-Path -LiteralPath "$($Module.Path)" -PathType Leaf)) { return "$($Module.Path)" }
+    return "$($Module.ModuleBase)"
 }
 
 function ConvertTo-ToolkitXlsxPayload {

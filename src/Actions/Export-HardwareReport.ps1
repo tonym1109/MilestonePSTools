@@ -332,6 +332,183 @@ function Show-ExportColumnSelector {
 }
 
 
+function ConvertTo-InventoryBaseRows {
+    <#
+    .SYNOPSIS
+        Pure : lignes de base de l'inventaire (une par camera ACTIVE d'un boitier ACTIF),
+        avec les MEMES noms de champs que Get-VmsCameraReport. Le reste de l'inventaire
+        (colonnes, flux, retention, images, Excel) les utilise sans changement.
+    .PARAMETER Hardware
+        @{ Id; Name; Enabled; Model; Address; UserName; DriverPath; RecorderName }
+    .PARAMETER Cameras
+        @{ Id; Name; Enabled; ParentItemPath ou HardwareId }
+    .PARAMETER Settings
+        @{ <Id boitier en minuscules> = @{ Mac; Firmware; Password } } (absent = inconnu)
+    .PARAMETER DriverGroups
+        @{ <chemin du pilote en minuscules> = <fabricant (GroupName)> }
+    #>
+    param(
+        [AllowNull()] [object[]]$Hardware,
+        [AllowNull()] [object[]]$Cameras,
+        [hashtable]$Settings = @{},
+        [hashtable]$DriverGroups = @{},
+        [string]$NoPassword = 'NotIncluded'
+    )
+    $hwById = @{}; $hwByPath = @{}
+    foreach ($h in @($Hardware | Where-Object { $_ -and $_.Id })) {
+        if ($null -ne $h.Enabled -and -not [bool]$h.Enabled) { continue }
+        $hwById["$($h.Id)".ToLowerInvariant()] = $h
+        if ($h.PSObject.Properties['Path'] -and $h.Path) { $hwByPath["$($h.Path)".ToLowerInvariant()] = $h }
+    }
+    $rows = foreach ($c in @($Cameras | Where-Object { $_ })) {
+        if ($null -ne $c.Enabled -and -not [bool]$c.Enabled) { continue }
+        $h = $null
+        if ($c.PSObject.Properties['HardwareId'] -and $c.HardwareId) { $h = $hwById["$($c.HardwareId)".ToLowerInvariant()] }
+        if (-not $h -and $c.PSObject.Properties['ParentItemPath'] -and $c.ParentItemPath) {
+            $h = $hwByPath["$($c.ParentItemPath)".ToLowerInvariant()]
+        }
+        if (-not $h) { continue }   # boitier desactive (ou inconnu) : comme Get-VmsCameraReport
+        $hid = "$($h.Id)".ToLowerInvariant()
+        $set = if ($Settings.ContainsKey($hid)) { $Settings[$hid] } else { $null }
+        $drv = "$($h.DriverPath)".ToLowerInvariant()
+        [pscustomobject]@{
+            Name         = "$($c.Name)"
+            Id           = "$($c.Id)"
+            Model        = "$($h.Model)"
+            Address      = "$($h.Address)"
+            Username     = "$($h.UserName)"
+            Password     = if ($set -and $null -ne $set.Password) { "$($set.Password)" } else { $NoPassword }
+            MAC          = if ($set -and $set.Mac) { ConvertTo-InventoryMacText "$($set.Mac)" } else { '' }
+            Firmware     = if ($set) { "$($set.Firmware)" } else { '' }
+            DriverFamily = if ($drv -and $DriverGroups.ContainsKey($drv)) { "$($DriverGroups[$drv])" } else { '' }
+            RecorderName = "$($h.RecorderName)"
+            HardwareName = "$($h.Name)"
+            HardwareId   = "$($h.Id)"
+        }
+    }
+    # Ordre du rapport d'origine : serveur, boitier, camera
+    @($rows | Sort-Object RecorderName, HardwareName, Name)
+}
+
+function ConvertTo-InventoryMacText {
+    # Pure : "00408CFA1234" ou "00-40-8c-fa-12-34" -> "00:40:8C:FA:12:34" (inchange si autre format)
+    param([string]$Value)
+    $hex = ("$Value" -replace '[^0-9A-Fa-f]', '').ToUpperInvariant()
+    if ($hex.Length -ne 12) { return "$Value".Trim() }
+    return (($hex -split '(..)' | Where-Object { $_ }) -join ':')
+}
+
+function Get-InventoryHardwareSettingValue {
+    <#
+    .SYNOPSIS
+        Pure : valeur d'un reglage du boitier (Get-HardwareSetting) par son nom, avec des
+        noms de repli (selon le pilote / la version du module). '' si absent.
+    #>
+    param([AllowNull()] $Settings, [Parameter(Mandatory)] [string[]]$Names)
+    if ($null -eq $Settings) { return '' }
+    foreach ($n in $Names) {
+        $v = $null
+        if ($Settings -is [System.Collections.IDictionary]) { if ($Settings.Contains($n)) { $v = $Settings[$n] } }
+        elseif ($Settings.PSObject.Properties[$n]) { $v = $Settings.$n }
+        if ($null -ne $v -and "$v".Trim()) { return "$v".Trim() }
+    }
+    return ''
+}
+
+function Get-ToolkitInventoryBase {
+    <#
+    .SYNOPSIS
+        Collecte RAPIDE des colonnes de base de l'inventaire (nom, fabricant, modele, IP,
+        MAC, firmware, serveur, utilisateur, mot de passe), a la place de Get-VmsCameraReport.
+    .DESCRIPTION
+        Get-VmsCameraReport chargeait TOUTE la configuration des serveurs et lisait les flux
+        camera par camera (4 min pour 439 cameras sur site, v5.5.0). Ici :
+          - cameras actives (Get-VmsCamera) et boitiers de chaque serveur (Get-VmsHardware) ;
+          - fabricant : table des pilotes, une lecture par serveur ;
+          - MAC / firmware / mot de passe : un appel par boitier, plusieurs a la fois, et
+            seulement si une de ces colonnes est demandee.
+        Une erreur globale remonte a l'appelant, qui revient alors a Get-VmsCameraReport.
+    #>
+    param(
+        [Parameter(Mandatory)] [scriptblock]$Log,
+        [scriptblock]$Cancel = { $false },
+        [bool]$NeedSettings = $true,
+        [bool]$IncludePassword = $false,
+        [int]$Parallelism = 4,
+        [AllowEmptyCollection()] [object[]]$Cameras = $null
+    )
+    if ($null -eq $Cameras) { $Cameras = @(Get-VmsCamera -ErrorAction Stop) }
+    $hwList = [System.Collections.Generic.List[object]]::new()
+    $driverGroups = @{}
+    foreach ($rs in @(Get-VmsRecordingServer -ErrorAction Stop)) {
+        if (& $Cancel) { return @() }
+        foreach ($d in @($rs.HardwareDriverFolder.HardwareDrivers)) {
+            if ($d -and $d.Path) { $driverGroups["$($d.Path)".ToLowerInvariant()] = "$($d.GroupName)" }
+        }
+        foreach ($hw in @(Get-VmsHardware -RecordingServer $rs -ErrorAction Stop)) {
+            $hwList.Add([pscustomobject]@{
+                Id = "$($hw.Id)"; Path = "$($hw.Path)"; Name = "$($hw.Name)"
+                Enabled = if ($null -ne $hw.Enabled) { [bool]$hw.Enabled } else { $true }
+                Model = "$($hw.Model)"; Address = "$($hw.Address)"; UserName = "$($hw.UserName)"
+                DriverPath = "$($hw.HardwareDriverPath)"; RecorderName = "$($rs.Name)"
+            })
+        }
+    }
+
+    $settings = @{}
+    $enabledHw = @($hwList | Where-Object { $_.Enabled })
+    if (($NeedSettings -or $IncludePassword) -and $enabledHw.Count -gt 0) {
+        # Bloc AUTONOME (pool de runspaces) : voir src/Core/ParallelRunner.ps1
+        $work = {
+            param($Item, $Shared)
+            $hw = Get-VmsHardware -Id $Item -ErrorAction Stop
+            $o = @{ Settings = $null; Password = $null; PasswordError = $null }
+            if ($Shared.NeedSettings) { $o.Settings = Get-HardwareSetting -Hardware $hw -ErrorAction Stop }
+            if ($Shared.IncludePassword) {
+                try { $o.Password = "$(Get-VmsHardwarePassword -Hardware $hw -ErrorAction Stop)" }
+                catch { $o.PasswordError = $_.Exception.Message }
+            }
+            $o
+        }
+        $total = $enabledHw.Count
+        $stats = @{ Failed = 0; PasswordDenied = 0 }
+        $onResult = {
+            param($r)
+            $hid = "$($r.Item)".ToLowerInvariant()
+            if ($r.Error) {
+                $stats.Failed++
+                Write-ActivityLog ("Inventaire : reglages du boitier {0} indisponibles : {1}" -f $r.Item, $r.Error) -Level 'DEBUG'
+                return
+            }
+            $res = $r.Result
+            if ($res -is [array]) { $res = $res | Where-Object { $_ -is [System.Collections.IDictionary] } | Select-Object -Last 1 }
+            if (-not $res) { return }
+            if ($res.PasswordError) { $stats.PasswordDenied++ }
+            $settings[$hid] = @{
+                Mac      = Get-InventoryHardwareSettingValue -Settings $res.Settings -Names 'MacAddress', 'MACAddress', 'Mac'
+                Firmware = Get-InventoryHardwareSettingValue -Settings $res.Settings -Names 'FirmwareVersion', 'Firmware', 'FirmwareRevision'
+                Password = $res.Password
+            }
+        }
+        $onProgress = {
+            param($done, $count)
+            if (Test-ToolkitProgressStep -Done $done -Total $count) {
+                Write-ToolkitItemProgress ($script:T.EH_LogHwProgress -f $done, $count) -Log $Log
+            }
+        }
+        $shared = @{ NeedSettings = [bool]$NeedSettings; IncludePassword = [bool]$IncludePassword }
+        $null = Invoke-ToolkitParallel -InputObject @($enabledHw | ForEach-Object { $_.Id }) -ScriptBlock $work `
+            -Arguments $shared -ThrottleLimit $Parallelism -Modules (Get-ToolkitParallelModulePath) `
+            -Cancel $Cancel -OnResult $onResult -OnProgress $onProgress -Name 'Inventaire boitiers'
+        & $Log ($script:T.EH_LogHwDone -f ($total - $stats.Failed), $total)
+        if ($stats.Failed -gt 0) { & $Log ("AVERTISSEMENT: " + ($script:T.EH_LogHwFailed -f $stats.Failed)) }
+        if ($stats.PasswordDenied -gt 0) { & $Log ("AVERTISSEMENT: " + ($script:T.EH_LogPwdDenied -f $stats.PasswordDenied)) }
+    }
+    $noPwd = if ($IncludePassword) { '' } else { 'NotIncluded' }
+    return (ConvertTo-InventoryBaseRows -Hardware $hwList.ToArray() -Cameras $Cameras -Settings $settings `
+        -DriverGroups $driverGroups -NoPassword $noPwd)
+}
+
 function Export-HardwareReport {
     [CmdletBinding()]
     param(
@@ -447,26 +624,39 @@ function Export-HardwareReport {
     # NB : -IncludeSnapshots / -IncludeRetentionInfo de Get-VmsCameraReport ne sont pas
     # utilises : leurs captures sont redimensionnees (300 px, une camera a la fois) et
     # leurs dates de retention etaient parfois vides avant la version 25.2.61.
+    # Cameras actives : base de la collecte rapide, des flux, de la retention et des images
+    & $Log $script:T.EH_LogLoadCams
     $clock = [System.Diagnostics.Stopwatch]::StartNew()
-    if ($includePassword) {
-        $camReport = @(Get-VmsCameraReport -IncludePlainTextPassword)
-    } else {
-        $camReport = @(Get-VmsCameraReport)
-    }
-    $total = $camReport.Count
-    Write-ToolkitPhaseDuration -Action 'Inventaire' -Phase 'Get-VmsCameraReport' -Stopwatch $clock -Count $total
-    & $Log ($script:T.EH_LogFound -f $total)
+    $vmsCameras = @(Get-VmsCamera)
+    Write-ToolkitPhaseDuration -Action 'Inventaire' -Phase 'Get-VmsCamera' -Stopwatch $clock -Count $vmsCameras.Count
 
-    # Get-VmsCamera seulement si une colonne en a besoin (flux, retention, images) :
-    # les colonnes de base viennent toutes de Get-VmsCameraReport.
-    $needCameras = $needStreams -or $needRetention -or $includeSnapshots -or $includeSnapshotsJ7 -or $includeRefImages
-    $vmsCameras  = @()
-    if ($needCameras) {
-        & $Log $script:T.EH_LogLoadCams
-        $clock = [System.Diagnostics.Stopwatch]::StartNew()
-        $vmsCameras = @(Get-VmsCamera)
-        Write-ToolkitPhaseDuration -Action 'Inventaire' -Phase 'Get-VmsCamera' -Stopwatch $clock -Count $vmsCameras.Count
+    # Colonnes de base : collecte rapide (v5.5.1). Get-VmsCameraReport (4 min sur 439
+    # cameras, sans progression) ne sert plus qu'en secours si elle echoue entierement.
+    $clock = [System.Diagnostics.Stopwatch]::StartNew()
+    $camReport = $null
+    try {
+        $needSettings = ($selectedColumns -contains 'MAC') -or ($selectedColumns -contains 'Firmware')
+        $camReport = @(Get-ToolkitInventoryBase -Log $Log -Cancel $Cancel -NeedSettings $needSettings `
+            -IncludePassword $includePassword -Parallelism $parallelism -Cameras $vmsCameras)
+        Write-ToolkitPhaseDuration -Action 'Inventaire' -Phase 'Collecte rapide' -Stopwatch $clock -Count $camReport.Count
     }
+    catch {
+        Write-ToolkitErrorLog $_ -Context 'Inventaire / collecte rapide' -Level 'WARN'
+        & $Log ("AVERTISSEMENT: " + $script:T.EH_LogSlowFallback)
+        $camReport = $null
+    }
+    if ($null -eq $camReport) {
+        $clock = [System.Diagnostics.Stopwatch]::StartNew()
+        if ($includePassword) {
+            $camReport = @(Get-VmsCameraReport -IncludePlainTextPassword)
+        } else {
+            $camReport = @(Get-VmsCameraReport)
+        }
+        Write-ToolkitPhaseDuration -Action 'Inventaire' -Phase 'Get-VmsCameraReport' -Stopwatch $clock -Count $camReport.Count
+    }
+    if (& $Cancel) { & $Log $script:T.EH_Cancelled; return }
+    $total = $camReport.Count
+    & $Log ($script:T.EH_LogFound -f $total)
     # Index par Id (Guid) et non par nom : sur un site multi-serveurs, deux cameras
     # peuvent porter le meme nom (l'une ecrasait l'autre).
     $camResolver  = New-CameraKeyResolver -Cameras $vmsCameras
@@ -764,7 +954,8 @@ function Export-HardwareReport {
                 & $Log $script:T.EH_LogSubproc
                 $spPayload = [ordered]@{
                     XlsxPath    = $xlsxPath
-                    ImExPath    = (Get-Module ImportExcel | Select-Object -First 1).ModuleBase
+                    # Manifeste et non dossier : voir Get-ToolkitImportExcelPath (TableExport.ps1)
+                    ImExPath    = Get-ToolkitImportExcelPath
                     SheetBase   = $script:T.XL_SheetName
                     RowsPerPage = $rowsPerPage
                     SnapCol     = $snapColIndex
