@@ -46,6 +46,45 @@ function Get-CameraModelList {
     return @(ConvertTo-CameraModelList -Cameras $cameras -Hardware $hardware.ToArray())
 }
 
+function ConvertTo-DeviceGroupName {
+    <#
+    .SYNOPSIS
+        Pure : nom de groupe Milestone pour un modele. Espaces en trop retires (le
+        serveur les supprime, la recherche ne retrouvait alors plus le groupe), "/" et
+        "\" remplaces (separateurs de chemin de groupe), caracteres de controle retires.
+        Vide => $Fallback.
+    #>
+    param([AllowNull()] [string]$Model, [string]$Fallback = 'Inconnu')
+    $n = "$Model" -replace '[\x00-\x1F]', ' ' -replace '[\\/]', '-' -replace '\s+', ' '
+    $n = $n.Trim()
+    if (-not $n) { return $Fallback }
+    return $n
+}
+
+function Find-DeviceGroupByName {
+    <#
+    .SYNOPSIS
+        Pure : groupe dont le nom est EXACTEMENT $Name (sans tenir compte de la casse ni
+        des espaces autour). Get-VmsDeviceGroup -Name compare avec -like : un modele
+        contenant [ ] * ou ? n'etait jamais retrouve, d'ou "A device group with the
+        name ... already exist" a la creation (v5.5.x).
+    #>
+    param([AllowNull()] [object[]]$Groups, [string]$Name)
+    $want = "$Name".Trim()
+    foreach ($g in @($Groups | Where-Object { $_ })) {
+        if ([string]::Equals("$($g.Name)".Trim(), $want, [StringComparison]::OrdinalIgnoreCase)) { return $g }
+    }
+    return $null
+}
+
+function Get-DeviceGroupChildren {
+    # Sous-groupes cameras d'un groupe, relus sur le serveur si -Refresh (cache vide)
+    param([Parameter(Mandatory)] $ParentGroup, [switch]$Refresh)
+    $folder = $ParentGroup.CameraGroupFolder
+    if ($Refresh) { try { $folder.ClearChildrenCache() } catch { Write-ActivityLog "Groupes par modele : cache non vide : $($_.Exception.Message)" -Level 'DEBUG' } }
+    return @($folder.CameraGroups | Where-Object { $_ })
+}
+
 function Add-CameraGroupMember {
     # Ajout en UN appel si -DeviceId accepte un tableau (documente : [guid[]]), sinon camera par camera
     param([Parameter(Mandatory)] $Group, [Parameter(Mandatory)] [object[]]$Cameras)
@@ -99,7 +138,9 @@ function Invoke-CameraGroupByModelCore {
     }
     & $Log ($script:T.GM_LogFound -f $cameras.Count)
 
-    $camerasByModel = @($cameras | Group-Object -Property Model)
+    # Regroupement sur le NOM DE GROUPE final (espaces, "/", casse) : deux variantes
+    # d'ecriture du meme modele vont dans le meme groupe au lieu de se gener.
+    $camerasByModel = @($cameras | Group-Object -Property { (ConvertTo-DeviceGroupName -Model $_.Model -Fallback $script:T.GM_Unknown).ToLowerInvariant() })
     $total          = $camerasByModel.Count
     & $Log ($script:T.GM_LogModels -f $total)
 
@@ -109,11 +150,15 @@ function Invoke-CameraGroupByModelCore {
         -ConfirmLabel ($script:T.SF_BtnGroupConfirm -f $total)
 
     # Lecture seule : le dossier parent existe-t-il deja ?
-    $parentFolder = Get-VmsDeviceGroup -Name $parentFolderName -ErrorAction SilentlyContinue
+    $parentFolder = Find-DeviceGroupByName -Groups @(Get-VmsDeviceGroup -ErrorAction SilentlyContinue) -Name $parentFolderName
     if (-not $parentFolder -and $write) {
         $parentFolder = New-VmsDeviceGroup -Name $parentFolderName
         & $Log ($script:T.GM_LogParentCreated -f $parentFolderName)
     }
+
+    # Sous-groupes existants lus UNE fois, compares par nom exact (voir Find-DeviceGroupByName)
+    $children = @()
+    if ($parentFolder) { $children = @(Get-DeviceGroupChildren -ParentGroup $parentFolder) }
 
     $done = 0
     foreach ($group in $camerasByModel) {
@@ -122,13 +167,10 @@ function Invoke-CameraGroupByModelCore {
         $done++
         & $ReportProgress $done $total
 
-        $model = if ([string]::IsNullOrWhiteSpace($group.Name)) { $script:T.GM_Unknown } else { $group.Name }
+        $model = ConvertTo-DeviceGroupName -Model "$(@($group.Group)[0].Model)" -Fallback $script:T.GM_Unknown
 
         try {
-            $deviceGroup = $null
-            if ($parentFolder) {
-                $deviceGroup = Get-VmsDeviceGroup -ParentGroup $parentFolder -Name $model -ErrorAction SilentlyContinue
-            }
+            $deviceGroup = Find-DeviceGroupByName -Groups $children -Name $model
 
             $existingIds = [System.Collections.Generic.HashSet[string]]::new(
                 [System.StringComparer]::OrdinalIgnoreCase)
@@ -144,7 +186,18 @@ function Invoke-CameraGroupByModelCore {
             }
 
             if (-not $deviceGroup) {
-                $deviceGroup = New-VmsDeviceGroup -ParentGroup $parentFolder -Name $model -ErrorAction Stop
+                try {
+                    $deviceGroup = New-VmsDeviceGroup -ParentGroup $parentFolder -Name $model -ErrorAction Stop
+                }
+                catch {
+                    # Le serveur dit qu'il existe deja (cree entre-temps, ou nom compare
+                    # autrement par le serveur) : on relit les sous-groupes et on l'utilise.
+                    $children = @(Get-DeviceGroupChildren -ParentGroup $parentFolder -Refresh)
+                    $deviceGroup = Find-DeviceGroupByName -Groups $children -Name $model
+                    if (-not $deviceGroup) { throw }
+                    Write-ActivityLog "Groupes par modele : groupe '$model' deja present, reutilise" -Level 'DEBUG'
+                }
+                if ($deviceGroup -and -not (Find-DeviceGroupByName -Groups $children -Name $model)) { $children += $deviceGroup }
             }
             Measure-VmsCall "Groupes par modele / ajout ($model)" { Add-CameraGroupMember -Group $deviceGroup -Cameras $toAdd }
 

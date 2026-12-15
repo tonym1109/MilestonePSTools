@@ -60,7 +60,15 @@
                             <TextBox x:Name="TxtOutputDir" Style="{DynamicResource LTextBox}"
                                      AutomationProperties.LabeledBy="{Binding ElementName=LblOutputDir}"/>
                         </DockPanel>
-                        <CheckBox x:Name="ChkTimestamp" Content="Horodater" Style="{DynamicResource LCheckBox}" Margin="0,12,0,6"/>
+                        <!-- Formats des rapports : HTML livrable client par defaut, Excel et CSV en option -->
+                        <TextBlock x:Name="LblReportFormats" Text="Formats des rapports" Style="{DynamicResource LFieldLabel}" Margin="0,12,0,4"/>
+                        <WrapPanel Orientation="Horizontal">
+                            <CheckBox x:Name="ChkReportHtml" Content="HTML" Style="{DynamicResource LCheckBox}" Margin="0,0,18,4"/>
+                            <CheckBox x:Name="ChkReportXlsx" Content="Excel" Style="{DynamicResource LCheckBox}" Margin="0,0,18,4"/>
+                            <CheckBox x:Name="ChkReportCsv" Content="CSV" Style="{DynamicResource LCheckBox}" Margin="0,0,18,4"/>
+                        </WrapPanel>
+                        <TextBlock x:Name="LblReportFormatsHint" Text="" Style="{DynamicResource LHint}" TextWrapping="Wrap" Margin="0,0,0,4"/>
+                        <CheckBox x:Name="ChkTimestamp" Content="Horodater" Style="{DynamicResource LCheckBox}" Margin="0,8,0,6"/>
                         <CheckBox x:Name="ChkOpenAfter" Content="Ouvrir après export" Style="{DynamicResource LCheckBox}" Margin="0,0,0,6"/>
                         <TextBlock x:Name="LblQuality" Text="Qualité" Style="{DynamicResource LFieldLabel}"/>
                         <Slider x:Name="SldQuality" Minimum="10" Maximum="100" TickFrequency="5"

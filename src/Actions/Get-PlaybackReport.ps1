@@ -67,15 +67,9 @@
     }
 
     if ($rows.Count -gt 0 -and -not (& $Cancel)) {
-        $csvPath = New-OutputFilePath -Directory $Config.outputDirectory `
-            -FileName $script:T.PR_CsvFileName -Timestamp:([bool]$Config.timestampFiles)
-        try {
-            $rows | Export-Csv -Path $csvPath -NoTypeInformation `
-                -Encoding $Config.csvEncoding -Delimiter $Config.csvDelimiter
-            & $Log ($script:T.PR_LogExported -f $csvPath)
-            Register-ActionOutput -Path $csvPath
-        }
-        catch { & $Log ($script:T.Err_ExportCsv -f $_) }
+        # HTML par defaut, Excel / CSV selon Parametres > Formats des rapports
+        Export-ToolkitReportTable -Config $Config -Rows @($rows) -FileName $script:T.PR_CsvFileName `
+            -Title $script:T.Act_Playback -SheetName $script:T.Act_Playback -Log $Log
     }
     Write-ToolkitPhaseDuration -Action 'Lecture' -Phase 'total' -Stopwatch $clockTotal -Count $rows.Count
 }

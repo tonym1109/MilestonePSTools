@@ -36,6 +36,11 @@ function Show-SettingsWindow {
     $c.LblOutputDir.Text      = $script:T.ST_OutputDir
     $c.BtnBrowse.Content      = $script:T.ST_Browse
     $c.ChkTimestamp.Content   = $script:T.ST_Timestamp
+    $c.LblReportFormats.Text  = $script:T.ST_ReportFormats
+    $c.LblReportFormatsHint.Text = $script:T.ST_ReportFormatsHint
+    $c.ChkReportHtml.Content  = $script:T.ST_ReportHtml
+    $c.ChkReportXlsx.Content  = $script:T.ST_ReportXlsx
+    $c.ChkReportCsv.Content   = $script:T.ST_ReportCsv
     $c.ChkOpenAfter.Content   = $script:T.ST_OpenAfter
     $c.LblCsvDelimiter.Text   = $script:T.ST_CsvDelimiter
     $c.LblCsvEncoding.Text    = $script:T.ST_CsvEncoding
@@ -125,6 +130,11 @@ function Show-SettingsWindow {
         $c.TxtCompany.Text         = $s.branding.companyName
         $c.TxtOutputDir.Text       = $s.outputDirectory
         $c.ChkTimestamp.IsChecked  = $s.timestampFiles
+        # Cle ajoutee en v5.6 : repli sur HTML seul si un ancien objet de parametres ne l'a pas
+        $rep = if ($s.Contains('reports')) { $s.reports } else { @{ html = $true; xlsx = $false; csv = $false } }
+        $c.ChkReportHtml.IsChecked = [bool]$rep.html
+        $c.ChkReportXlsx.IsChecked = [bool]$rep.xlsx
+        $c.ChkReportCsv.IsChecked  = [bool]$rep.csv
         $c.ChkOpenAfter.IsChecked  = $s.openOutputAfter
         $c.SldQuality.Value        = $s.snapshotQuality
         & $selectByTag $c.CboDelimiter $s.csvDelimiter
@@ -293,6 +303,9 @@ function Show-SettingsWindow {
         $new.branding.companyName = $c.TxtCompany.Text
         $new.outputDirectory = $c.TxtOutputDir.Text
         $new.timestampFiles  = [bool]$c.ChkTimestamp.IsChecked
+        $new.reports.html    = [bool]$c.ChkReportHtml.IsChecked
+        $new.reports.xlsx    = [bool]$c.ChkReportXlsx.IsChecked
+        $new.reports.csv     = [bool]$c.ChkReportCsv.IsChecked
         $new.openOutputAfter = [bool]$c.ChkOpenAfter.IsChecked
         $new.snapshotQuality = [int]$c.SldQuality.Value
         $new.csvDelimiter    = "$($c.CboDelimiter.SelectedItem.Tag)"

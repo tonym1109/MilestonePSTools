@@ -21,7 +21,9 @@ function New-HealthIssue {
         [Parameter(Mandatory)] [string]$Category,
         [Parameter(Mandatory)] [AllowEmptyString()] [string]$Subject,
         [Parameter(Mandatory)] [string]$MessageKey,
-        [object[]]$MessageArgs = @()
+        [object[]]$MessageArgs = @(),
+        # Filtre de la page Cameras ouvert par le lien "Voir la liste" (Offline, Unknown...)
+        [string]$Filter = ''
     )
     [pscustomobject]@{
         Severity   = $Severity
@@ -29,7 +31,16 @@ function New-HealthIssue {
         Subject    = $Subject
         MessageKey = $MessageKey
         Args       = $MessageArgs
+        Filter     = $Filter
     }
+}
+
+function Format-HealthNameList {
+    # Pure : "A, B, C (+4)" : les premiers noms d'une liste, puis le nombre restant
+    param([AllowEmptyCollection()] [string[]]$Names = @(), [int]$Max = 3)
+    $list = @($Names | Where-Object { $_ })
+    if ($list.Count -le $Max) { return ($list -join ', ') }
+    return ('{0} (+{1})' -f (($list | Select-Object -First $Max) -join ', '), ($list.Count - $Max))
 }
 
 function ConvertTo-HealthDate {
@@ -306,17 +317,41 @@ function Get-HealthSummary {
         if ($s.Id) { $stateById["$($s.Id)".ToLowerInvariant()] = "$($s.State)" }
     }
 
+    # Etats lus sur le serveur d'enregistrement (camera absente de l'Event Server)
+    $fromRecorder = @{}
+    foreach ($s in @($Data.States | Where-Object { $_ -and $_.Id -and $_.PSObject.Properties['Source'] -and $_.Source -eq 'Recorder' })) {
+        $fromRecorder["$($s.Id)".ToLowerInvariant()] = $s
+    }
+
     $online = 0; $offline = 0; $unknown = 0
+    $unknownNames = [System.Collections.Generic.List[string]]::new()
+    $recorderNames = [System.Collections.Generic.List[string]]::new()
+    $notRecording = 0
     foreach ($cam in $enabled) {
         $key = "$($cam.Id)".ToLowerInvariant()
-        if (-not $stateById.ContainsKey($key)) { $unknown++; continue }
+        if (-not $stateById.ContainsKey($key)) { $unknown++; $unknownNames.Add("$($cam.Name)"); continue }
+        if ($fromRecorder.ContainsKey($key)) {
+            $recorderNames.Add("$($cam.Name)")
+            $rp = $fromRecorder[$key].PSObject.Properties['Recording']
+            if ($rp -and -not $rp.Value) { $notRecording++ }
+        }
         $state = $stateById[$key]
         if ($state -eq 'Responding') { $online++ }
         else {
             $offline++
             $issues.Add((New-HealthIssue -Severity Critical -Category 'Camera' -Subject $cam.Name `
-                -MessageKey 'HS_CamNotResponding' -MessageArgs @($state)))
+                -MessageKey 'HS_CamNotResponding' -MessageArgs @($state) -Filter 'Offline'))
         }
+    }
+    # Un seul point par cas (il peut y avoir des centaines de cameras si l'Event Server
+    # ne repond pas) : le sujet donne les premiers noms, le lien ouvre la liste filtree.
+    if ($unknown -gt 0) {
+        $issues.Add((New-HealthIssue -Severity Warning -Category 'Camera' -Subject (Format-HealthNameList $unknownNames) `
+            -MessageKey 'HS_CamUnknown' -MessageArgs @($unknown) -Filter 'Unknown'))
+    }
+    if ($recorderNames.Count -gt 0) {
+        $issues.Add((New-HealthIssue -Severity Info -Category 'Camera' -Subject (Format-HealthNameList $recorderNames) `
+            -MessageKey 'HS_CamFromRecorder' -MessageArgs @($recorderNames.Count, $notRecording) -Filter 'Recorder'))
     }
 
     # ------------------------------------------------------------------ licences

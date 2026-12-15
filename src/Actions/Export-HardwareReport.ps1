@@ -934,9 +934,12 @@ function Export-HardwareReport {
 
         $xlsxOk    = $false
         $xlsxError = ''
+        # Formats choisis (Parametres) : HTML livrable par defaut, Excel / CSV en option
+        $formats = Get-ToolkitReportFormats -Config $Config
 
         # Tenter Excel COM — echec silencieux, on bascule sur ImportExcel si absent
         $excel = $null
+        if ($formats.Xlsx) {
         try { $excel = New-Object -ComObject Excel.Application -ErrorAction Stop }
         catch { & $Log $script:T.EH_LogNoExcel }
 
@@ -1139,7 +1142,9 @@ function Export-HardwareReport {
             }
         }
 
-        # Resultat Excel, puis CSV de secours (toujours ecrit)
+        }   # fin : if ($formats.Xlsx)
+
+        # Resultat Excel, puis CSV (demande, ou secours si l'Excel demande a echoue)
         if ($xlsxOk) { & $Log ($script:T.EH_LogSaved -f $xlsxPath); Register-ActionOutput -Path $xlsxPath }
         elseif ($xlsxError) { & $Log ($script:T.EH_LogXlsxFailed -f $xlsxError) }
 
@@ -1149,6 +1154,7 @@ function Export-HardwareReport {
         $imgDir = if (-not $xlsxOk -and $hasImages) {
             Join-Path (Split-Path -Parent $csvPath) ([System.IO.Path]::GetFileNameWithoutExtension($csvPath) + '_captures')
         } else { '' }
+        if ($formats.Csv -or ($formats.Xlsx -and -not $xlsxOk -and -not $formats.Html)) {
         try {
             $csvEncoding  = if ($Config.csvEncoding)  { "$($Config.csvEncoding)" }  else { 'UTF8' }
             $csvDelimiter = if ($Config.csvDelimiter) { "$($Config.csvDelimiter)" } else { ';' }
@@ -1159,6 +1165,26 @@ function Export-HardwareReport {
             if (-not $xlsxOk) { Register-ActionOutput -Path $csvPath }
         }
         catch { & $Log ($script:T.Err_ExportCsv -f $_) }
+        }
+
+        # Rapport HTML (images incluses dans le fichier) : ecrit en dernier, c'est lui
+        # que "Ouvrir le resultat" ouvre. Avant la suppression du dossier temporaire.
+        if ($formats.Html -and -not (& $Cancel)) {
+            $htmlPath = [System.IO.Path]::ChangeExtension($xlsxPath, '.html')
+            try {
+                & $Log $script:T.EH_LogHtmlBuilding
+                $html = ConvertTo-InventoryHtml -Columns $activeColumns -Rows $camValues.ToArray() `
+                    -Title $script:T.Act_ExportHW -CompanyName "$($Config.companyName)" -ServerName (Get-ToolkitReportServerName) `
+                    -AppVersion "$($Config.appVersion)" -Strings $script:T
+                [System.IO.File]::WriteAllText($htmlPath, $html, [System.Text.UTF8Encoding]::new($true))
+                & $Log ($script:T.HR_LogSaved -f $htmlPath)
+                Register-ActionOutput -Path $htmlPath
+            }
+            catch {
+                Write-ToolkitErrorLog $_ -Context 'Inventaire / HTML' -Level 'WARN'
+                & $Log ($script:T.HR_LogFailed -f $_.Exception.Message)
+            }
+        }
     }
     finally {
         if ($clockExcel) { Write-ToolkitPhaseDuration -Action 'Inventaire' -Phase 'Excel' -Stopwatch $clockExcel -Count $total }
@@ -1169,4 +1195,45 @@ function Export-HardwareReport {
             & $Log ($script:T.EH_LogTempLeft -f $workDir)
         }
     }
+}
+
+function ConvertTo-InventoryHtml {
+    <#
+    .SYNOPSIS
+        Rapport HTML de l'inventaire : une ligne par camera, colonnes choisies dans le
+        prereglage, captures incluses (reduites) dans le fichier. Cartes de synthese :
+        cameras, peripheriques (adresses IP distinctes), modeles, serveurs.
+    .PARAMETER Rows
+        Valeurs par camera (Name des colonnes) + __Snap, __SnapJ7, __RefImg (chemins).
+    #>
+    param(
+        [Parameter(Mandatory)] [object[]]$Columns,
+        [Parameter(Mandatory)] [AllowEmptyCollection()] [object[]]$Rows,
+        [string]$Title = 'Inventaire',
+        [string]$CompanyName = '',
+        [string]$ServerName = '',
+        [string]$AppVersion = '',
+        [hashtable]$Strings = @{},
+        [scriptblock]$ImageConverter = { param($p) ConvertTo-ToolkitImageDataUri -Path $p }
+    )
+    $imageKey = @{ Snapshot = '__Snap'; SnapshotJ7 = '__SnapJ7'; ImagesRef = '__RefImg' }
+    $out = foreach ($r in $Rows) {
+        $o = [ordered]@{}
+        foreach ($c in $Columns) {
+            if ($imageKey.ContainsKey($c.Name)) { $o[$c.Header] = & $ImageConverter "$($r.($imageKey[$c.Name]))" }
+            else { $v = $r.($c.Name); $o[$c.Header] = if ($null -eq $v) { '' } else { "$v" } }
+        }
+        [pscustomobject]$o
+    }
+    $count = { param($name) @($Rows | ForEach-Object { if ($_.PSObject.Properties[$name]) { "$($_.$name)" } } | Where-Object { $_ } | Sort-Object -Unique).Count }
+    $t = { param($k, $d) if ($Strings[$k]) { $Strings[$k] } else { $d } }
+    $kpis = @([pscustomobject]@{ Label = (& $t 'HR_KpiCameras' 'Cameras'); Value = "$(@($Rows).Count)"; Tone = '' })
+    foreach ($pair in @(@('IP', 'HR_KpiDevices', 'Peripheriques'), @('Modele', 'HR_KpiModels', 'Modeles'), @('ServeurRec', 'HR_KpiServers', 'Serveurs'))) {
+        if (@($Columns | Where-Object Name -eq $pair[0]).Count) {
+            $kpis += [pscustomobject]@{ Label = (& $t $pair[1] $pair[2]); Value = "$(& $count $pair[0])"; Tone = '' }
+        }
+    }
+    $section = [pscustomobject]@{ Title = $Title; Rows = @($out); Severity = @(); Note = '' }
+    return (New-ToolkitHtmlReport -Title $Title -Sections @($section) -Kpis $kpis -CompanyName $CompanyName `
+        -ServerName $ServerName -AppVersion $AppVersion -Strings $Strings)
 }

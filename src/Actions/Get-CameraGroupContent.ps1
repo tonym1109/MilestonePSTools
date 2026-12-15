@@ -627,28 +627,57 @@ function Invoke-CameraGroupContentCore {
     if ($report.MissingHardwareCount -gt 0 -and $hwMap.Count -gt 0) { & $Log ($script:T.CG_LogNoHardware -f $report.MissingHardwareCount) }
     if ($report.Rows.Count -eq 0) { & $Log $script:T.CG_LogNoCamera; return }
 
-    # 5. CSV (toujours) puis Excel (si ImportExcel est disponible)
-    $csvPath = New-OutputFilePath -Directory $Config.outputDirectory `
-        -FileName $script:T.CG_CsvFileName -Timestamp:([bool]$Config.timestampFiles)
-    try {
-        $report.Rows | Export-Csv -Path $csvPath -NoTypeInformation `
-            -Encoding $Config.csvEncoding -Delimiter $Config.csvDelimiter
-        & $Log ($script:T.CG_LogCsv -f $csvPath)
-        Register-ActionOutput -Path $csvPath
+    # 5. Formats choisis (Parametres) : CSV, Excel (une feuille par dossier), puis HTML
+    # en dernier : c'est lui que "Ouvrir le resultat" ouvre.
+    $formats = Get-ToolkitReportFormats -Config $Config
+    if ($formats.Csv) {
+        $csvPath = New-OutputFilePath -Directory $Config.outputDirectory `
+            -FileName $script:T.CG_CsvFileName -Timestamp:([bool]$Config.timestampFiles)
+        try {
+            $report.Rows | Export-Csv -Path $csvPath -NoTypeInformation `
+                -Encoding $Config.csvEncoding -Delimiter $Config.csvDelimiter
+            & $Log ($script:T.CG_LogCsv -f $csvPath)
+            Register-ActionOutput -Path $csvPath
+        }
+        catch { & $Log ($script:T.Err_ExportCsv -f $_) }
     }
-    catch { & $Log ($script:T.Err_ExportCsv -f $_) }
 
     if (& $Cancel) { & $Log $script:T.CG_LogStopped; return }
-    $modulePath = Get-CameraGroupExcelModulePath
-    if (-not $modulePath) { & $Log $script:T.CG_LogNoExcel; return }
-    $xlsxPath = New-OutputFilePath -Directory $Config.outputDirectory `
-        -FileName $script:T.CG_XlsxFileName -Timestamp:([bool]$Config.timestampFiles)
     $sheets = Get-CameraGroupExcelSheets -Report $report -AllName $script:T.CG_SheetAll -Fallback $script:T.CG_SheetFallback
-    $ok = Measure-VmsCall 'Dossiers cameras / classeur Excel' {
-        Export-CameraGroupContentExcel -Sheets $sheets -Path $xlsxPath -ModulePath $modulePath -Log $Log
+    if ($formats.Xlsx) {
+        $modulePath = Get-CameraGroupExcelModulePath
+        if (-not $modulePath) { & $Log $script:T.CG_LogNoExcel }
+        else {
+            $xlsxPath = New-OutputFilePath -Directory $Config.outputDirectory `
+                -FileName $script:T.CG_XlsxFileName -Timestamp:([bool]$Config.timestampFiles)
+            $ok = Measure-VmsCall 'Dossiers cameras / classeur Excel' {
+                Export-CameraGroupContentExcel -Sheets $sheets -Path $xlsxPath -ModulePath $modulePath -Log $Log
+            }
+            if ($ok) {
+                & $Log ($script:T.CG_LogXlsx -f $xlsxPath)
+                Register-ActionOutput -Path $xlsxPath
+            }
+        }
     }
-    if ($ok) {
-        & $Log ($script:T.CG_LogXlsx -f $xlsxPath)
-        Register-ActionOutput -Path $xlsxPath   # le classeur est plus lisible que le CSV : c'est lui qu'on ouvre
+    if ($formats.Html) {
+        # Une section par dossier de premier niveau (la feuille "Toutes" ferait doublon),
+        # sauf s'il n'y a qu'un dossier : la liste complete suffit.
+        $perFolder = @($sheets | Select-Object -Skip 1)
+        $sections = if ($perFolder.Count -gt 1) {
+            @($perFolder | ForEach-Object { [pscustomobject]@{ Title = $_.Name; Rows = @($_.Rows); Severity = @(); Note = '' } })
+        } else {
+            @([pscustomobject]@{ Title = $script:T.Act_GroupContent; Rows = @($report.Rows); Severity = @(); Note = '' })
+        }
+        $kpis = @(
+            [pscustomobject]@{ Label = $script:T.HR_KpiFolders;  Value = "$($nodes.Count)"; Tone = '' }
+            [pscustomobject]@{ Label = $script:T.HR_KpiCameras;  Value = "$($report.DistinctCount)"; Tone = '' }
+            [pscustomobject]@{ Label = $script:T.HR_KpiMultiGroup; Value = "$($report.MultiGroupCount)"; Tone = $(if ($report.MultiGroupCount) { 'warn' } else { '' }) }
+        )
+        $htmlFile = [System.IO.Path]::ChangeExtension($script:T.CG_CsvFileName, '.html')
+        $formatsHtmlOnly = @{} + $Config
+        $formatsHtmlOnly.reportCsv = $false; $formatsHtmlOnly.reportXlsx = $false; $formatsHtmlOnly.reportHtml = $true
+        Export-ToolkitReport -Config $formatsHtmlOnly -Title $script:T.Act_GroupContent -FileName $htmlFile `
+            -Sections $sections -Kpis $kpis -Log $Log | Out-Null
     }
 }
+
