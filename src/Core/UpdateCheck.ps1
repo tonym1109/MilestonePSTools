@@ -79,13 +79,40 @@ function New-ToolkitUpdateCheckResult {
         $tag  = "$($Release.tag_name)"
         $zip  = "$($Release.zipball_url)"
         $body = "$($Release.body)"
-        if ($tag -eq "v$remote" -and (Test-TrustedUpdateUrl -Url $zip -Repo $Repo) -and
-            (Get-UpdateExpectedHash -Notes $body)) {
-            $update.ZipUrl = $zip
-            $update.Notes  = $body
+        if ($tag -eq "v$remote") {
+            # 5.5.2 : de preference le FICHIER JOINT a la release (statique, taille connue,
+            # reprise possible) plutot que le zipball genere a la volee (coupures).
+            $assetName = Get-ToolkitUpdateAssetName -Version $remote
+            $assetHash = Get-UpdateAssetHash -Notes $body
+            $hasAsset  = @($Release.assets | Where-Object { $_ -and "$($_.name)" -eq $assetName }).Count -gt 0
+            $assetUrl  = "https://github.com/$Repo/releases/download/v$remote/$assetName"
+            if ($hasAsset -and $assetHash -and (Test-TrustedUpdateUrl -Url $assetUrl -Repo $Repo)) {
+                $update.ZipUrl = $assetUrl
+                $update.Notes  = $body
+                $update.Hash   = $assetHash
+            }
+            elseif ((Test-TrustedUpdateUrl -Url $zip -Repo $Repo) -and (Get-UpdateExpectedHash -Notes $body)) {
+                $update.ZipUrl = $zip
+                $update.Notes  = $body
+                $update.Hash   = Get-UpdateExpectedHash -Notes $body
+            }
         }
     }
     return @{ Status = 'Available'; Update = $update }
+}
+
+function Get-ToolkitUpdateAssetName {
+    # Pure : nom du fichier joint a chaque release par le workflow release-sha256.yml
+    param([Parameter(Mandatory)] [string]$Version)
+    return "MilestoneToolkit-$($Version.Trim() -replace '^v', '').zip"
+}
+
+function Get-ToolkitUpdateHash {
+    # Pure : empreinte attendue d'une mise a jour (champ Hash, sinon ligne "sha256:" des notes)
+    param([AllowNull()] $Update)
+    if (-not ($Update -is [System.Collections.IDictionary])) { return $null }
+    if ($Update.Contains('Hash') -and "$($Update.Hash)" -match '^[0-9a-fA-F]{64}$') { return "$($Update.Hash)".ToUpperInvariant() }
+    return (Get-UpdateExpectedHash -Notes "$($Update.Notes)")
 }
 
 function Test-ToolkitUpdateInstallable {
@@ -96,7 +123,7 @@ function Test-ToolkitUpdateInstallable {
     #>
     param([AllowNull()] $Update)
     if (-not $script:UpdateAutoInstall -or -not ($Update -is [System.Collections.IDictionary])) { return $false }
-    return [bool]((Test-TrustedUpdateUrl -Url "$($Update.ZipUrl)") -and (Get-UpdateExpectedHash -Notes "$($Update.Notes)"))
+    return [bool]((Test-TrustedUpdateUrl -Url "$($Update.ZipUrl)") -and (Get-ToolkitUpdateHash -Update $Update))
 }
 
 function Get-ToolkitUpdaterReport {
@@ -134,6 +161,50 @@ function Test-UpdateAvailable {
 # (pieces jointes de release) n'est PAS accepte : ses chemins ne contiennent pas le nom
 # du depot, on ne pourrait donc pas verifier qu'il s'agit bien de NOTRE depot.
 $script:TrustedUpdateHosts = @('api.github.com', 'github.com', 'codeload.github.com')
+
+# Fichiers joints aux releases : "https://github.com/<depot>/releases/download/..." redirige
+# vers un de ces hotes (adresse signee, sans le nom du depot). Acceptes UNIQUEMENT comme
+# redirection depuis cette adresse ancree ; l'empreinte SHA256 garantit le contenu.
+$script:TrustedUpdateAssetHosts = @('release-assets.githubusercontent.com', 'objects.githubusercontent.com')
+
+function Test-TrustedUpdateRedirect {
+    <#
+    .SYNOPSIS
+        Pure : $true si $Url est une etape acceptable d'une redirection partie de $StartUrl.
+        Soit une adresse ancree sur le depot (Test-TrustedUpdateUrl), soit, si le depart
+        est un fichier joint de release de NOTRE depot, un hote de fichiers GitHub exact.
+    #>
+    param([string]$Url, [string]$StartUrl, [string]$Repo = $script:TrustedUpdateRepo)
+    if (Test-TrustedUpdateUrl -Url $Url -Repo $Repo) { return $true }
+    if (-not (Test-TrustedUpdateUrl -Url $StartUrl -Repo $Repo)) { return $false }
+    $start = [System.Uri]$StartUrl
+    if ($start.Host -ne 'github.com' -or -not $start.AbsolutePath.StartsWith("/$Repo/releases/download/", [System.StringComparison]::OrdinalIgnoreCase)) { return $false }
+    $uri = $null
+    if (-not [System.Uri]::TryCreate("$Url", [System.UriKind]::Absolute, [ref]$uri)) { return $false }
+    if ($uri.Scheme -ne 'https' -or $uri.UserInfo -or -not $uri.IsDefaultPort) { return $false }
+    return ($uri.Host.ToLowerInvariant() -in $script:TrustedUpdateAssetHosts)
+}
+
+function Get-UpdateAssetHash {
+    # Pure : empreinte "sha256-asset: <64 hex>" du fichier joint ($null si absente)
+    param([string]$Notes)
+    if ("$Notes" -match '(?im)^\s*sha256-asset\s*[:=]\s*([0-9a-f]{64})\s*$') { return $Matches[1].ToUpperInvariant() }
+    return $null
+}
+
+function Get-UpdateResumeMode {
+    <#
+    .SYNOPSIS
+        Pure : que faire de la reponse a une (re)prise de telechargement.
+        'Append' (206 : la suite du fichier), 'Restart' (200 : le serveur renvoie tout),
+        'Complete' (416 alors qu'on a deja des octets : rien a ajouter), 'Fail' sinon.
+    #>
+    param([int]$StatusCode, [long]$ExistingBytes)
+    if ($StatusCode -eq 206 -and $ExistingBytes -gt 0) { return 'Append' }
+    if ($StatusCode -eq 200) { return 'Restart' }
+    if ($StatusCode -eq 416 -and $ExistingBytes -gt 0) { return 'Complete' }
+    return 'Fail'
+}
 
 function Test-TrustedUpdateUrl {
     <#
@@ -184,23 +255,81 @@ function Test-UpdateArchiveLayout {
 function Save-TrustedUpdateArchive {
     <#
     .SYNOPSIS
-        Telecharge l'archive en suivant les redirections A LA MAIN : chaque adresse
-        (y compris la redirection vers codeload.github.com) est verifiee par
-        Test-TrustedUpdateUrl. Une redirection vers un autre hote est refusee.
+        Telecharge l'archive en suivant les redirections A LA MAIN (chaque etape verifiee
+        par Test-TrustedUpdateRedirect), en plusieurs tentatives AVEC REPRISE quand le
+        serveur l'accepte, puis en secours via BITS (service de transfert de Windows).
+    .PARAMETER Progress
+        Table synchronisee (facultative) : Received / Total (octets), Attempt, Host.
+    .NOTES
+        v5.5.2 : en 5.5.1 une seule tentative ; une coupure ("connexion fermee par l'hote
+        distant") faisait echouer toute la mise a jour.
     #>
-    param([Parameter(Mandatory)] [string]$Url, [Parameter(Mandatory)] [string]$OutFile, [int]$MaxRedirects = 5)
+    param(
+        [Parameter(Mandatory)] [string]$Url,
+        [Parameter(Mandatory)] [string]$OutFile,
+        [int]$MaxRedirects = 5,
+        [int]$Attempts = 4,
+        [System.Collections.IDictionary]$Progress = $null,
+        [scriptblock]$Pause = { param($Seconds) Start-Sleep -Seconds $Seconds }
+    )
+    if (-not (Test-TrustedUpdateUrl -Url $Url)) { throw ($script:T.SC_AppUpdateUntrusted -f $Url) }
+    if (-not $Progress) { $Progress = @{} }
+    $lastError = $null; $lastHost = ''
+    if (Test-Path -LiteralPath $OutFile) { Remove-Item -LiteralPath $OutFile -Force }
+    for ($attempt = 1; $attempt -le $Attempts; $attempt++) {
+        $Progress.Attempt = $attempt
+        try {
+            $done = Invoke-TrustedUpdateDownloadOnce -Url $Url -OutFile $OutFile -MaxRedirects $MaxRedirects -Progress $Progress
+            if ($done) { return }
+        }
+        catch {
+            $lastError = $_.Exception.Message
+            if ($_.Exception.InnerException) { $lastError = $_.Exception.InnerException.Message }
+            $lastHost = "$($Progress.Host)"
+            # Adresse refusee : inutile d'insister
+            if ($lastError -like '*Source refus*' -or $lastError -like '*Untrusted*') { throw }
+        }
+        if ($attempt -lt $Attempts) { & $Pause ([Math]::Min(2 * $attempt, 8)) }
+    }
+    # Secours : BITS (reprend seul, proxy du systeme). Seulement pour un fichier joint de
+    # release (taille connue) ; l'empreinte est verifiee ensuite comme pour le reste.
+    $bits = Get-Command Start-BitsTransfer -ErrorAction SilentlyContinue
+    if ($bits -and $Url -match '/releases/download/') {
+        try {
+            $Progress.Host = 'BITS'
+            if (Test-Path -LiteralPath $OutFile) { Remove-Item -LiteralPath $OutFile -Force }
+            Start-BitsTransfer -Source $Url -Destination $OutFile -ErrorAction Stop
+            if ((Test-Path -LiteralPath $OutFile) -and (Get-Item -LiteralPath $OutFile).Length -gt 0) { return }
+        }
+        catch { $lastError = "$lastError | BITS : $($_.Exception.Message)" }
+    }
+    $mb = [Math]::Round(([double]$Progress.Received) / 1MB, 1)
+    throw ($script:T.UP_DownloadDetails -f $Attempts, $mb, $lastHost, $lastError)
+}
+
+function Invoke-TrustedUpdateDownloadOnce {
+    <#
+    .SYNOPSIS
+        Une tentative : suit les redirections verifiees, demande la suite du fichier si des
+        octets sont deja la (Range), ecrit par blocs en mettant $Progress a jour.
+        Retourne $true quand le fichier est complet.
+    #>
+    param([string]$Url, [string]$OutFile, [int]$MaxRedirects, [System.Collections.IDictionary]$Progress)
+    $existing = if (Test-Path -LiteralPath $OutFile) { (Get-Item -LiteralPath $OutFile).Length } else { 0 }
     $current = $Url
     for ($i = 0; $i -le $MaxRedirects; $i++) {
-        if (-not (Test-TrustedUpdateUrl -Url $current)) { throw ($script:T.SC_AppUpdateUntrusted -f $current) }
+        if (-not (Test-TrustedUpdateRedirect -Url $current -StartUrl $Url)) { throw ($script:T.SC_AppUpdateUntrusted -f $current) }
+        $Progress.Host = ([System.Uri]$current).Host
         $req = [System.Net.HttpWebRequest][System.Net.WebRequest]::Create($current)
         $req.AllowAutoRedirect = $false
         $req.UserAgent = 'MilestoneToolkitUpdater'
         $req.Timeout = 60000
+        $req.ReadWriteTimeout = 120000
+        if ($existing -gt 0) { $req.AddRange([long]$existing) }
         $resp = $null
         try {
             try { $resp = [System.Net.HttpWebResponse]$req.GetResponse() }
             catch [System.Net.WebException] {
-                # 3xx peut arriver ici selon la version de .NET : on recupere la reponse
                 if ($_.Exception.Response) { $resp = [System.Net.HttpWebResponse]$_.Exception.Response } else { throw }
             }
             $code = [int]$resp.StatusCode
@@ -210,11 +339,32 @@ function Save-TrustedUpdateArchive {
                 $current = ([System.Uri]::new([System.Uri]$current, $location)).AbsoluteUri
                 continue
             }
-            if ($code -ne 200) { throw "Telechargement refuse par le serveur (HTTP $code)." }
+            $mode = Get-UpdateResumeMode -StatusCode $code -ExistingBytes $existing
+            switch ($mode) {
+                'Complete' { return $true }
+                'Fail'     { throw "Telechargement refuse par le serveur (HTTP $code)." }
+            }
+            $append = ($mode -eq 'Append')
+            if (-not $append) { $existing = 0 }
+            $len = [long]$resp.ContentLength
+            $Progress.Total = if ($len -gt 0) { $existing + $len } else { 0 }
+            $Progress.Received = $existing
             $in = $resp.GetResponseStream()
-            $out = [System.IO.File]::Create($OutFile)
-            try { $in.CopyTo($out) } finally { $out.Dispose(); $in.Dispose() }
-            return
+            $fileMode = if ($append) { [System.IO.FileMode]::Append } else { [System.IO.FileMode]::Create }
+            $out = [System.IO.File]::Open($OutFile, $fileMode, [System.IO.FileAccess]::Write)
+            try {
+                $buffer = New-Object byte[] 262144
+                while (($n = $in.Read($buffer, 0, $buffer.Length)) -gt 0) {
+                    $out.Write($buffer, 0, $n)
+                    $Progress.Received = [long]$Progress.Received + $n
+                }
+            }
+            finally { $out.Dispose(); $in.Dispose() }
+            # Taille annoncee non atteinte : coupure silencieuse, on reprendra
+            if ($Progress.Total -gt 0 -and [long]$Progress.Received -lt [long]$Progress.Total) {
+                throw ("Transfert incomplet ({0} / {1} octets)." -f $Progress.Received, $Progress.Total)
+            }
+            return $true
         }
         finally { if ($resp) { $resp.Close() } }
     }
@@ -290,12 +440,13 @@ function Get-ToolkitUpdatePackage {
         Sans empreinte, on refuse : sinon une archive modifiee en transit ou servie
         par un faux serveur serait installee sans controle.
     #>
-    param([Parameter(Mandatory)] [System.Collections.IDictionary]$Update)
+    param([Parameter(Mandatory)] [System.Collections.IDictionary]$Update,
+        [System.Collections.IDictionary]$Progress = $null)
 
     if (-not (Test-TrustedUpdateUrl -Url $Update.ZipUrl)) {
         throw ($script:T.SC_AppUpdateUntrusted -f $Update.ZipUrl)
     }
-    $expectedHash = Get-UpdateExpectedHash -Notes $Update.Notes
+    $expectedHash = Get-ToolkitUpdateHash -Update $Update
     if (-not $expectedHash) { throw $script:T.SC_AppUpdateNoHash }
 
     [Net.ServicePointManager]::SecurityProtocol =
@@ -305,7 +456,7 @@ function Get-ToolkitUpdatePackage {
     $extract = Join-Path $tempDir 'extract'
     try {
         New-Item -Path $tempDir, $extract -ItemType Directory -Force | Out-Null
-        Save-TrustedUpdateArchive -Url $Update.ZipUrl -OutFile $zipPath
+        Save-TrustedUpdateArchive -Url $Update.ZipUrl -OutFile $zipPath -Progress $Progress
 
         $actual = (Get-FileHash -Path $zipPath -Algorithm SHA256).Hash
         if ($actual -ne $expectedHash) { throw ($script:T.SC_AppUpdateBadHash -f $expectedHash, $actual) }
@@ -334,14 +485,16 @@ function Start-ToolkitUpdatePackageAsync {
         A attendre avec Wait-ToolkitUpdatePackage.
     #>
     param([Parameter(Mandatory)] [System.Collections.IDictionary]$Update)
+    # Progression partagee avec la fenetre (Mo recus / total, tentative)
+    $progress = [hashtable]::Synchronized(@{ Received = [long]0; Total = [long]0; Attempt = 0; Host = '' })
     $ps = [powershell]::Create()
     [void]$ps.AddScript({
-        param($CoreFile, $Update, $Texts)
+        param($CoreFile, $Update, $Texts, $Progress)
         $script:T = $Texts
         . $CoreFile
-        Get-ToolkitUpdatePackage -Update $Update
-    }).AddArgument($PSCommandPath).AddArgument($Update).AddArgument($script:T)
-    return [pscustomobject]@{ Ps = $ps; Handle = $ps.BeginInvoke() }
+        Get-ToolkitUpdatePackage -Update $Update -Progress $Progress
+    }).AddArgument($PSCommandPath).AddArgument($Update).AddArgument($script:T).AddArgument($progress)
+    return [pscustomobject]@{ Ps = $ps; Handle = $ps.BeginInvoke(); Progress = $progress }
 }
 
 function Wait-ToolkitUpdatePackage {

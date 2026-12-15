@@ -90,3 +90,35 @@ jobs:
           echo "SHA256 = $HASH"
           printf '%s\n\nsha256: %s\n' "$BODY" "$HASH" > body.md
           gh release edit "$TAG" --repo "$REPO" --notes-file body.md
+
+      - name: Joindre l'archive a la release (fichier statique, reprise possible)
+        run: |
+          set -euo pipefail
+          VER="${TAG#v}"
+          NAME="MilestoneToolkit-$VER.zip"
+          # Le zipball est genere a la volee (pas de taille annoncee, pas de reprise) et
+          # se coupe parfois en cours de route : l'application (5.5.2+) telecharge de
+          # preference ce fichier joint, statique.
+          if gh release view "$TAG" --repo "$REPO" --json assets -q '.assets[].name' | grep -qx "$NAME"; then
+            echo "Fichier $NAME deja joint."
+          else
+            for i in 1 2 3 4 5; do
+              curl -fsSL "https://api.github.com/repos/$REPO/zipball/$TAG" -o "$NAME" && break
+              sleep $((i * 5))
+            done
+            gh release upload "$TAG" "$NAME" --repo "$REPO"
+          fi
+          BODY=$(gh release view "$TAG" --repo "$REPO" --json body -q .body)
+          if printf '%s' "$BODY" | grep -qiE '^[[:space:]]*sha256-asset[[:space:]]*[:=]'; then
+            echo "sha256-asset deja present."; exit 0
+          fi
+          # Empreinte du fichier TEL QU'IL EST SERVI (relu depuis la release)
+          rm -f asset.zip
+          for i in 1 2 3 4 5; do
+            curl -fsSL "https://github.com/$REPO/releases/download/$TAG/$NAME" -o asset.zip && break
+            sleep $((i * 5))
+          done
+          HASH=$(sha256sum asset.zip | cut -d' ' -f1)
+          echo "sha256-asset = $HASH"
+          printf '%s\nsha256-asset: %s\n' "$BODY" "$HASH" > body2.md
+          gh release edit "$TAG" --repo "$REPO" --notes-file body2.md
