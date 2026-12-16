@@ -551,6 +551,24 @@
                                 <RadioButton x:Name="ChipUnknown" GroupName="camfilter" Style="{DynamicResource LChip}" Content="État inconnu" Margin="0,0,0,4"/>
                                 <RadioButton x:Name="ChipDisabled" GroupName="camfilter" Style="{DynamicResource LChip}" Content="Désactivées" Margin="0,0,0,4"/>
                             </WrapPanel>
+                            <!-- Copie des flux : visible une fois une camera modele choisie (bouton de la fiche) -->
+                            <Border x:Name="StreamCopyBar" Visibility="Collapsed" Background="{DynamicResource LOrangeBg}" BorderBrush="{DynamicResource LOrangeBorder}"
+                                    BorderThickness="1" CornerRadius="6" Padding="14,10" Margin="0,0,0,12">
+                                <DockPanel>
+                                    <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
+                                        <Button x:Name="BtnStreamApply" Content="Appliquer" Style="{DynamicResource LPrimaryButton}" MinHeight="34" Padding="14,0" Margin="12,0,6,0"/>
+                                        <Button x:Name="BtnStreamCancel" Content="Annuler" Style="{DynamicResource LSecondaryButton}" MinHeight="34"/>
+                                    </StackPanel>
+                                    <StackPanel>
+                                        <TextBlock x:Name="StreamCopyText" Text="" FontWeight="SemiBold" Foreground="{DynamicResource LOrangeText}" TextWrapping="Wrap"/>
+                                        <TextBlock x:Name="StreamCopyHint" Text="" FontSize="12" Foreground="{DynamicResource LOrangeText}" TextWrapping="Wrap" Margin="0,2,0,6"/>
+                                        <WrapPanel Orientation="Horizontal">
+                                            <CheckBox x:Name="ChkStreamSettings" Content="Réglages des flux" IsChecked="True" Margin="0,0,18,0"/>
+                                            <CheckBox x:Name="ChkStreamLayout" Content="Organisation des flux" IsChecked="True"/>
+                                        </WrapPanel>
+                                    </StackPanel>
+                                </DockPanel>
+                            </Border>
                         </StackPanel>
 
                         <!-- Etat vide : pas encore d'analyse -->
@@ -570,7 +588,7 @@
                             <Border Style="{DynamicResource LCardBorder}" Padding="0" Margin="0,0,14,0">
                                 <Grid>
                                     <DataGrid x:Name="CamGrid" AutoGenerateColumns="False" IsReadOnly="True" CanUserAddRows="False"
-                                              CanUserDeleteRows="False" CanUserResizeRows="False" SelectionMode="Single" SelectionUnit="FullRow"
+                                              CanUserDeleteRows="False" CanUserResizeRows="False" SelectionMode="Extended" SelectionUnit="FullRow"
                                               HeadersVisibility="Column" GridLinesVisibility="Horizontal" HorizontalGridLinesBrush="{DynamicResource LBg}"
                                               BorderThickness="0" Background="Transparent" RowHeaderWidth="0"
                                               RowStyle="{DynamicResource LGridRow}" CellStyle="{DynamicResource LGridCell}"
@@ -626,44 +644,88 @@
                                     <TextBlock x:Name="TxtDetTitle" Text="Détails" FontSize="13" Foreground="{DynamicResource LTextMuted}" Margin="0,0,0,8"/>
                                     <TextBlock x:Name="DetEmpty" Text="" Foreground="{DynamicResource LTextMuted}" TextWrapping="Wrap"/>
                                     <StackPanel x:Name="DetPanel" Visibility="Collapsed">
-                                        <TextBlock x:Name="DetName" Text="" FontSize="18" FontWeight="SemiBold" TextWrapping="Wrap"/>
+                                        <DockPanel Margin="0" LastChildFill="True">
+                                            <Button x:Name="CpDetName" Tag="DetName" DockPanel.Dock="Right" Style="{DynamicResource LCopyIcon}" VerticalAlignment="Top"/>
+                                            <TextBlock x:Name="DetName" Text="" FontSize="18" FontWeight="SemiBold" TextWrapping="Wrap"/>
+                                        </DockPanel>
                                         <StackPanel Orientation="Horizontal" Margin="0,4,0,12">
                                             <Ellipse x:Name="DetStateDot" Width="8" Height="8" Fill="#0F7B0F" Margin="0,0,8,0" VerticalAlignment="Center"/>
                                             <TextBlock x:Name="DetState" Text="" FontWeight="SemiBold"/>
                                         </StackPanel>
                                         <TextBlock x:Name="LblDetModel" Text="Modèle" FontSize="12" Foreground="{DynamicResource LTextMuted}"/>
-                                        <TextBlock x:Name="DetModel" Text="" TextWrapping="Wrap" Margin="0,0,0,8"/>
+                                        <DockPanel Margin="0,0,0,8" LastChildFill="True">
+                                            <Button x:Name="CpDetModel" Tag="DetModel" DockPanel.Dock="Right" Style="{DynamicResource LCopyIcon}" VerticalAlignment="Top"/>
+                                            <TextBlock x:Name="DetModel" Text="" TextWrapping="Wrap"/>
+                                        </DockPanel>
                                         <TextBlock x:Name="LblDetServer" Text="Serveur" FontSize="12" Foreground="{DynamicResource LTextMuted}"/>
-                                        <TextBlock x:Name="DetServer" Text="" TextWrapping="Wrap" Margin="0,0,0,8"/>
+                                        <DockPanel Margin="0,0,0,8" LastChildFill="True">
+                                            <Button x:Name="CpDetServer" Tag="DetServer" DockPanel.Dock="Right" Style="{DynamicResource LCopyIcon}" VerticalAlignment="Top"/>
+                                            <TextBlock x:Name="DetServer" Text="" TextWrapping="Wrap"/>
+                                        </DockPanel>
                                         <TextBlock x:Name="LblDetAddress" Text="Adresse IP" FontSize="12" Foreground="{DynamicResource LTextMuted}"/>
-                                        <TextBlock x:Name="DetAddress" Text="" TextWrapping="Wrap" Margin="0,0,0,8"/>
+                                        <DockPanel Margin="0,0,0,8" LastChildFill="True">
+                                            <Button x:Name="CpDetAddress" Tag="DetAddress" DockPanel.Dock="Right" Style="{DynamicResource LCopyIcon}" VerticalAlignment="Top"/>
+                                            <TextBlock x:Name="DetAddress" Text="" TextWrapping="Wrap"/>
+                                        </DockPanel>
                                         <TextBlock x:Name="LblDetMac" Text="Adresse MAC" FontSize="12" Foreground="{DynamicResource LTextMuted}"/>
-                                        <TextBlock x:Name="DetMac" Text="" TextWrapping="Wrap" Margin="0,0,0,8"/>
+                                        <DockPanel Margin="0,0,0,8" LastChildFill="True">
+                                            <Button x:Name="CpDetMac" Tag="DetMac" DockPanel.Dock="Right" Style="{DynamicResource LCopyIcon}" VerticalAlignment="Top"/>
+                                            <TextBlock x:Name="DetMac" Text="" TextWrapping="Wrap"/>
+                                        </DockPanel>
                                         <TextBlock x:Name="LblDetHardware" Text="Périphérique" FontSize="12" Foreground="{DynamicResource LTextMuted}"/>
-                                        <TextBlock x:Name="DetHardware" Text="" TextWrapping="Wrap" Margin="0,0,0,8"/>
+                                        <DockPanel Margin="0,0,0,8" LastChildFill="True">
+                                            <Button x:Name="CpDetHardware" Tag="DetHardware" DockPanel.Dock="Right" Style="{DynamicResource LCopyIcon}" VerticalAlignment="Top"/>
+                                            <TextBlock x:Name="DetHardware" Text="" TextWrapping="Wrap"/>
+                                        </DockPanel>
                                         <TextBlock x:Name="LblDetRetention" Text="Rétention" FontSize="12" Foreground="{DynamicResource LTextMuted}"/>
-                                        <TextBlock x:Name="DetRetention" Text="" TextWrapping="Wrap" Margin="0,0,0,8"/>
+                                        <DockPanel Margin="0,0,0,8" LastChildFill="True">
+                                            <Button x:Name="CpDetRetention" Tag="DetRetention" DockPanel.Dock="Right" Style="{DynamicResource LCopyIcon}" VerticalAlignment="Top"/>
+                                            <TextBlock x:Name="DetRetention" Text="" TextWrapping="Wrap"/>
+                                        </DockPanel>
                                         <TextBlock x:Name="LblDetFirst" Text="Premier enregistrement" FontSize="12" Foreground="{DynamicResource LTextMuted}"/>
-                                        <TextBlock x:Name="DetFirst" Text="" TextWrapping="Wrap" Margin="0,0,0,8"/>
+                                        <DockPanel Margin="0,0,0,8" LastChildFill="True">
+                                            <Button x:Name="CpDetFirst" Tag="DetFirst" DockPanel.Dock="Right" Style="{DynamicResource LCopyIcon}" VerticalAlignment="Top"/>
+                                            <TextBlock x:Name="DetFirst" Text="" TextWrapping="Wrap"/>
+                                        </DockPanel>
                                         <TextBlock x:Name="LblDetLast" Text="Dernier enregistrement" FontSize="12" Foreground="{DynamicResource LTextMuted}"/>
-                                        <TextBlock x:Name="DetLast" Text="" TextWrapping="Wrap"/>
-                                        <Button x:Name="BtnDetCopy" Content="Copier" Style="{DynamicResource LSecondaryButton}" HorizontalAlignment="Left" MinHeight="30" Margin="0,12,0,0"/>
+                                        <DockPanel Margin="0" LastChildFill="True">
+                                            <Button x:Name="CpDetLast" Tag="DetLast" DockPanel.Dock="Right" Style="{DynamicResource LCopyIcon}" VerticalAlignment="Top"/>
+                                            <TextBlock x:Name="DetLast" Text="" TextWrapping="Wrap"/>
+                                        </DockPanel>
+                                        <WrapPanel Orientation="Horizontal" Margin="0,12,0,0">
+                                            <Button x:Name="BtnDetStreamSource" Content="Copier ses flux…" Style="{DynamicResource LSecondaryButton}" MinHeight="30" Margin="0,0,0,6"/>
+                                        </WrapPanel>
                                     </StackPanel>
                                     <!-- Carte d'un peripherique : memes informations + cameras qu'il porte -->
                                     <StackPanel x:Name="DevPanel" Visibility="Collapsed">
-                                        <TextBlock x:Name="DevName" Text="" FontSize="18" FontWeight="SemiBold" TextWrapping="Wrap"/>
+                                        <DockPanel Margin="0" LastChildFill="True">
+                                            <Button x:Name="CpDevName" Tag="DevName" DockPanel.Dock="Right" Style="{DynamicResource LCopyIcon}" VerticalAlignment="Top"/>
+                                            <TextBlock x:Name="DevName" Text="" FontSize="18" FontWeight="SemiBold" TextWrapping="Wrap"/>
+                                        </DockPanel>
                                         <StackPanel Orientation="Horizontal" Margin="0,4,0,12">
                                             <Ellipse x:Name="DevStateDot" Width="8" Height="8" Fill="#0F7B0F" Margin="0,0,8,0" VerticalAlignment="Center"/>
                                             <TextBlock x:Name="DevState" Text="" FontWeight="SemiBold" TextWrapping="Wrap"/>
                                         </StackPanel>
                                         <TextBlock x:Name="LblDevModel" Text="Modèle" FontSize="12" Foreground="{DynamicResource LTextMuted}"/>
-                                        <TextBlock x:Name="DevModel" Text="" TextWrapping="Wrap" Margin="0,0,0,8"/>
+                                        <DockPanel Margin="0,0,0,8" LastChildFill="True">
+                                            <Button x:Name="CpDevModel" Tag="DevModel" DockPanel.Dock="Right" Style="{DynamicResource LCopyIcon}" VerticalAlignment="Top"/>
+                                            <TextBlock x:Name="DevModel" Text="" TextWrapping="Wrap"/>
+                                        </DockPanel>
                                         <TextBlock x:Name="LblDevServer" Text="Serveur" FontSize="12" Foreground="{DynamicResource LTextMuted}"/>
-                                        <TextBlock x:Name="DevServer" Text="" TextWrapping="Wrap" Margin="0,0,0,8"/>
+                                        <DockPanel Margin="0,0,0,8" LastChildFill="True">
+                                            <Button x:Name="CpDevServer" Tag="DevServer" DockPanel.Dock="Right" Style="{DynamicResource LCopyIcon}" VerticalAlignment="Top"/>
+                                            <TextBlock x:Name="DevServer" Text="" TextWrapping="Wrap"/>
+                                        </DockPanel>
                                         <TextBlock x:Name="LblDevAddress" Text="Adresse IP" FontSize="12" Foreground="{DynamicResource LTextMuted}"/>
-                                        <TextBlock x:Name="DevAddress" Text="" TextWrapping="Wrap" Margin="0,0,0,8"/>
+                                        <DockPanel Margin="0,0,0,8" LastChildFill="True">
+                                            <Button x:Name="CpDevAddress" Tag="DevAddress" DockPanel.Dock="Right" Style="{DynamicResource LCopyIcon}" VerticalAlignment="Top"/>
+                                            <TextBlock x:Name="DevAddress" Text="" TextWrapping="Wrap"/>
+                                        </DockPanel>
                                         <TextBlock x:Name="LblDevMac" Text="Adresse MAC" FontSize="12" Foreground="{DynamicResource LTextMuted}"/>
-                                        <TextBlock x:Name="DevMac" Text="" TextWrapping="Wrap" Margin="0,0,0,8"/>
+                                        <DockPanel Margin="0,0,0,8" LastChildFill="True">
+                                            <Button x:Name="CpDevMac" Tag="DevMac" DockPanel.Dock="Right" Style="{DynamicResource LCopyIcon}" VerticalAlignment="Top"/>
+                                            <TextBlock x:Name="DevMac" Text="" TextWrapping="Wrap"/>
+                                        </DockPanel>
                                         <TextBlock x:Name="LblDevCameras" Text="Caméras" FontSize="12" Foreground="{DynamicResource LTextMuted}"/>
                                         <ScrollViewer MaxHeight="260" VerticalScrollBarVisibility="Auto" Margin="0,2,0,0">
                                         <ItemsControl x:Name="DevCameras">
@@ -677,7 +739,6 @@
                                             </ItemsControl.ItemTemplate>
                                         </ItemsControl>
                                         </ScrollViewer>
-                                        <Button x:Name="BtnDevCopy" Content="Copier" Style="{DynamicResource LSecondaryButton}" HorizontalAlignment="Left" MinHeight="30" Margin="0,12,0,0"/>
                                     </StackPanel>
                                 </StackPanel>
                             </Border>
@@ -868,6 +929,19 @@
                         <TextBlock x:Name="DescAlarms" Text="" FontSize="13" Foreground="{DynamicResource LTextMuted}" TextWrapping="Wrap" Margin="0,3,0,0"/>
                         <Border x:Name="TagAlarms" Background="{DynamicResource LOrangeBg}" BorderBrush="{DynamicResource LOrangeBorder}" BorderThickness="1" CornerRadius="4" Padding="8,1" HorizontalAlignment="Left" Margin="0,8,0,0">
                             <TextBlock x:Name="TagTextAlarms" Text="Modifie le serveur" FontSize="12" FontWeight="SemiBold" Foreground="{DynamicResource LOrangeText}"/>
+                        </Border>
+                    </StackPanel>
+                </DockPanel>
+            </Border>
+            <Border Style="{DynamicResource LCardBorder}" Padding="18,14" Margin="0,0,0,10">
+                <DockPanel>
+                    <Button x:Name="BtnStreamCopy" DockPanel.Dock="Right" Style="{DynamicResource LSecondaryButton}" MinWidth="96" MinHeight="34"
+                            Content="Lancer" VerticalAlignment="Center" Margin="20,0,0,0"/>
+                    <StackPanel>
+                        <TextBlock x:Name="TxtStreamCopy" Text="Copier les paramètres de flux" FontWeight="SemiBold"/>
+                        <TextBlock x:Name="DescStreamCopy" Text="" FontSize="13" Foreground="{DynamicResource LTextMuted}" TextWrapping="Wrap" Margin="0,3,0,0"/>
+                        <Border x:Name="TagStreamCopy" Background="{DynamicResource LOrangeBg}" BorderBrush="{DynamicResource LOrangeBorder}" BorderThickness="1" CornerRadius="4" Padding="8,1" HorizontalAlignment="Left" Margin="0,8,0,0">
+                            <TextBlock x:Name="TagTextStreamCopy" Text="Modifie le serveur" FontSize="12" FontWeight="SemiBold" Foreground="{DynamicResource LOrangeText}"/>
                         </Border>
                     </StackPanel>
                 </DockPanel>

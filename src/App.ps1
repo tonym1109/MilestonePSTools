@@ -38,13 +38,13 @@ $script:PendingUpdate = $PendingUpdate
 # Scripts Core necessaires aux actions : charges ici ET dans le runspace d'arriere-plan
 $script:TaskCoreFiles = @(
     'RequiredModules', 'Initialize-Modules', 'Write-ActivityLog', 'Diagnostics', 'Invoke-PtzPreset',
-    'Settings', 'ExportPresets', 'HealthSummary', 'UiHelpers', 'BackgroundTask', 'CameraSnapshot', 'VmsCompat', 'ParallelRunner', 'TableExport', 'HtmlReport'
+    'Settings', 'ExportPresets', 'HealthSummary', 'UiHelpers', 'BackgroundTask', 'CameraSnapshot', 'VmsCompat', 'ParallelRunner', 'TableExport', 'HtmlReport', 'StreamCopy'
 )
 $script:ActionFiles = @(
     'Get-SnapshotSelected', 'Get-SnapshotAll', 'Get-PtzPresetSnapshot', 'Export-HardwareReport',
     'Set-CameraGroupByModel', 'New-BulkAlarm', 'Get-RecordingStats', 'Get-LicenseInfo',
     'Get-PlaybackReport', 'Get-DashboardData',
-    'Get-CameraGroupContent', 'Get-CameraDetailedStatus', 'Test-RetentionCompliance'
+    'Get-CameraGroupContent', 'Get-CameraDetailedStatus', 'Test-RetentionCompliance', 'Copy-CameraStreamSettings'
 )
 
 # ServerConnection / UpdateCheck : utiles a la fenetre principale seulement (changer de serveur, mise a jour)
@@ -234,7 +234,7 @@ $textKeys = [ordered]@{
     TxtExTitle = 'EX_Title'; TxtExSub = 'EX_Sub'; TxtExGroupReports = 'EX_GroupReports'; TxtExGroupSnaps = 'EX_GroupSnaps'
     LblModeCapture = 'EX_CaptureMode'; LblOutputDirHeader = 'MW_LblOutputDir'; LblReportFmtHeader = 'RF_Header'; LblDate = 'MW_LblDate'; LblHeure = 'MW_LblHeure'
     TxtChTitle = 'CH_Title'; TxtChSub = 'CH_Sub'; TxtChWarn = 'CH_Warn'
-    TagTextGroupByModel = 'HM_TagWrite'; TagTextAlarms = 'HM_TagWrite'
+    TagTextGroupByModel = 'HM_TagWrite'; TagTextAlarms = 'HM_TagWrite'; TagTextStreamCopy = 'HM_TagWrite'
     TxtJnTitle = 'MW_LblJournal'; TxtJournalHint = 'MW_JournalHint'
     TxtTaskPanelTitle = 'TK_PanelTitle'; TxtTaskPanelHint = 'TK_PanelHint'
     TxtHomeHelp = 'HM_PageHelp'; TxtCamHelp = 'CV_PageHelp'; TxtJnHelp = 'MW_JournalHelp'
@@ -247,7 +247,8 @@ $contentKeys = [ordered]@{
     BtnAnalyse = 'HM_BtnAnalyse'; BtnCamAnalyse = 'HM_BtnAnalyse'; BtnDbRefresh = 'HM_BtnRerun'; BtnDbReport = 'HM_BtnClientReport'
     ChkDbRetention = 'DB_ChkRetention'; ChkDbRetention2 = 'DB_ChkRetention'; ChkDbMac = 'DB_ChkMac'; ChkDbMac2 = 'DB_ChkMac'
     BtnCamExport = 'CV_BtnExport'; BtnCamSnapshot = 'CV_BtnSnap'; BtnCamRefresh = 'CV_BtnRefresh'
-    BtnCamCsv = 'CV_BtnCsv'; BtnDetCopy = 'CV_BtnCopy'; BtnDevCopy = 'CV_BtnCopy'
+    BtnCamCsv = 'CV_BtnCsv'
+    BtnDetStreamSource = 'SC_BtnSource'; BtnStreamCancel = 'SC_BtnStop'; ChkStreamSettings = 'SC_ChkSettings'; ChkStreamLayout = 'SC_ChkLayout'
     ViewCameras = 'DV_ViewCameras'; ViewDevices = 'DV_ViewDevices'
     BtnOutputDir = 'MW_BtnOutputDir'; BtnOpenOutput = 'MW_BtnOpenOutput'
     ChkFmtHtml = 'RF_Html'; ChkFmtXlsx = 'RF_Xlsx'; ChkFmtCsv = 'RF_Csv'
@@ -316,6 +317,7 @@ $script:ActionDefs = @(
     @{ Btn = 'BtnExportHardware';   Txt = 'TxtExportHardware';   Desc = 'DescExportHardware';   Label = 'MW_BtnExportHardware'; Tip = 'TT_ExportHW' }
     @{ Btn = 'BtnGroupByModel';     Txt = 'TxtGroupByModel';     Desc = 'DescGroupByModel';     Label = 'MW_BtnGroupByModel';   Tip = 'TT_GroupModel' }
     @{ Btn = 'BtnAlarms';           Txt = 'TxtAlarms';           Desc = 'DescAlarms';           Label = 'MW_BtnAlarms';         Tip = 'TT_Alarms' }
+    @{ Btn = 'BtnStreamCopy';       Txt = 'TxtStreamCopy';       Desc = 'DescStreamCopy';       Label = 'MW_BtnStreamCopy';     Tip = 'TT_StreamCopy' }
     @{ Btn = 'BtnPlaybackReport';   Txt = 'TxtPlaybackReport';   Desc = 'DescPlaybackReport';   Label = 'MW_BtnPlaybackReport'; Tip = 'TT_Playback' }
     @{ Btn = 'BtnRecordingStats';   Txt = 'TxtRecordingStats';   Desc = 'DescRecordingStats';   Label = 'MW_BtnRecordingStats'; Tip = 'TT_RecStats' }
     @{ Btn = 'BtnLicenseInfo';      Txt = 'TxtLicenseInfo';      Desc = 'DescLicenseInfo';      Label = 'MW_BtnLicenseInfo';    Tip = 'TT_License' }
@@ -1933,35 +1935,94 @@ $C.BtnCamCsv.Add_Click({
             -FileName $TaskArgs.File -SheetName $TaskArgs.Title -Title $TaskArgs.Title -Log $logCallback
     }
 })
-$C.BtnDevCopy.Add_Click({
-    $row = $C.DevGrid.SelectedItem
-    if (-not $row) { return }
-    $lines = @(
-        "$($row.Name)"
-        "$($script:T.CV_ColModel) : $($row.Model)"
-        "$($script:T.CV_Address) : $($row.Address)"
-        "$($script:T.CV_Mac) : $($row.Mac)"
-        "$($script:T.CV_ColServer) : $($row.Server)"
-        "$($script:T.DV_ColCameras) : $($row.CamerasText)"
-    )
-    try { [System.Windows.Clipboard]::SetText(($lines -join "`r`n")); $C.BtnDevCopy.Content = $script:T.AB_Copied }
-    catch { Write-UILog ($script:T.App_OpenFailed -f $_) 'WARN' }
+# --- Fiches camera / peripherique : une petite icone "copier" a cote de chaque valeur.
+# Le bouton porte dans Tag le nom du texte a copier (ex. CpDetAddress -> DetAddress).
+$script:CopyValueNames = @('DetName', 'DetModel', 'DetServer', 'DetAddress', 'DetMac', 'DetHardware', 'DetRetention', 'DetFirst', 'DetLast',
+                           'DevName', 'DevModel', 'DevServer', 'DevAddress', 'DevMac')
+$script:CopyIcons = @($script:CopyValueNames | ForEach-Object { $C["Cp$_"] } | Where-Object { $_ })
+$script:CopyGlyph = [string][char]0xE8C8   # icone "copier"
+$script:CopyDone  = [string][char]0xE73E   # coche
+$script:CopyResetTimer = [System.Windows.Threading.DispatcherTimer]::new()
+$script:CopyResetTimer.Interval = [TimeSpan]::FromSeconds(1.5)
+$script:CopyResetTimer.Add_Tick({
+    $script:CopyResetTimer.Stop()
+    foreach ($b in $script:CopyIcons) { $b.Content = $script:CopyGlyph; $b.ClearValue([System.Windows.Controls.Control]::ForegroundProperty) }
 })
-$C.DevGrid.Add_SelectionChanged({ $C.BtnDevCopy.Content = $script:T.CV_BtnCopy; Update-CameraDetail })
-$C.BtnDetCopy.Add_Click({
+function Update-CopyIcons {
+    # Pas d'icone devant une valeur vide ou "-"
+    foreach ($b in $script:CopyIcons) {
+        $v = "$($C["$($b.Tag)"].Text)".Trim()
+        $b.IsEnabled = ($v -and $v -ne '-')
+    }
+}
+foreach ($b in $script:CopyIcons) {
+    $label = $C["Lbl$($b.Tag)"]
+    $what  = if ($label) { $label.Text } elseif ("$($b.Tag)" -eq 'DevName') { $C.LblDetHardware.Text } else { $script:T.CV_ColName }
+    $b.ToolTip = $script:T.CV_CopyValue -f $what
+    Set-AutomationName $b ($script:T.CV_CopyValue -f $what) ''
+    $b.Add_Click({
+        param($sender)
+        $v = "$($C["$($sender.Tag)"].Text)".Trim()
+        if (-not $v -or $v -eq '-') { return }
+        try {
+            [System.Windows.Clipboard]::SetText($v)
+            $sender.Content = $script:CopyDone
+            $sender.Foreground = New-SolidBrush '#0F7B0F'
+            $script:CopyResetTimer.Stop(); $script:CopyResetTimer.Start()
+        }
+        catch { Write-UILog ($script:T.App_OpenFailed -f $_) 'WARN' }
+    })
+}
+$C.DevGrid.Add_SelectionChanged({ Update-CameraDetail; Update-CopyIcons })
+
+# --- Copie des parametres de flux : camera modele (bouton de la fiche), puis cameras
+# cibles selectionnees dans la liste (Ctrl+clic, Maj+clic), puis "Appliquer".
+$script:StreamSource = $null
+function Get-StreamCopyTargetIds {
+    if (-not $script:StreamSource) { return @() }
+    return @(@($C.CamGrid.SelectedItems) | Where-Object { $_ -and "$($_.Id)" -and "$($_.Id)" -ne "$($script:StreamSource.Id)" } |
+        ForEach-Object { "$($_.Id)" } | Select-Object -Unique)
+}
+function Update-StreamCopyBar {
+    $src = $script:StreamSource
+    $C.StreamCopyBar.Visibility = if ($src -and -not (Test-DeviceView)) { 'Visible' } else { 'Collapsed' }
+    if (-not $src) { return }
+    $model = if ($src.Model) { $src.Model } else { '-' }
+    $C.StreamCopyText.Text = $script:T.SC_BarText -f $src.Name, $model
+    $n = @(Get-StreamCopyTargetIds).Count
+    $C.StreamCopyHint.Text = if ($n) { $script:T.SC_BarSelected -f $n } else { $script:T.SC_BarHint }
+    $C.BtnStreamApply.Content = $script:T.SC_BtnApply -f $n
+    $C.BtnStreamApply.IsEnabled = ($n -gt 0 -and ([bool]$C.ChkStreamSettings.IsChecked -or [bool]$C.ChkStreamLayout.IsChecked))
+}
+$C.BtnDetStreamSource.Add_Click({
     $row = $C.CamGrid.SelectedItem
-    if (-not $row) { return }
-    $lines = @(
-        "$($row.Name)"
-        "$($script:T.CV_ColModel) : $($row.Model)"
-        "$($script:T.CV_Address) : $($row.Address)"
-        "$($script:T.CV_Mac) : $($row.Mac)"
-        "$($script:T.CV_ColServer) : $($row.Server)"
-    )
-    try { [System.Windows.Clipboard]::SetText(($lines -join "`r`n")); $C.BtnDetCopy.Content = $script:T.AB_Copied }
-    catch { Write-UILog ($script:T.App_OpenFailed -f $_) 'WARN' }
+    if (-not $row -or -not "$($row.Id)") { return }
+    $script:StreamSource = $row
+    Update-StreamCopyBar
+    Write-UILog ($script:T.SC_LogSourceChosen -f $row.Name) 'INFO'
 })
-$C.CamGrid.Add_SelectionChanged({ $C.BtnDetCopy.Content = $script:T.CV_BtnCopy })
+$C.BtnStreamCancel.Add_Click({ $script:StreamSource = $null; Update-StreamCopyBar })
+$C.CamGrid.Add_SelectionChanged({ Update-StreamCopyBar })
+foreach ($chk in @($C.ChkStreamSettings, $C.ChkStreamLayout)) { $chk.Add_Click({ Update-StreamCopyBar }) }
+$C.BtnStreamApply.Add_Click({
+    $ids = @(Get-StreamCopyTargetIds)
+    if (-not $script:StreamSource -or $ids.Count -eq 0) { return }
+    Submit-ToolkitTask -Name $script:T.Act_StreamCopy -Arguments @{
+        SourceId = "$($script:StreamSource.Id)"; TargetIds = [string[]]$ids
+        CopySettings = [bool]$C.ChkStreamSettings.IsChecked; CopyLayout = [bool]$C.ChkStreamLayout.IsChecked
+    } -Script {
+        Copy-CameraStreamSettings -Config $script:Config -Log $logCallback -Cancel $script:IsCancelled `
+            -ReportProgress $script:ReportProgress -SourceId $TaskArgs.SourceId -TargetIds $TaskArgs.TargetIds `
+            -CopySettings $TaskArgs.CopySettings -CopyLayout $TaskArgs.CopyLayout
+    }
+})
+# Carte de la page Modifications : la copie se fait depuis la page Cameras
+$C.BtnStreamCopy.Content = $script:T.SC_BtnOpenCameras
+$C.BtnStreamCopy.Add_Click({
+    Show-Page -Name 'Cameras'
+    $C.ViewCameras.IsChecked = $true
+    Write-UILog $script:T.SC_LogHowTo 'INFO'
+})
 
 # --- Tuiles de l'accueil
 $C.TileExportHW.Add_Click({     Invoke-StandardAction 'Act_ExportHW'   'Export-HardwareReport' })
@@ -1990,8 +2051,8 @@ $C.CamFilter.Add_TextChanged({ Update-CameraView })
 foreach ($chip in @($C.ChipAll, $C.ChipOnline, $C.ChipOffline, $C.ChipUnknown, $C.ChipDisabled)) {
     $chip.Add_Checked({ $script:CamSpecialFilter = ''; Update-CameraView })
 }
-foreach ($v in @($C.ViewCameras, $C.ViewDevices)) { $v.Add_Checked({ Update-CameraView }) }
-$C.CamGrid.Add_SelectionChanged({ Update-CameraDetail })
+foreach ($v in @($C.ViewCameras, $C.ViewDevices)) { $v.Add_Checked({ Update-CameraView; Update-StreamCopyBar }) }
+$C.CamGrid.Add_SelectionChanged({ Update-CameraDetail; Update-CopyIcons })
 
 # Lien "Voir la liste" d'un point d'attention : ouvre la page Cameras filtree sur les hors ligne.
 # Un seul gestionnaire pour toute la liste (les boutons sont crees par le modele XAML).
