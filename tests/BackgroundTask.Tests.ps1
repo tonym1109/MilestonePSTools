@@ -433,7 +433,7 @@ Describe 'Script d initialisation de l application' {
             $r.Result[1] | Should -Not -BeNullOrEmpty
             (Get-ToolkitTaskMessage -Sync $e.Sync)[0].Level | Should -Be 'WARN'
             # Le fil d'arriere-plan ecrit lui-meme le fichier journal, avec l'identifiant de session
-            $log = Get-ChildItem $logDir -Filter 'MilestoneToolkit_*.log' | Get-Content -Raw
+            $log = Get-ChildItem $logDir -Filter 'MilestoneXTool_*.log' | Get-Content -Raw
             $log | Should -Match '\[test01\] AVERTISSEMENT : message de test'
         }
         finally {

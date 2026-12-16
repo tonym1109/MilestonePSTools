@@ -25,7 +25,7 @@ BeforeAll {
             tag_name = 'v5.5.3'
             zipball_url = "https://api.github.com/repos/$($script:Repo)/zipball/v5.5.3"
             body = $body
-            assets = @(if ($Asset) { [pscustomobject]@{ name = 'MilestoneToolkit-5.5.3.zip' } })
+            assets = @(if ($Asset) { [pscustomobject]@{ name = 'MilestoneXTool-5.5.3.zip' } })
         }
     }
 }
@@ -33,7 +33,7 @@ BeforeAll {
 Describe 'Verification : fichier joint a la release' {
     It 'fichier joint + sha256-asset : lien releases/download et empreinte du fichier' {
         $r = New-ToolkitUpdateCheckResult -RemoteContent $script:Content -CurrentVersion '5.5.2' -Release (New-Rel $true $true)
-        $r.Update.ZipUrl | Should -Be "https://github.com/$($script:Repo)/releases/download/v5.5.3/MilestoneToolkit-5.5.3.zip"
+        $r.Update.ZipUrl | Should -Be "https://github.com/$($script:Repo)/releases/download/v5.5.3/MilestoneXTool-5.5.3.zip"
         Get-ToolkitUpdateHash -Update $r.Update | Should -Be $script:AssetHash.ToUpperInvariant()
         Test-ToolkitUpdateInstallable -Update $r.Update | Should -BeTrue
     }
@@ -60,7 +60,7 @@ Describe 'Verification : fichier joint a la release' {
 }
 
 Describe 'Test-TrustedUpdateRedirect' {
-    BeforeAll { $script:Start = "https://github.com/$($script:Repo)/releases/download/v5.5.3/MilestoneToolkit-5.5.3.zip" }
+    BeforeAll { $script:Start = "https://github.com/$($script:Repo)/releases/download/v5.5.3/MilestoneXTool-5.5.3.zip" }
     It 'accepte l hote de fichiers GitHub en redirection depuis un fichier joint de notre depot' {
         Test-TrustedUpdateRedirect -Url 'https://release-assets.githubusercontent.com/github-production-release-asset/1?sig=x' -StartUrl $script:Start | Should -BeTrue
         Test-TrustedUpdateRedirect -Url 'https://objects.githubusercontent.com/x' -StartUrl $script:Start | Should -BeTrue
@@ -135,10 +135,10 @@ Describe 'Progression du telechargement' {
 }
 
 Describe 'Publication : fichier joint par le workflow' {
-    It 'le workflow joint MilestoneToolkit-<version>.zip et publie sha256-asset' {
+    It 'le workflow joint MilestoneXTool-<version>.zip et publie sha256-asset' {
         $wf = Get-Content (Join-Path $script:SrcPath '..\.github\workflows\release-sha256.yml') -Raw
         $wf | Should -Match 'gh release upload'
-        $wf | Should -Match 'MilestoneToolkit-\$VER\.zip'
+        $wf | Should -Match 'NAME="MilestoneXTool-\$VER\.zip"'
         $wf | Should -Match 'sha256-asset: %s'
     }
 }

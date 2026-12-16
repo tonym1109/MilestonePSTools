@@ -453,8 +453,8 @@ function Invoke-ToolkitTaskbarFlash {
     param([System.Windows.Window]$Window)
     try {
         if (-not $Window -or $Window.IsActive) { return }
-        if (-not ('MilestoneToolkit.TaskbarFlash' -as [type])) {
-            Add-Type -Namespace 'MilestoneToolkit' -Name 'TaskbarFlash' -MemberDefinition @'
+        if (-not ('MilestoneXTool.TaskbarFlash' -as [type])) {
+            Add-Type -Namespace 'MilestoneXTool' -Name 'TaskbarFlash' -MemberDefinition @'
 [StructLayout(LayoutKind.Sequential)]
 public struct FLASHWINFO { public uint cbSize; public IntPtr hwnd; public uint dwFlags; public uint uCount; public uint dwTimeout; }
 [DllImport("user32.dll")] public static extern bool FlashWindowEx(ref FLASHWINFO pwfi);
@@ -470,7 +470,7 @@ public static void Flash(IntPtr hwnd) {
 '@ -ErrorAction Stop
         }
         $hwnd = [System.Windows.Interop.WindowInteropHelper]::new($Window).Handle
-        if ($hwnd -ne [IntPtr]::Zero) { [MilestoneToolkit.TaskbarFlash]::Flash($hwnd) }
+        if ($hwnd -ne [IntPtr]::Zero) { [MilestoneXTool.TaskbarFlash]::Flash($hwnd) }
     }
     catch { Write-Verbose "Clignotement de la barre des taches impossible : $_" }
 }

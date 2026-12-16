@@ -221,16 +221,23 @@ function ConvertTo-ServerUri {
 # ------------------------------------------------------------
 # Les parametres (settings.json) sont dans le dossier de l'outil : une installation dans
 # un nouveau dossier repartait avec une liste vide. Cet historique est range dans le profil
-# Windows (%LOCALAPPDATA%\MilestoneToolkit), comme le fait le dialogue Milestone : il survit
+# Windows (%LOCALAPPDATA%\MilestoneXTool), comme le fait le dialogue Milestone : il survit
 # aux mises a jour manuelles et aux reinstallations.
+# Avant la 5.7.3 : %LOCALAPPDATA%\MilestoneToolkit. Tant que le nouveau fichier n'existe pas,
+# l'ancien est lu ; le premier enregistrement cree le nouveau (l'ancien n'est pas supprime).
 function Get-SharedServerHistoryPath {
-    param([string]$BaseDirectory = $env:LOCALAPPDATA)
+    param([string]$BaseDirectory = $env:LOCALAPPDATA, [switch]$Legacy)
     if (-not $BaseDirectory) { return $null }
-    return (Join-Path (Join-Path $BaseDirectory 'MilestoneToolkit') 'recent-servers.json')
+    $folder = if ($Legacy) { 'MilestoneToolkit' } else { 'MilestoneXTool' }
+    return (Join-Path (Join-Path $BaseDirectory $folder) 'recent-servers.json')
 }
 
 function Read-SharedServerHistory {
-    param([string]$Path = (Get-SharedServerHistoryPath))
+    param([string]$Path)
+    if (-not $Path) {
+        $Path = Get-SharedServerHistoryPath
+        if ($Path -and -not (Test-Path -LiteralPath $Path)) { $Path = Get-SharedServerHistoryPath -Legacy }
+    }
     if (-not $Path -or -not (Test-Path -LiteralPath $Path)) { return @() }
     try {
         $data = Get-Content -LiteralPath $Path -Raw -Encoding UTF8 | ConvertFrom-Json
@@ -243,7 +250,9 @@ function Save-SharedServerHistory {
     param([string]$Server, [string]$Path = (Get-SharedServerHistoryPath))
     if (-not $Path -or -not "$Server".Trim()) { return }
     try {
-        $list = @(Add-RecentServer -Recent (Read-SharedServerHistory -Path $Path) -Server $Server)
+        # Chemin par defaut : lecture avec repli sur l'ancien dossier (rien n'est perdu au passage)
+        $current = if ($PSBoundParameters.ContainsKey('Path')) { Read-SharedServerHistory -Path $Path } else { Read-SharedServerHistory }
+        $list = @(Add-RecentServer -Recent $current -Server $Server)
         $dir = Split-Path -Parent $Path
         if (-not (Test-Path -LiteralPath $dir)) { New-Item -ItemType Directory -Path $dir -Force | Out-Null }
         [ordered]@{ servers = $list } | ConvertTo-Json | Set-Content -LiteralPath $Path -Encoding UTF8

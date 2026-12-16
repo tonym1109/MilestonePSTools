@@ -83,34 +83,34 @@ Describe 'Verification de mise a jour par la branche main (lien de telechargemen
 
 Describe 'Test-TrustedUpdateUrl' {
     It 'accepte l archive GitHub du depot de confiance' {
-        Test-TrustedUpdateUrl -Url 'https://api.github.com/repos/tonym1109/MilestonePSTools/zipball/v5.1.0' | Should -BeTrue
+        Test-TrustedUpdateUrl -Url 'https://api.github.com/repos/tonym1109/MilestoneXTool/zipball/v5.1.0' | Should -BeTrue
     }
     It 'refuse un autre depot, un autre hote ou http' {
         Test-TrustedUpdateUrl -Url 'https://api.github.com/repos/autre/depot/zipball/v1' | Should -BeFalse
-        Test-TrustedUpdateUrl -Url 'https://evil.example.com/repos/tonym1109/MilestonePSTools/zipball/v1' | Should -BeFalse
-        Test-TrustedUpdateUrl -Url 'http://api.github.com/repos/tonym1109/MilestonePSTools/zipball/v1' | Should -BeFalse
+        Test-TrustedUpdateUrl -Url 'https://evil.example.com/repos/tonym1109/MilestoneXTool/zipball/v1' | Should -BeFalse
+        Test-TrustedUpdateUrl -Url 'http://api.github.com/repos/tonym1109/MilestoneXTool/zipball/v1' | Should -BeFalse
         Test-TrustedUpdateUrl -Url 'pas une url' | Should -BeFalse
     }
     It 'accepte la redirection codeload et github.com du meme depot, casse ignoree' {
-        Test-TrustedUpdateUrl -Url 'https://codeload.github.com/tonym1109/MilestonePSTools/legacy.zip/refs/tags/v5.1.0' | Should -BeTrue
-        Test-TrustedUpdateUrl -Url 'https://github.com/TonyM1109/milestonepstools/archive/v5.1.0.zip' | Should -BeTrue
-        Test-TrustedUpdateUrl -Url 'https://API.GitHub.com/repos/tonym1109/MilestonePSTools/zipball/v5.1.0' | Should -BeTrue
+        Test-TrustedUpdateUrl -Url 'https://codeload.github.com/tonym1109/MilestoneXTool/legacy.zip/refs/tags/v5.1.0' | Should -BeTrue
+        Test-TrustedUpdateUrl -Url 'https://github.com/TonyM1109/milestonextool/archive/v5.1.0.zip' | Should -BeTrue
+        Test-TrustedUpdateUrl -Url 'https://API.GitHub.com/repos/tonym1109/MilestoneXTool/zipball/v5.1.0' | Should -BeTrue
     }
     It 'refuse un chemin non ancre sur le depot' {
-        Test-TrustedUpdateUrl -Url 'https://api.github.com/x/repos/tonym1109/MilestonePSTools/zipball/v1' | Should -BeFalse
-        Test-TrustedUpdateUrl -Url 'https://api.github.com/tonym1109/MilestonePSTools/zipball/v1' | Should -BeFalse
-        Test-TrustedUpdateUrl -Url 'https://codeload.github.com/repos/tonym1109/MilestonePSTools/x' | Should -BeFalse
-        Test-TrustedUpdateUrl -Url 'https://github.com/tonym1109/MilestonePSTools-evil/archive/v1.zip' | Should -BeFalse
-        Test-TrustedUpdateUrl -Url 'https://github.com/evil/x/../../tonym1109/MilestonePSTools/a' | Should -BeTrue -Because 'chemin normalise'
-        Test-TrustedUpdateUrl -Url 'https://github.com/tonym1109/MilestonePSTools/../../evil/x/a.zip' | Should -BeFalse
+        Test-TrustedUpdateUrl -Url 'https://api.github.com/x/repos/tonym1109/MilestoneXTool/zipball/v1' | Should -BeFalse
+        Test-TrustedUpdateUrl -Url 'https://api.github.com/tonym1109/MilestoneXTool/zipball/v1' | Should -BeFalse
+        Test-TrustedUpdateUrl -Url 'https://codeload.github.com/repos/tonym1109/MilestoneXTool/x' | Should -BeFalse
+        Test-TrustedUpdateUrl -Url 'https://github.com/tonym1109/MilestoneXTool-evil/archive/v1.zip' | Should -BeFalse
+        Test-TrustedUpdateUrl -Url 'https://github.com/evil/x/../../tonym1109/MilestoneXTool/a' | Should -BeTrue -Because 'chemin normalise'
+        Test-TrustedUpdateUrl -Url 'https://github.com/tonym1109/MilestoneXTool/../../evil/x/a.zip' | Should -BeFalse
     }
     It 'refuse les hotes ressemblants, sous-domaines, ports et identifiants' {
-        Test-TrustedUpdateUrl -Url 'https://evilgithub.com/tonym1109/MilestonePSTools/a' | Should -BeFalse
-        Test-TrustedUpdateUrl -Url 'https://github.com.evil.com/tonym1109/MilestonePSTools/a' | Should -BeFalse
-        Test-TrustedUpdateUrl -Url 'https://evil.github.com/tonym1109/MilestonePSTools/a' | Should -BeFalse
-        Test-TrustedUpdateUrl -Url 'https://objects.githubusercontent.com/tonym1109/MilestonePSTools/a' | Should -BeFalse
-        Test-TrustedUpdateUrl -Url 'https://github.com:8443/tonym1109/MilestonePSTools/a' | Should -BeFalse
-        Test-TrustedUpdateUrl -Url 'https://user@github.com/tonym1109/MilestonePSTools/a' | Should -BeFalse
+        Test-TrustedUpdateUrl -Url 'https://evilgithub.com/tonym1109/MilestoneXTool/a' | Should -BeFalse
+        Test-TrustedUpdateUrl -Url 'https://github.com.evil.com/tonym1109/MilestoneXTool/a' | Should -BeFalse
+        Test-TrustedUpdateUrl -Url 'https://evil.github.com/tonym1109/MilestoneXTool/a' | Should -BeFalse
+        Test-TrustedUpdateUrl -Url 'https://objects.githubusercontent.com/tonym1109/MilestoneXTool/a' | Should -BeFalse
+        Test-TrustedUpdateUrl -Url 'https://github.com:8443/tonym1109/MilestoneXTool/a' | Should -BeFalse
+        Test-TrustedUpdateUrl -Url 'https://user@github.com/tonym1109/MilestoneXTool/a' | Should -BeFalse
     }
 }
 
@@ -134,7 +134,7 @@ Describe 'Get-ToolkitUpdatePackage' {
             SC_AppUpdateUntrusted = 'non fiable {0}'; SC_AppUpdateNoHash = 'PAS DE SHA256'
             SC_AppUpdateBadHash = 'mauvais hash {0} {1}'; SC_AppUpdateBadLayout = 'structure {0}'
         }
-        $script:goodUrl = 'https://api.github.com/repos/tonym1109/MilestonePSTools/zipball/v9.0.0'
+        $script:goodUrl = 'https://api.github.com/repos/tonym1109/MilestoneXTool/zipball/v9.0.0'
     }
     It 'refuse l installation si les notes n ont pas de SHA256 (aucun telechargement)' {
         Mock Save-TrustedUpdateArchive { throw 'ne doit pas etre appele' }
@@ -147,16 +147,16 @@ Describe 'Get-ToolkitUpdatePackage' {
     }
     It 'refuse une empreinte differente et supprime le dossier temporaire' {
         Mock Save-TrustedUpdateArchive { Set-Content -LiteralPath $OutFile -Value 'contenu' }
-        $before = @(Get-ChildItem ([System.IO.Path]::GetTempPath()) -Filter 'MilestoneToolkitUpdate_*' -Directory).Count
+        $before = @(Get-ChildItem ([System.IO.Path]::GetTempPath()) -Filter 'MilestoneXToolUpdate_*' -Directory).Count
         { Get-ToolkitUpdatePackage -Update @{ ZipUrl = $script:goodUrl; Notes = "sha256: $('0' * 64)" } } |
             Should -Throw 'mauvais hash*'
-        @(Get-ChildItem ([System.IO.Path]::GetTempPath()) -Filter 'MilestoneToolkitUpdate_*' -Directory).Count | Should -Be $before
+        @(Get-ChildItem ([System.IO.Path]::GetTempPath()) -Filter 'MilestoneXToolUpdate_*' -Directory).Count | Should -Be $before
     }
     It 'accepte une archive conforme et refuse une archive sans la structure attendue' {
         $build = {
             param([string[]]$Files)
             $dir = Join-Path $TestDrive ([guid]::NewGuid().ToString('N'))
-            $root = Join-Path $dir 'tonym1109-MilestonePSTools-abc123'
+            $root = Join-Path $dir 'MilestoneXTool-9.0.0'
             foreach ($f in $Files) {
                 $p = Join-Path $root $f
                 New-Item -ItemType Directory -Path (Split-Path $p) -Force | Out-Null
@@ -167,14 +167,14 @@ Describe 'Get-ToolkitUpdatePackage' {
             [System.IO.Compression.ZipFile]::CreateFromDirectory($dir, $zip)
             return $zip
         }
-        $full = @('src/App.ps1', 'src/Version.ps1', 'src/Bootstrap.ps1', 'src/Core/Updater.ps1', 'Demarrer Milestone Toolkit.bat')
+        $full = @('src/App.ps1', 'src/Version.ps1', 'src/Bootstrap.ps1', 'src/Core/Updater.ps1', 'Demarrer Milestone XTool.bat')
         $script:zipSource = & $build $full
         Mock Save-TrustedUpdateArchive { Copy-Item -LiteralPath $script:zipSource -Destination $OutFile }
         $hash = (Get-FileHash $script:zipSource -Algorithm SHA256).Hash.ToLowerInvariant()
         $pkg = Get-ToolkitUpdatePackage -Update @{ ZipUrl = $script:goodUrl; Notes = "sha256: $hash" }
         try {
             Test-Path (Join-Path $pkg.SourceRoot 'src/App.ps1') | Should -BeTrue
-            $pkg.SourceRoot | Should -Match 'tonym1109-MilestonePSTools-abc123$'
+            $pkg.SourceRoot | Should -Match 'MilestoneXTool-9.0.0$'
         }
         finally { Remove-ToolkitUpdatePackage -Package $pkg }
         Test-Path $pkg.WorkDir | Should -BeFalse

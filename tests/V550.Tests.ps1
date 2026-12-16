@@ -135,7 +135,7 @@ Describe 'Mise a jour directe : verification' {
         $script:Hash = 'a' * 64
         $script:Rel = [pscustomobject]@{
             tag_name = 'v5.5.1'
-            zipball_url = 'https://api.github.com/repos/tonym1109/MilestonePSTools/zipball/v5.5.1'
+            zipball_url = 'https://api.github.com/repos/tonym1109/MilestoneXTool/zipball/v5.5.1'
             body = "Notes`n`nsha256: $($script:Hash)"
         }
     }

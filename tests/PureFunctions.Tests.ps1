@@ -177,7 +177,7 @@ Describe 'Remove-OldLogs' {
         $d = Join-Path ([System.IO.Path]::GetTempPath()) ("mt_" + [guid]::NewGuid().ToString('N'))
         New-Item -ItemType Directory $d | Out-Null
         try {
-            $old = Join-Path $d 'MilestoneToolkit_2020-01-01.log'; $new = Join-Path $d 'MilestoneToolkit_2099-01-01.log'
+            $old = Join-Path $d 'MilestoneXTool_2020-01-01.log'; $new = Join-Path $d 'MilestoneXTool_2099-01-01.log'
             $other = Join-Path $d 'autre.txt'
             foreach ($f in $old, $new, $other) { Set-Content $f 'x' }
             foreach ($f in $old, $other) { (Get-Item $f).LastWriteTime = (Get-Date).AddDays(-90) }

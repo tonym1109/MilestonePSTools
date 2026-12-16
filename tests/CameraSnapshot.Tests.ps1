@@ -63,7 +63,7 @@ Describe 'Dossier temporaire dedie' {
         $b = New-ToolkitTempFolder -Root $script:Root
         $a | Should -Not -Be $b
         Test-Path -LiteralPath $a | Should -BeTrue
-        Split-Path $a -Leaf | Should -BeLike 'MilestoneToolkit_*'
+        Split-Path $a -Leaf | Should -BeLike 'MilestoneXTool_*'
     }
     It 'supprime le dossier et son contenu' {
         $d = New-ToolkitTempFolder -Root $script:Root
@@ -88,7 +88,7 @@ Describe 'Dossier temporaire dedie' {
     }
     It 'accepte un chemin vide ou deja supprime' {
         Remove-ToolkitTempFolder -Path '' | Should -BeTrue
-        Remove-ToolkitTempFolder -Path (Join-Path $script:Root 'MilestoneToolkit_absent') | Should -BeTrue
+        Remove-ToolkitTempFolder -Path (Join-Path $script:Root 'MilestoneXTool_absent') | Should -BeTrue
     }
 }
 

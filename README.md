@@ -41,9 +41,6 @@ ni d'export exploitable de sa configuration. Milestone XTool comble ce manque :
 2. Décompresser l'archive : on obtient un dossier **`MilestoneXTool-<version>`**
 3. Double-cliquer sur **`Demarrer Milestone XTool.bat`**
 
-> L'ancien lanceur `Demarrer Milestone Toolkit.bat` est encore livré : il relaie vers le nouveau,
-> pour que les raccourcis existants continuent de fonctionner.
-
 Une **seule fenêtre** de démarrage : elle charge les modules inclus dans l'outil, cherche une
 mise à jour en arrière-plan, puis affiche le formulaire de connexion (serveur, compte Windows
 courant / autre compte Windows / utilisateur Milestone, reconnexion automatique). La langue se
@@ -124,7 +121,7 @@ remplacé par une mise à jour. Un ancien `config.json` (v4) est migré automati
 
 ## 🐞 Signaler un problème (journaux et pack diagnostic)
 
-Chaque lancement est enregistré dans `Logs/MilestoneToolkit_AAAA-MM-JJ.log` (conservé 30 jours) :
+Chaque lancement est enregistré dans `Logs/MilestoneXTool_AAAA-MM-JJ.log` (conservé 30 jours) :
 versions (application, PowerShell, Windows, modules), paramètres, actions lancées et leur durée,
 et pour chaque erreur un **détail technique** (type d'erreur, fichier et ligne, pile d'appels).
 
@@ -197,7 +194,6 @@ La vérification peut être désactivée dans ⚙ Paramètres (« Vérifier les 
 ```
 MilestoneXTool-<version>/
 ├── Demarrer Milestone XTool.bat     # Point d'entrée (double-clic)
-├── Demarrer Milestone Toolkit.bat   # Ancien nom, relaie vers le précédent
 ├── tools/                           # Mainteneur (branche DEV) : version embarquée, publication
 ├── UserData/                        # Réglages et préréglages de l'utilisateur (auto)
 ├── Dependencies/packages/           # Modules embarqués (paquets + manifest.json)

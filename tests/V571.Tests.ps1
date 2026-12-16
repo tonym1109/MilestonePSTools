@@ -1,5 +1,4 @@
-﻿# Tests v5.7.1 : nouveau nom (Milestone XTool), les deux noms de depot acceptes pour les
-# mises a jour, version dans les noms de fichiers, dossier renomme apres mise a jour.
+﻿# Tests v5.7.1-5.7.3 : nom Milestone XTool, depot MilestoneXTool, lanceur unique, version dans les noms de fichiers, dossier renomme apres mise a jour.
 
 BeforeAll {
     $script:SrcPath = (Resolve-Path (Join-Path $PSScriptRoot '..\src')).Path
@@ -12,17 +11,15 @@ BeforeAll {
     $script:Hash = 'a' * 64
 }
 
-Describe 'Depot de confiance : ancien et nouveau nom' {
-    It 'accepte les deux noms, refuse un autre depot' {
-        Test-TrustedUpdateUrl 'https://api.github.com/repos/tonym1109/MilestonePSTools/zipball/v5.7.1' | Should -BeTrue
-        Test-TrustedUpdateUrl 'https://api.github.com/repos/tonym1109/MilestoneXTool/zipball/v5.7.1' | Should -BeTrue
-        Test-TrustedUpdateUrl 'https://github.com/tonym1109/MilestoneXTool/releases/download/v5.7.1/MilestoneXTool-5.7.1.zip' | Should -BeTrue
+Describe 'Depot de confiance' {
+    It 'accepte le depot, refuse un autre' {
+        Test-TrustedUpdateUrl 'https://api.github.com/repos/tonym1109/MilestoneXTool/zipball/v5.7.3' | Should -BeTrue
+        Test-TrustedUpdateUrl 'https://github.com/tonym1109/MilestoneXTool/releases/download/v5.7.3/MilestoneXTool-5.7.3.zip' | Should -BeTrue
         Test-TrustedUpdateUrl 'https://github.com/tonym1109/MilestoneXToolEvil/releases/download/v1/x.zip' | Should -BeFalse
         Test-TrustedUpdateUrl 'https://github.com/someone/MilestoneXTool/releases/download/v1/x.zip' | Should -BeFalse
     }
-    It 'redirection ancien nom -> nouveau nom -> hote des fichiers joints' {
-        $start = 'https://github.com/tonym1109/MilestonePSTools/releases/download/v5.7.1/MilestoneXTool-5.7.1.zip'
-        Test-TrustedUpdateRedirect -Url 'https://github.com/tonym1109/MilestoneXTool/releases/download/v5.7.1/MilestoneXTool-5.7.1.zip' -StartUrl $start | Should -BeTrue
+    It 'fichier joint -> hote des fichiers GitHub' {
+        $start = 'https://github.com/tonym1109/MilestoneXTool/releases/download/v5.7.3/MilestoneXTool-5.7.3.zip'
         Test-TrustedUpdateRedirect -Url 'https://release-assets.githubusercontent.com/x/y' -StartUrl $start | Should -BeTrue
         Test-TrustedUpdateRedirect -Url 'https://release-assets.githubusercontent.com/x/y' -StartUrl 'https://github.com/tonym1109/MilestoneXTool/archive/x.zip' | Should -BeFalse
     }
@@ -31,58 +28,50 @@ Describe 'Depot de confiance : ancien et nouveau nom' {
 Describe 'Fichier joint a la release' {
     BeforeAll {
         $script:Remote = "`$script:AppVersion = '5.8.0'"
-        function New-Release([string[]]$Assets, [string]$Repo = 'tonym1109/MilestonePSTools') {
+        function New-Release([string[]]$Assets) {
             [pscustomobject]@{
-                tag_name = 'v5.8.0'; zipball_url = "https://api.github.com/repos/$Repo/zipball/v5.8.0"
+                tag_name = 'v5.8.0'; zipball_url = 'https://api.github.com/repos/tonym1109/MilestoneXTool/zipball/v5.8.0'
                 body = "notes`nsha256: $($script:Hash)`nsha256-asset: $($script:Hash)"
                 assets = @($Assets | ForEach-Object { [pscustomobject]@{ name = $_ } })
             }
         }
     }
-    It 'nouveau nom, et ancien nom garde pour les versions 5.5.2 a 5.7.0' {
-        Get-ToolkitUpdateAssetName -Version '5.8.0' | Should -Be 'MilestoneXTool-5.8.0.zip'
-        Get-ToolkitUpdateAssetName -Version 'v5.8.0' -Legacy | Should -Be 'MilestoneToolkit-5.8.0.zip'
-    }
-    It 'prefere le nouveau nom' {
-        $r = New-ToolkitUpdateCheckResult -RemoteContent $script:Remote -CurrentVersion '5.7.1' -Release (New-Release 'MilestoneToolkit-5.8.0.zip', 'MilestoneXTool-5.8.0.zip')
+    It 'nom du fichier joint' { Get-ToolkitUpdateAssetName -Version 'v5.8.0' | Should -Be 'MilestoneXTool-5.8.0.zip' }
+    It 'fichier joint present : lien releases/download' {
+        $r = New-ToolkitUpdateCheckResult -RemoteContent $script:Remote -CurrentVersion '5.7.3' -Release (New-Release 'MilestoneXTool-5.8.0.zip')
         $r.Update.ZipUrl | Should -Match '/MilestoneXTool-5\.8\.0\.zip$'
     }
-    It 'se contente de l ancien nom' {
-        $r = New-ToolkitUpdateCheckResult -RemoteContent $script:Remote -CurrentVersion '5.7.1' -Release (New-Release 'MilestoneToolkit-5.8.0.zip')
-        $r.Update.ZipUrl | Should -Match '/MilestoneToolkit-5\.8\.0\.zip$'
-    }
-    It 'depot deja renomme : le zipball au nouveau nom reste accepte' {
-        $r = New-ToolkitUpdateCheckResult -RemoteContent $script:Remote -CurrentVersion '5.7.1' -Release (New-Release @() 'tonym1109/MilestoneXTool')
+    It 'sans fichier joint : zipball' {
+        $r = New-ToolkitUpdateCheckResult -RemoteContent $script:Remote -CurrentVersion '5.7.3' -Release (New-Release @())
         $r.Update.ZipUrl | Should -Match 'MilestoneXTool/zipball'
     }
 }
 
-Describe 'Lanceurs' {
-    It 'archive valide avec le nouveau lanceur, ou seulement l ancien' {
+Describe 'Lanceur' {
+    It 'archive valide seulement avec le lanceur' {
         $base = @('src/App.ps1', 'src/Version.ps1', 'src/Bootstrap.ps1', 'src/Core/Updater.ps1')
-        foreach ($bat in 'Demarrer Milestone XTool.bat', 'Demarrer Milestone Toolkit.bat') {
-            $root = Join-Path $TestDrive ([guid]::NewGuid())
-            foreach ($f in $base + $bat) { $p = Join-Path $root $f; New-Item -ItemType File -Path $p -Force | Out-Null }
-            @(Test-UpdateArchiveLayout -Root $root).Count | Should -Be 0 -Because $bat
-        }
         $root = Join-Path $TestDrive ([guid]::NewGuid())
-        foreach ($f in $base) { New-Item -ItemType File -Path (Join-Path $root $f) -Force | Out-Null }
+        foreach ($f in $base + 'Demarrer Milestone XTool.bat') { New-Item -ItemType File -Path (Join-Path $root $f) -Force | Out-Null }
+        @(Test-UpdateArchiveLayout -Root $root).Count | Should -Be 0
+        Remove-Item (Join-Path $root 'Demarrer Milestone XTool.bat')
         Test-UpdateArchiveLayout -Root $root | Should -Contain 'Demarrer Milestone XTool.bat'
     }
-    It 'relance le lanceur le plus recent present' {
-        $root = Join-Path $TestDrive ([guid]::NewGuid()); New-Item -ItemType Directory $root | Out-Null
-        New-Item -ItemType File (Join-Path $root 'Demarrer Milestone Toolkit.bat') | Out-Null
-        Split-Path -Leaf (Get-ToolkitLauncherPath -AppRoot $root) | Should -Be 'Demarrer Milestone Toolkit.bat'
-        New-Item -ItemType File (Join-Path $root 'Demarrer Milestone XTool.bat') | Out-Null
-        Split-Path -Leaf (Get-ToolkitLauncherPath -AppRoot $root) | Should -Be 'Demarrer Milestone XTool.bat'
-    }
-    It 'le depot livre les deux lanceurs ; l ancien relaie vers le nouveau' {
+    It 'le depot livre un seul lanceur' {
         Test-Path (Join-Path $script:RootPath 'Demarrer Milestone XTool.bat') | Should -BeTrue
-        $old = Get-Content -Raw (Join-Path $script:RootPath 'Demarrer Milestone Toolkit.bat')
-        $old | Should -Match 'call "%~dp0Demarrer Milestone XTool\.bat"'
+        Test-Path (Join-Path $script:RootPath 'Demarrer Milestone Toolkit.bat') | Should -BeFalse
         $list = Get-Content (Join-Path $script:RootPath 'release-files.txt')
         $list | Should -Contain 'Demarrer Milestone XTool.bat'
-        $list | Should -Contain 'Demarrer Milestone Toolkit.bat'
+        $list | Should -Not -Contain 'Demarrer Milestone Toolkit.bat'
+    }
+    It 'supprime l ancien relais (5.7.1-5.7.2), jamais un autre fichier du meme nom' {
+        $root = Join-Path $TestDrive ([guid]::NewGuid()); New-Item -ItemType Directory $root | Out-Null
+        $old = Join-Path $root 'Demarrer Milestone Toolkit.bat'
+        Set-Content $old "@echo off`r`ncall `"%~dp0Demarrer Milestone XTool.bat`" %*"
+        Remove-LegacyLauncher -AppRoot $root | Should -BeTrue
+        Test-Path $old | Should -BeFalse
+        Set-Content $old "@echo off`r`necho lanceur personnel"
+        Remove-LegacyLauncher -AppRoot $root | Should -BeFalse
+        Test-Path $old | Should -BeTrue
     }
 }
 
@@ -129,10 +118,10 @@ Describe 'Version dans les noms de fichiers' {
         ConvertTo-ToolkitRelativePath -AppRoot $root -Path "$root-old" | Should -Be "$root-old"
         ConvertTo-ToolkitRelativePath -AppRoot $root -Path './Output' | Should -Be './Output'
     }
-    It 'archive de release : dossier racine MilestoneXTool-<version>, deux noms de fichier' {
+    It 'archive de release : dossier racine MilestoneXTool-<version>, un seul nom de fichier' {
         $wf = Get-Content -Raw (Join-Path $script:RootPath '.github/workflows/release-sha256.yml')
         $wf | Should -Match 'MilestoneXTool-\$VER'
-        $wf | Should -Match 'LEGACY="MilestoneToolkit-\$VER\.zip"'
+        $wf | Should -Not -Match 'MilestoneToolkit'
     }
 }
 
@@ -145,14 +134,12 @@ Describe 'Nom de l outil' {
 }
 
 Describe 'Depot renomme (v5.7.2)' {
-    It 'interroge le nouveau depot, accepte encore l ancien' {
+    It 'interroge le depot MilestoneXTool' {
         $script:TrustedUpdateRepo | Should -Be 'tonym1109/MilestoneXTool'
         (Get-ToolkitUpdateLinks).VersionUrl | Should -Be 'https://raw.githubusercontent.com/tonym1109/MilestoneXTool/main/src/Version.ps1'
-        Test-TrustedUpdateUrl 'https://api.github.com/repos/tonym1109/MilestonePSTools/zipball/v5.7.2' | Should -BeTrue
     }
     It 'les liens du README et de A propos visent le nouveau depot' {
         Get-Content -Raw (Join-Path $script:RootPath 'README.md') | Should -Not -Match 'github\.com/tonym1109/MilestonePSTools'
         Get-Content -Raw (Join-Path $script:SrcPath 'Core\Show-SettingsWindow.ps1') | Should -Match "ToolkitProjectUrl = 'https://github.com/tonym1109/MilestoneXTool'"
     }
 }
-

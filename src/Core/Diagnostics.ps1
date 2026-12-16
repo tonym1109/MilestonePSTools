@@ -421,7 +421,7 @@ function New-DiagnosticPackage {
 
     $stamp   = Get-Date -Format 'yyyy-MM-dd_HHmm'
     if ($Version) { $stamp += "_v$Version" }
-    $workDir = Join-Path ([System.IO.Path]::GetTempPath()) ("MilestoneToolkit_diag_" + [guid]::NewGuid().ToString('N').Substring(0, 8))
+    $workDir = Join-Path ([System.IO.Path]::GetTempPath()) ("MilestoneXTool_diag_" + [guid]::NewGuid().ToString('N').Substring(0, 8))
     New-Item -Path $workDir -ItemType Directory -Force | Out-Null
 
     $replacements = if ($NoAnonymize) { @{} } else {
@@ -454,7 +454,7 @@ function New-DiagnosticPackage {
         if (Test-Path -LiteralPath $LogDirectory) {
             $limit = (Get-Date).Date.AddDays(-[Math]::Max(0, $Days - 1))
             $logs = Get-ChildItem -LiteralPath $LogDirectory -File -ErrorAction SilentlyContinue |
-                Where-Object { ($_.Name -like 'MilestoneToolkit_*.log' -or $_.Name -like 'Transcript_*.txt') -and $_.LastWriteTime -ge $limit } |
+                Where-Object { (Test-ToolkitLogFileName $_.Name) -and $_.LastWriteTime -ge $limit } |
                 Sort-Object Name
             $logDir = Join-Path $workDir 'journaux'
             New-Item -Path $logDir -ItemType Directory -Force | Out-Null

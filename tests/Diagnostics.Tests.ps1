@@ -14,7 +14,7 @@ Describe 'Write-ActivityLog' {
     }
     It 'ecrit date complete, niveau et identifiant de session' {
         Write-ActivityLog 'bonjour' -Level 'WARN' -LogDirectory $script:dir
-        $line = Get-Content (Get-ChildItem $script:dir -Filter 'MilestoneToolkit_*.log').FullName
+        $line = Get-Content (Get-ChildItem $script:dir -Filter 'MilestoneXTool_*.log').FullName
         $line | Should -Match '^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}\.\d{3} \[WARN \] \[[0-9a-f]{6}\] bonjour$'
     }
     It 'indente les messages sur plusieurs lignes' {
@@ -188,8 +188,8 @@ Describe 'New-DiagnosticPackage' {
         $today = Get-Date -Format 'yyyy-MM-dd'
         ("2026-01-01 10:00:00.000 [INFO ] [abc123] Connecte a srv-vms01.corp.local (10.1.2.3) par $([System.Environment]::UserName)`n" +
          "2026-01-01 10:00:01.000 [WARN ] [abc123] Camera Quai Est (00:40:8c:a1:b2:c3, fe80::1) hors ligne v5.0.0.1") |
-            Set-Content (Join-Path $script:logDir "MilestoneToolkit_$today.log")
-        $old = Join-Path $script:logDir 'MilestoneToolkit_2000-01-01.log'
+            Set-Content (Join-Path $script:logDir "MilestoneXTool_$today.log")
+        $old = Join-Path $script:logDir 'MilestoneXTool_2000-01-01.log'
         'ancien' | Set-Content $old
         (Get-Item $old).LastWriteTime = (Get-Date).AddDays(-40)
         'autre fichier' | Set-Content (Join-Path $script:logDir 'notes.txt')
@@ -226,7 +226,7 @@ Describe 'New-DiagnosticPackage' {
         }
     }
     It 'ne modifie pas les journaux d''origine' {
-        (Get-Content (Join-Path $script:logDir "MilestoneToolkit_$(Get-Date -Format 'yyyy-MM-dd').log") -Raw) |
+        (Get-Content (Join-Path $script:logDir "MilestoneXTool_$(Get-Date -Format 'yyyy-MM-dd').log") -Raw) |
             Should -Match 'srv-vms01'
     }
 }

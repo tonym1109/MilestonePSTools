@@ -1,5 +1,14 @@
 ﻿# Release Notes
 
+## v5.7.3
+> Nettoyage après le renommage : plus de « Milestone Toolkit » dans les noms internes de l'outil.
+
+- Journaux : `Logs/MilestoneXTool_AAAA-MM-JJ.log`. Les anciens journaux (`MilestoneToolkit_…`) restent dans le pack diagnostic et sont supprimés après 30 jours, comme avant.
+- Serveurs mémorisés dans le profil Windows : `%LOCALAPPDATA%\MilestoneXTool`. L'ancienne liste est reprise automatiquement, rien n'est perdu.
+- Dossiers temporaires, compte rendu de mise à jour et identifiant réseau de l'outil renommés.
+- **Un seul lanceur** : `Demarrer Milestone XTool.bat`. L'ancien relais `Demarrer Milestone Toolkit.bat` est supprimé automatiquement au démarrage (refaites un raccourci qui pointait dessus).
+- Les releases ne contiennent plus que `MilestoneXTool-<version>.zip`. Les versions 5.7.0 et antérieures ne peuvent plus se mettre à jour toutes seules : installez la dernière version à la main.
+
 ## v5.7.2
 > Le dépôt GitHub s'appelle maintenant **MilestoneXTool** : l'outil utilise directement cette adresse.
 

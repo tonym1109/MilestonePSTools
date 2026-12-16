@@ -1,12 +1,10 @@
-# Liste blanche des fichiers publies sur la branche "main" (version livrable).
+﻿# Liste blanche des fichiers publies sur la branche "main" (version livrable).
 # Une ligne = un fichier ou un dossier (chemin depuis la racine du depot).
 # Tout ce qui n'est pas liste reste uniquement sur la branche de developpement
 # (tests/, docs/, tools/, les autres workflows, ce fichier...).
 # Utilise par tools/Publish-ToMain.sh.
 
 Demarrer Milestone XTool.bat
-# Ancien nom (relais vers le nouveau) : raccourcis existants et mises a jour depuis 5.5.0-5.7.0
-Demarrer Milestone Toolkit.bat
 src/
 Dependencies/packages/
 Logs/.gitkeep
