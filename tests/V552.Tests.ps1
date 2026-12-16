@@ -14,7 +14,7 @@ BeforeAll {
     foreach ($t in @(Import-FunctionFromFile -Path (Join-Path $script:SrcPath 'App.ps1') -Name 'Format-UpdateDownloadProgress')) {
         . ([scriptblock]::Create($t))
     }
-    $script:Repo = 'tonym1109/MilestonePSTools'
+    $script:Repo = 'tonym1109/MilestoneXTool'
     $script:ZipHash   = 'a' * 64
     $script:AssetHash = 'b' * 64
     $script:Content = "`$script:AppVersion = '5.5.3'"
