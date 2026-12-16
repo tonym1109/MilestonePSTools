@@ -1,13 +1,13 @@
 # Tout ce que MilestonePSTools permet de faire
 
-> Aide-mémoire tenu à jour pour faire évoluer Milestone Toolkit. Sources : dépôt officiel
+> Aide-mémoire tenu à jour pour faire évoluer Milestone XTool. Sources : dépôt officiel
 > https://github.com/milestonesys/MilestonePSTools (commit `a1e6d60`, 03/11/2026, branche 25.2) et sa
 > documentation (`docs/commands/en-US`, une page par commande). Complète `MilestonePSTools-changelog.md`
 > (historique des versions). Le module compte **291 commandes**, classées ci-dessous par domaine.
 
 ## À savoir sur le dépôt officiel
 
-- **Licence Apache 2.0** : on peut s'inspirer du code et des scripts d'exemple, et même en reprendre, à condition de conserver la mention de licence et de copyright d'origine dans les fichiers repris. Rien ne nous oblige à utiliser la même licence (Milestone Toolkit reste sous MIT).
+- **Licence Apache 2.0** : on peut s'inspirer du code et des scripts d'exemple, et même en reprendre, à condition de conserver la mention de licence et de copyright d'origine dans les fichiers repris. Rien ne nous oblige à utiliser la même licence (Milestone XTool reste sous MIT).
 - **Code** : `MilestonePSTools/Public` (commandes écrites en PowerShell) et `src/MilestonePSTools` (commandes C#). Bonne source pour comprendre le comportement exact d'une commande.
 - **Exemples officiels** utiles pour nous : `docs/scripts/Group-CamerasByModel.ps1` (comme notre action « groupes par modèle »), `savecamerareport.ps1`, `get-vmsalarmreport.ps1`, `get-snapshotcomparison.ps1` (comparer deux images pour repérer une caméra déplacée ou masquée), `Rename-VmsHardwareTree.ps1`, `ReplaceUnknownHardwareDrivers.ps1`, `Set-AdaptiveStreaming.ps1`, `Get-VmsSequenceInfo.ps1`, et le guide `automation-with-task-scheduler.md` (rapports planifiés).
 - **Vocabulaire officiel** (`CONTEXT.md`) : *Hardware* = le boîtier réseau (une adresse IP) ; *Device* = un canal de ce boîtier (caméra, micro, haut-parleur, métadonnées, entrée/sortie) ; *Site* = toute l'installation ; « hors ligne » est ambigu (boîtier injoignable **ou** caméra qui ne transmet pas) : toujours préciser lequel.
@@ -17,7 +17,7 @@
 
 Connexion (`Connect-ManagementServer`), caméras et matériel (`Get-VmsCamera`, `Get-VmsHardware`, `Get-VmsRecordingServer`, `Get-VmsManagementServer`), état (`Get-ItemState`), rapport caméras (`Get-VmsCameraReport`, `Get-VmsCameraStream`), enregistrements (`Get-PlaybackInfo`, `Get-CameraRecordingStats`, `Get-VideoDeviceStatistics`), images (`Get-Snapshot`), licences (`Get-VmsLicensedProducts`, `Get-VmsLicenseDetails`), PTZ (`Invoke-PtzPreset`, via l'action PTZ), groupes (`*-VmsDeviceGroup*`), alarmes (`*-VmsAlarmDefinition`).
 
-## Possibilités par domaine, et idées pour Milestone Toolkit
+## Possibilités par domaine, et idées pour Milestone XTool
 
 | Domaine | Commandes principales | Ce que cela permettrait dans l'outil |
 |---|---|---|

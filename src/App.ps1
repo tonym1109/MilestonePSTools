@@ -1,6 +1,6 @@
 ﻿<#
 .SYNOPSIS
-    Point d'entree principal de l'application Milestone Toolkit (fenetre principale).
+    Point d'entree principal de l'application Milestone XTool (fenetre principale).
 .DESCRIPTION
     Appele par Bootstrap.ps1 une fois la langue choisie et les dependances verifiees.
 
@@ -2203,7 +2203,7 @@ $C.BtnOutputDir.Add_Click({
     $dialog.SelectedPath        = $script:Config.outputDirectory
     $dialog.ShowNewFolderButton = $true
     if ($dialog.ShowDialog() -eq [System.Windows.Forms.DialogResult]::OK) {
-        $script:Settings.outputDirectory = $dialog.SelectedPath
+        $script:Settings.outputDirectory = ConvertTo-ToolkitRelativePath -AppRoot $script:AppRoot -Path $dialog.SelectedPath
         $script:Settings = Save-ToolkitSettings -AppRoot $script:AppRoot -Settings $script:Settings
         Update-RuntimeConfig
         Update-SettingsView

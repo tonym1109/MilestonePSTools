@@ -1,6 +1,6 @@
 ﻿<#
 .SYNOPSIS
-    Mises a jour de Milestone Toolkit : verification (non bloquante), installation directe
+    Mises a jour de Milestone XTool : verification (non bloquante), installation directe
     (apres confirmation) et lien de telechargement en secours.
 .DESCRIPTION
     La verification tourne dans un runspace separe pendant que la fenetre de demarrage
@@ -19,6 +19,10 @@
 # local modifie ne doit jamais pouvoir rediriger les mises a jour vers un depot
 # tiers (ce serait de l'execution de code arbitraire).
 $script:TrustedUpdateRepo = 'tonym1109/MilestonePSTools'
+# 5.7.1 : l'outil devient "Milestone XTool" et son depot sera renomme. Les DEUX noms sont
+# acceptes (GitHub redirige l'ancien vers le nouveau) : les liens de telechargement d'une
+# release peuvent porter l'un ou l'autre. Liste fermee, codee en dur, comme ci-dessus.
+$script:TrustedUpdateRepos = @('tonym1109/MilestonePSTools', 'tonym1109/MilestoneXTool')
 
 # Branche livrable lue par la verification (la branche de developpement n'est jamais proposee)
 $script:UpdateReleaseBranch = 'main'
@@ -31,7 +35,7 @@ $script:UpdateAutoInstall = $true
 function Get-ToolkitVersionFromScript {
     <#
     .SYNOPSIS
-        Pure : extrait la version de Milestone Toolkit du contenu de src/Version.ps1
+        Pure : extrait la version de Milestone XTool du contenu de src/Version.ps1
         ($script:AppVersion = 'X.Y.Z'). Retourne $null si introuvable ou invalide.
     #>
     param([AllowNull()][AllowEmptyString()][string]$Content)
@@ -82,16 +86,20 @@ function New-ToolkitUpdateCheckResult {
         if ($tag -eq "v$remote") {
             # 5.5.2 : de preference le FICHIER JOINT a la release (statique, taille connue,
             # reprise possible) plutot que le zipball genere a la volee (coupures).
-            $assetName = Get-ToolkitUpdateAssetName -Version $remote
+            # 5.7.1 : nouveau nom (MilestoneXTool-<v>.zip), sinon l'ancien (meme fichier)
+            $trusted   = @(@($Repo) + $script:TrustedUpdateRepos | Where-Object { $_ } | Select-Object -Unique)
+            $names     = @($Release.assets | Where-Object { $_ } | ForEach-Object { "$($_.name)" })
+            $assetName = @((Get-ToolkitUpdateAssetName -Version $remote), (Get-ToolkitUpdateAssetName -Version $remote -Legacy) |
+                           Where-Object { $_ -in $names }) | Select-Object -First 1
             $assetHash = Get-UpdateAssetHash -Notes $body
-            $hasAsset  = @($Release.assets | Where-Object { $_ -and "$($_.name)" -eq $assetName }).Count -gt 0
+            $hasAsset  = [bool]$assetName
             $assetUrl  = "https://github.com/$Repo/releases/download/v$remote/$assetName"
-            if ($hasAsset -and $assetHash -and (Test-TrustedUpdateUrl -Url $assetUrl -Repo $Repo)) {
+            if ($hasAsset -and $assetHash -and (Test-TrustedUpdateUrl -Url $assetUrl -Repo $trusted)) {
                 $update.ZipUrl = $assetUrl
                 $update.Notes  = $body
                 $update.Hash   = $assetHash
             }
-            elseif ((Test-TrustedUpdateUrl -Url $zip -Repo $Repo) -and (Get-UpdateExpectedHash -Notes $body)) {
+            elseif ((Test-TrustedUpdateUrl -Url $zip -Repo $trusted) -and (Get-UpdateExpectedHash -Notes $body)) {
                 $update.ZipUrl = $zip
                 $update.Notes  = $body
                 $update.Hash   = Get-UpdateExpectedHash -Notes $body
@@ -102,9 +110,11 @@ function New-ToolkitUpdateCheckResult {
 }
 
 function Get-ToolkitUpdateAssetName {
-    # Pure : nom du fichier joint a chaque release par le workflow release-sha256.yml
-    param([Parameter(Mandatory)] [string]$Version)
-    return "MilestoneToolkit-$($Version.Trim() -replace '^v', '').zip"
+    # Pure : nom du fichier joint a chaque release par le workflow release-sha256.yml.
+    # -Legacy : ancien nom (avant 5.7.1), toujours joint pour les versions 5.5.2 a 5.7.0.
+    param([Parameter(Mandatory)] [string]$Version, [switch]$Legacy)
+    $prefix = if ($Legacy) { 'MilestoneToolkit' } else { 'MilestoneXTool' }
+    return "$prefix-$($Version.Trim() -replace '^v', '').zip"
 }
 
 function Get-ToolkitUpdateHash {
@@ -174,11 +184,13 @@ function Test-TrustedUpdateRedirect {
         Soit une adresse ancree sur le depot (Test-TrustedUpdateUrl), soit, si le depart
         est un fichier joint de release de NOTRE depot, un hote de fichiers GitHub exact.
     #>
-    param([string]$Url, [string]$StartUrl, [string]$Repo = $script:TrustedUpdateRepo)
+    param([string]$Url, [string]$StartUrl, [string[]]$Repo = $script:TrustedUpdateRepos)
     if (Test-TrustedUpdateUrl -Url $Url -Repo $Repo) { return $true }
     if (-not (Test-TrustedUpdateUrl -Url $StartUrl -Repo $Repo)) { return $false }
     $start = [System.Uri]$StartUrl
-    if ($start.Host -ne 'github.com' -or -not $start.AbsolutePath.StartsWith("/$Repo/releases/download/", [System.StringComparison]::OrdinalIgnoreCase)) { return $false }
+    if ($start.Host -ne 'github.com') { return $false }
+    $isAsset = @($Repo | Where-Object { $_ -and $start.AbsolutePath.StartsWith("/$_/releases/download/", [System.StringComparison]::OrdinalIgnoreCase) }).Count -gt 0
+    if (-not $isAsset) { return $false }
     $uri = $null
     if (-not [System.Uri]::TryCreate("$Url", [System.UriKind]::Absolute, [ref]$uri)) { return $false }
     if ($uri.Scheme -ne 'https' -or $uri.UserInfo -or -not $uri.IsDefaultPort) { return $false }
@@ -216,16 +228,20 @@ function Test-TrustedUpdateUrl {
         "https://api.github.com/x/repos/<depot>/" sont refuses.
           - api.github.com : /repos/<proprietaire>/<depot>/...
           - github.com, codeload.github.com : /<proprietaire>/<depot>/...
+        $Repo : un ou plusieurs depots de confiance (par defaut : ancien et nouveau nom).
     #>
-    param([string]$Url, [string]$Repo = $script:TrustedUpdateRepo)
+    param([string]$Url, [string[]]$Repo = $script:TrustedUpdateRepos)
     $uri = $null
     if (-not [System.Uri]::TryCreate("$Url", [System.UriKind]::Absolute, [ref]$uri)) { return $false }
     if ($uri.Scheme -ne 'https' -or $uri.UserInfo -or -not $uri.IsDefaultPort) { return $false }
     $hostName = $uri.Host.ToLowerInvariant()
     if ($hostName -notin $script:TrustedUpdateHosts) { return $false }
-    $prefix = if ($hostName -eq 'api.github.com') { "/repos/$Repo/" } else { "/$Repo/" }
-    # AbsolutePath est deja normalise par System.Uri ("/a/../b" -> "/b")
-    return $uri.AbsolutePath.StartsWith($prefix, [System.StringComparison]::OrdinalIgnoreCase)
+    foreach ($r in @($Repo | Where-Object { $_ })) {
+        $prefix = if ($hostName -eq 'api.github.com') { "/repos/$r/" } else { "/$r/" }
+        # AbsolutePath est deja normalise par System.Uri ("/a/../b" -> "/b")
+        if ($uri.AbsolutePath.StartsWith($prefix, [System.StringComparison]::OrdinalIgnoreCase)) { return $true }
+    }
+    return $false
 }
 
 function Get-UpdateExpectedHash {
@@ -239,17 +255,34 @@ function Get-UpdateExpectedHash {
     return $null
 }
 
+# Lanceurs, du plus recent au plus ancien ("Demarrer Milestone Toolkit.bat" : relais garde
+# pour les raccourcis et les versions 5.5.0 a 5.7.0)
+$script:ToolkitLauncherNames = @('Demarrer Milestone XTool.bat', 'Demarrer Milestone Toolkit.bat')
+
+function Get-ToolkitLauncherPath {
+    # Lanceur a relancer apres une mise a jour : le plus recent present
+    param([Parameter(Mandatory)] [string]$AppRoot)
+    foreach ($n in $script:ToolkitLauncherNames) {
+        $p = Join-Path $AppRoot $n
+        if (Test-Path -LiteralPath $p -PathType Leaf) { return $p }
+    }
+    return (Join-Path $AppRoot $script:ToolkitLauncherNames[0])
+}
+
 function Test-UpdateArchiveLayout {
     <#
     .SYNOPSIS
-        Verifie que le dossier extrait ressemble bien a Milestone Toolkit avant de
+        Verifie que le dossier extrait ressemble bien a Milestone XTool avant de
         remplacer quoi que ce soit (archive tronquee, mauvais depot, mauvais format).
         Retourne la liste des elements manquants (vide = structure correcte).
     #>
     param([Parameter(Mandatory)] [string]$Root)
-    $expected = @('src/App.ps1', 'src/Version.ps1', 'src/Bootstrap.ps1', 'src/Core/Updater.ps1',
-                  'Demarrer Milestone Toolkit.bat')
-    return @($expected | Where-Object { -not (Test-Path -LiteralPath (Join-Path $Root $_) -PathType Leaf) })
+    $expected = @('src/App.ps1', 'src/Version.ps1', 'src/Bootstrap.ps1', 'src/Core/Updater.ps1')
+    $missing = @($expected | Where-Object { -not (Test-Path -LiteralPath (Join-Path $Root $_) -PathType Leaf) })
+    # Lanceur : nouveau nom (5.7.1+) ou ancien
+    $launchers = @($script:ToolkitLauncherNames | Where-Object { Test-Path -LiteralPath (Join-Path $Root $_) -PathType Leaf })
+    if ($launchers.Count -eq 0) { $missing += $script:ToolkitLauncherNames[0] }
+    return $missing
 }
 
 function Save-TrustedUpdateArchive {
@@ -546,7 +579,7 @@ function Start-ToolkitUpdater {
     )
     $updaterCopy = Join-Path $Package.WorkDir 'Updater.ps1'
     Copy-Item -LiteralPath (Join-Path $AppRoot 'src\Core\Updater.ps1') -Destination $updaterCopy -Force -ErrorAction Stop
-    $batPath = Join-Path $AppRoot 'Demarrer Milestone Toolkit.bat'
+    $batPath = Get-ToolkitLauncherPath -AppRoot $AppRoot
     $psExe = (Get-Command powershell -ErrorAction SilentlyContinue).Source
     if (-not $psExe) { $psExe = 'powershell.exe' }
     # Guillemets : un "\" final suivi de '"' serait lu comme un guillemet echappe

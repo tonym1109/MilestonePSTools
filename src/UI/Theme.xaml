@@ -1,5 +1,5 @@
 ﻿<!--
-    Theme partage de Milestone Toolkit (palette sombre inspiree de Catppuccin Mocha).
+    Theme partage de Milestone XTool (palette sombre inspiree de Catppuccin Mocha).
     Charge par Import-ToolkitWindow (src/Core/UiHelpers.ps1) et fusionne dans les
     ressources de chaque fenetre. Les fenetres y font reference via {DynamicResource ...}.
     Pour changer une couleur de toute l'application : modifier les brosses ci-dessous.

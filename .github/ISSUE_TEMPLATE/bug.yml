@@ -5,7 +5,7 @@ body:
   - type: input
     id: version
     attributes:
-      label: Version de Milestone Toolkit
+      label: Version de Milestone XTool
       description: Visible dans Accueil > A propos, ou dans le titre de la fenetre.
       placeholder: "5.1.0"
     validations:

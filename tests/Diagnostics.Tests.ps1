@@ -173,10 +173,10 @@ Describe 'Get-DiagnosticReplacements' {
 Describe 'Get-ToolkitEnvironmentInfo' {
     It 'decrit l''application et PowerShell' {
         $info = Get-ToolkitEnvironmentInfo -Lang 'fr'
-        $info['Application'] | Should -Be 'Milestone Toolkit v9.9.9'
+        $info['Application'] | Should -Be 'Milestone XTool v9.9.9'
         $info['PowerShell'] | Should -Match '^\d+\.\d+'
         $info.Contains('Module MilestonePSTools') | Should -BeTrue
-        Format-EnvironmentInfo -Info $info | Should -Match 'Application\s+: Milestone Toolkit v9.9.9'
+        Format-EnvironmentInfo -Info $info | Should -Match 'Application\s+: Milestone XTool v9.9.9'
     }
 }
 
@@ -196,13 +196,13 @@ Describe 'New-DiagnosticPackage' {
 
         $script:pkg = New-DiagnosticPackage -LogDirectory $script:logDir -OutputDirectory $script:outDir `
             -Settings @{ language = 'fr'; outputDirectory = './Output' } `
-            -EnvironmentInfo ([ordered]@{ Application = 'Milestone Toolkit v9.9.9' }) `
+            -EnvironmentInfo ([ordered]@{ Application = 'Milestone XTool v9.9.9' }) `
             -ServerNames @('srv-vms01.corp.local') -Notes 'Export bloque' -Days 7 -CameraNames @('Quai Est')
         $script:extract = Join-Path $TestDrive 'extract'
         Expand-Archive -Path $script:pkg.Path -DestinationPath $script:extract
     }
     It 'cree une archive Diagnostic_*.zip dans le dossier de sortie' {
-        $script:pkg.Path | Should -Match 'Diagnostic_\d{4}-\d{2}-\d{2}_\d{4}\.zip$'
+        $script:pkg.Path | Should -Match 'Diagnostic_\d{4}-\d{2}-\d{2}_\d{4}(_v[0-9.]+)?\.zip$'
         Test-Path $script:pkg.Path | Should -BeTrue
         $script:pkg.Anonymized | Should -BeTrue
     }
@@ -271,7 +271,7 @@ Describe 'New-DiagnosticPackage avec journaux MIP SDK' {
         (Get-Item $gros).LastWriteTime = (Get-Date).AddDays(-1)
 
         $script:pkg2 = New-DiagnosticPackage -LogDirectory $script:logDir2 -OutputDirectory (Join-Path $TestDrive 'Out2') `
-            -EnvironmentInfo ([ordered]@{ Application = 'Milestone Toolkit v9.9.9' }) -ServerNames @('srv-vms01.corp.local') `
+            -EnvironmentInfo ([ordered]@{ Application = 'Milestone XTool v9.9.9' }) -ServerNames @('srv-vms01.corp.local') `
             -MipSdkLogDirectory $script:mipDir -MipSdkMaxBytes 3000
         $script:extract2 = Join-Path $TestDrive 'extract2'
         Expand-Archive -Path $script:pkg2.Path -DestinationPath $script:extract2

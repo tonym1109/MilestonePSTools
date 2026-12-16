@@ -1,6 +1,6 @@
 ﻿<#
 .SYNOPSIS
-    Bootstrap interne de Milestone Toolkit. Appele par 'Demarrer Milestone Toolkit.bat'.
+    Bootstrap interne de Milestone XTool. Appele par 'Demarrer Milestone Toolkit.bat'.
     Ne pas executer directement : utiliser le fichier .bat a la racine du projet.
 #>
 
@@ -41,7 +41,7 @@ function Show-FatalError {
     param([string]$Message)
     try {
         Add-Type -AssemblyName PresentationFramework -ErrorAction Stop
-        [System.Windows.MessageBox]::Show($Message, 'Milestone Toolkit', 'OK', 'Error') | Out-Null
+        [System.Windows.MessageBox]::Show($Message, 'Milestone XTool', 'OK', 'Error') | Out-Null
     }
     catch {
         Show-Console
@@ -51,7 +51,7 @@ function Show-FatalError {
 }
 
 if ($PSVersionTable.PSVersion.Major -ge 6 -and -not $IsWindows) {
-    Show-FatalError "Milestone Toolkit requires Windows."
+    Show-FatalError "Milestone XTool requires Windows."
     exit 1
 }
 

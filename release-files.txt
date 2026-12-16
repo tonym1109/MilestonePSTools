@@ -4,6 +4,8 @@
 # (tests/, docs/, tools/, les autres workflows, ce fichier...).
 # Utilise par tools/Publish-ToMain.sh.
 
+Demarrer Milestone XTool.bat
+# Ancien nom (relais vers le nouveau) : raccourcis existants et mises a jour depuis 5.5.0-5.7.0
 Demarrer Milestone Toolkit.bat
 src/
 Dependencies/packages/

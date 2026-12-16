@@ -1,6 +1,6 @@
 ﻿<#
 .SYNOPSIS
-    Applique une mise a jour de Milestone Toolkit apres que le processus principal a quitte.
+    Applique une mise a jour de Milestone XTool apres que le processus principal a quitte.
     Lance par Start-ToolkitUpdater (UpdateCheck.ps1), depuis une COPIE placee dans le
     dossier temporaire : ne pas executer directement.
 .PARAMETER Target
@@ -144,6 +144,60 @@ function Restore-ToolkitFiles {
         Copy-Item -Destination $Target -Recurse -Force -ErrorAction Stop
 }
 
+function Get-UpdaterVersion {
+    # Version lue dans <dossier>/src/Version.ps1 ($null si illisible)
+    param([string]$Root)
+    try {
+        $c = Get-Content -LiteralPath (Join-Path $Root 'src\Version.ps1') -Raw -ErrorAction Stop
+        if ($c -match "(?m)^[\s\uFEFF]*\`$script:AppVersion\s*=\s*['""]([0-9]+(\.[0-9]+){1,3})['""]") { return $Matches[1] }
+    }
+    catch { Write-Verbose "Version illisible dans $Root : $_" }
+    return $null
+}
+
+function Get-VersionedFolderName {
+    <#
+    .SYNOPSIS
+        Pure (5.7.1) : nouveau nom du dossier d'installation apres une mise a jour.
+        "MilestoneXTool-5.7.1" passe de 5.7.1 a 5.8.0 -> "MilestoneXTool-5.8.0".
+        $null si le nom du dossier ne se termine pas par "-<ancienne version>" (ou
+        "-v<ancienne version>") : un dossier nomme autrement par l'utilisateur n'est
+        jamais renomme.
+    #>
+    param([string]$Name, [string]$OldVersion, [string]$NewVersion)
+    if (-not $Name -or -not $OldVersion -or -not $NewVersion -or $OldVersion -eq $NewVersion) { return $null }
+    $m = [regex]::Match($Name, '^(?<base>.+?)(?<sep>[-_ ]v?)' + [regex]::Escape($OldVersion) + '$', 'IgnoreCase')
+    if (-not $m.Success) { return $null }
+    return $m.Groups['base'].Value + $m.Groups['sep'].Value + $NewVersion
+}
+
+function Rename-VersionedFolder {
+    <#
+    .SYNOPSIS
+        Renomme le dossier d'installation pour qu'il porte la nouvelle version.
+        Retourne le chemin final (inchange si rien a faire ou si le renommage echoue :
+        dossier ouvert dans une autre fenetre, nom deja pris...). Jamais bloquant.
+    #>
+    param([Parameter(Mandatory)] [string]$Target, [string]$OldVersion, [string]$NewVersion)
+    $full = [System.IO.Path]::GetFullPath($Target).TrimEnd('\', '/')
+    $newName = Get-VersionedFolderName -Name (Split-Path -Leaf $full) -OldVersion $OldVersion -NewVersion $NewVersion
+    if (-not $newName) { return $full }
+    $dest = Join-Path (Split-Path -Parent $full) $newName
+    if (Test-Path -LiteralPath $dest) {
+        Write-UpdErr "Dossier non renomme : '$dest' existe deja."
+        return $full
+    }
+    try {
+        Rename-Item -LiteralPath $full -NewName $newName -ErrorAction Stop
+        Write-UpdErr "Dossier renomme : '$full' -> '$dest'."
+        return $dest
+    }
+    catch {
+        Write-UpdErr "Dossier non renomme (ouvert ailleurs ?) : $_"
+        return $full
+    }
+}
+
 function Invoke-ToolkitUpdate {
     <#
     .SYNOPSIS
@@ -205,6 +259,10 @@ if ($MyInvocation.InvocationName -ne '.') {
         Write-UpdErr 'Parametres manquants (Target, Source, Launcher) : mise a jour abandonnee.'
         exit 2
     }
+    # Le dossier courant ne doit pas etre celui de l'outil : sinon il ne pourrait pas
+    # etre renomme a la fin.
+    try { Set-Location -LiteralPath ([System.IO.Path]::GetTempPath()) } catch { Write-Verbose "$_" }
+    $oldVersion = Get-UpdaterVersion -Root $Target
     $result = 'Failed'
     try { $result = Invoke-ToolkitUpdate -Target $Target -Source $Source -ParentPid $ParentPid -TimeoutSec $TimeoutSec }
     catch { Write-UpdErr "Erreur inattendue de la mise a jour : $_" }
@@ -217,7 +275,16 @@ if ($MyInvocation.InvocationName -ne '.') {
     Write-UpdErr "Mise a jour terminee : $result"
     # 'Aborted' a cause du processus encore actif : l'application tourne toujours, pas de relance
     $stillRunning = $ParentPid -gt 0 -and (Get-Process -Id $ParentPid -ErrorAction SilentlyContinue)
+    if ($result -eq 'Updated' -and -not $stillRunning) {
+        # 5.7.1 : le dossier "MilestoneXTool-<version>" suit la version installee
+        $newRoot = Rename-VersionedFolder -Target $Target -OldVersion $oldVersion -NewVersion (Get-UpdaterVersion -Root $Target)
+        # Lanceur : le plus recent present dans le dossier (final)
+        foreach ($n in @('Demarrer Milestone XTool.bat', (Split-Path -Leaf $Launcher))) {
+            $p = Join-Path $newRoot $n
+            if (Test-Path -LiteralPath $p -PathType Leaf) { $Launcher = $p; break }
+        }
+    }
     if (-not $stillRunning -and (Test-Path -LiteralPath $Launcher)) {
-        Start-Process -FilePath $Launcher
+        Start-Process -FilePath $Launcher -WorkingDirectory (Split-Path -Parent $Launcher)
     }
 }

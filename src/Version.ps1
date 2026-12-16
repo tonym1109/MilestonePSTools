@@ -1,7 +1,7 @@
 ﻿<#
 .SYNOPSIS
-    Version centrale de Milestone Toolkit — SOURCE UNIQUE DE VERITE.
+    Version centrale de Milestone XTool — SOURCE UNIQUE DE VERITE.
     Dot-source par Bootstrap.ps1 et App.ps1. Ne pas dupliquer ailleurs.
 #>
 
-$script:AppVersion = '5.7.0'
+$script:AppVersion = '5.7.1'

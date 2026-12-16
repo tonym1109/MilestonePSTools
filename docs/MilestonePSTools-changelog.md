@@ -1,8 +1,8 @@
-# Suivi du module MilestonePSTools (dépendance de Milestone Toolkit)
+# Suivi du module MilestonePSTools (dépendance de Milestone XTool)
 
 > Aide-mémoire tenu à jour pour le développement. Source : https://milestonepstools.com/changelog/
 > (relevé le 14/12/2026). Résumé en français des versions **23.2.1 → vNext**, avec, pour chaque point,
-> l'impact sur Milestone Toolkit. Le changelog officiel fait foi.
+> l'impact sur Milestone XTool. Le changelog officiel fait foi.
 > Dépôt officiel du module : https://github.com/milestonesys/MilestonePSTools (Apache 2.0).
 > Catalogue de toutes les commandes et idées de fonctionnalités : [MilestonePSTools-capacites.md](MilestonePSTools-capacites.md).
 
@@ -28,7 +28,7 @@ Pour en changer :
 
 ## Points qui concernent directement l'outil
 
-| Version | Changement | Impact pour Milestone Toolkit |
+| Version | Changement | Impact pour Milestone XTool |
 |---|---|---|
 | 25.2.61 | `Get-VmsCameraReport` : correction d'une *race condition* qui vidait au hasard `MediaDatabaseBegin/End`, `ActualRetentionDays` et les mots de passe (`-IncludePlainTextPasswords`) | Inventaire Excel : colonnes parfois vides avec les versions antérieures → 25.2.61 embarquée |
 | 25.2.61 | `Get-VmsCameraReport` : `ConfiguredRecordedResolution/Codec/FPS` étaient vides ; `Get-VmsCameraStream` : `RecordingTrack`, `Recorded` vides et `PlaybackDefault` toujours faux | Colonnes de flux de l'inventaire fiables seulement à partir de 25.2.61 |

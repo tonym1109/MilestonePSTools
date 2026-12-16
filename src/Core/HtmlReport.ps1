@@ -305,7 +305,7 @@ function New-ToolkitHtmlReport {
         else { [void]$sb.Append((ConvertTo-ToolkitHtmlTable -Rows $rows -Severity @($s.Severity) -Sensitive @($s.Sensitive | Where-Object { $_ }) -Id "t$n")) }
         [void]$sb.Append("</section>`n")
     }
-    $foot = 'Milestone Toolkit'
+    $foot = 'Milestone XTool'
     if ($AppVersion) { $foot += " $AppVersion" }
     if ($hasImg) { [void]$sb.Append("<div id=""zoom""><img alt=""""></div>") }
     [void]$sb.Append("</main>`n<footer>$(& $e $foot)</footer>`n<script>$($script:ToolkitHtmlReportJs)</script>`n</body></html>")

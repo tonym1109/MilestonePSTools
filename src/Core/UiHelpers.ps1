@@ -136,7 +136,7 @@ function Set-ToolkitDialogOwner {
 $script:ToolkitDialogXaml = @'
 <Window xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-        Title="Milestone Toolkit" Width="480" SizeToContent="Height" ResizeMode="NoResize"
+        Title="Milestone XTool" Width="480" SizeToContent="Height" ResizeMode="NoResize"
         ShowInTaskbar="False" WindowStartupLocation="CenterOwner"
         Background="{DynamicResource LCard}" Foreground="{DynamicResource LText}"
         FontFamily="Segoe UI Variable, Segoe UI" FontSize="14">
@@ -207,7 +207,7 @@ function Show-ToolkitDialog {
     #>
     param(
         [Parameter(Mandatory)] [AllowEmptyString()] [string]$Text,
-        [string]$Title = 'Milestone Toolkit',
+        [string]$Title = 'Milestone XTool',
         [string]$Heading,
         [ValidateSet('None', 'Information', 'Warning', 'Error', 'Question')] [string]$Icon = 'Information',
         [string]$ConfirmLabel,
@@ -304,7 +304,7 @@ function Show-ToolkitMessage {
     #>
     param(
         [Parameter(Mandatory)] [string]$Text,
-        [string]$Title = 'Milestone Toolkit',
+        [string]$Title = 'Milestone XTool',
         [ValidateSet('OK', 'OKCancel', 'YesNo')] [string]$Buttons = 'OK',
         [ValidateSet('None', 'Information', 'Warning', 'Error', 'Question')] [string]$Icon = 'Information',
         [string]$ConfirmLabel,
@@ -341,7 +341,7 @@ function Show-ToolkitError {
     param(
         [Parameter(Mandatory)] [string]$Message,
         [string]$Details,
-        [string]$Title = 'Milestone Toolkit',
+        [string]$Title = 'Milestone XTool',
         [System.Windows.Window]$Owner
     )
     Show-ToolkitDialog -Text $Message -Title $Title -Icon Error -Details $Details -Owner $Owner `
@@ -355,7 +355,7 @@ function Read-ToolkitInput {
     #>
     param(
         [Parameter(Mandatory)] [string]$Prompt,
-        [string]$Title = 'Milestone Toolkit',
+        [string]$Title = 'Milestone XTool',
         [string]$Default = '',
         [string]$ConfirmLabel,
         [string]$CancelLabel,
