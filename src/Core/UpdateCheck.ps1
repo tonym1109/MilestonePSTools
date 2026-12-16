@@ -18,10 +18,10 @@
 # SECURITE : depot de mise a jour CODE EN DUR et non configurable. Un fichier
 # local modifie ne doit jamais pouvoir rediriger les mises a jour vers un depot
 # tiers (ce serait de l'execution de code arbitraire).
-$script:TrustedUpdateRepo = 'tonym1109/MilestonePSTools'
-# 5.7.1 : l'outil devient "Milestone XTool" et son depot sera renomme. Les DEUX noms sont
-# acceptes (GitHub redirige l'ancien vers le nouveau) : les liens de telechargement d'une
-# release peuvent porter l'un ou l'autre. Liste fermee, codee en dur, comme ci-dessus.
+$script:TrustedUpdateRepo = 'tonym1109/MilestoneXTool'
+# 5.7.2 : le depot "MilestonePSTools" a ete renomme "MilestoneXTool". L'ancien nom reste
+# accepte (GitHub redirige l'ancien vers le nouveau ; les versions 5.7.1 et anterieures
+# l'utilisent encore). Liste fermee, codee en dur, comme ci-dessus.
 $script:TrustedUpdateRepos = @('tonym1109/MilestonePSTools', 'tonym1109/MilestoneXTool')
 
 # Branche livrable lue par la verification (la branche de developpement n'est jamais proposee)

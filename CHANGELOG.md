@@ -1,5 +1,11 @@
 ﻿# Release Notes
 
+## v5.7.2
+> Le dépôt GitHub s'appelle maintenant **MilestoneXTool** : l'outil utilise directement cette adresse.
+
+- Vérification et téléchargement des mises à jour sur `github.com/tonym1109/MilestoneXTool`. L'ancienne adresse (`MilestonePSTools`) reste acceptée : GitHub la redirige vers la nouvelle.
+- Lien « Projet » de la fenêtre À propos et liens du README mis à jour.
+
 ## v5.7.1
 > L'outil s'appelle maintenant **Milestone XTool**. La version apparaît dans les noms de fichiers et suit les mises à jour.
 
