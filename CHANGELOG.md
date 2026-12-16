@@ -1,7 +1,7 @@
 ﻿# Release Notes
 
 ## v5.7.0
-> Nouvelle action : copier les paramètres de flux d'une caméra modèle vers une ou plusieurs caméras.
+> Nouvelle action : copier les paramètres de flux d'une caméra modèle vers une ou plusieurs caméras. Icône de copie à côté de chaque valeur des fiches.
 
 ### Copie des paramètres de flux
 - Page **Caméras** : sélectionnez la caméra modèle, puis **Copier ses flux…** dans sa fiche. Un bandeau orange apparaît.
@@ -14,6 +14,10 @@
 - Après l'écriture, les flux sont **relus** : un réglage refusé ou arrondi par la caméra est marqué en erreur.
 - **Rapport** (HTML par défaut) : une ligne par réglage, avec la valeur **avant** et **après**, et le résultat (appliqué, ignoré, erreur). La colonne « Avant » permet de revenir en arrière à la main.
 - Page **Modifications** : nouvelle carte qui explique la marche à suivre et ouvre la page Caméras.
+
+### Fiches caméra et périphérique
+- Une petite **icône de copie** à côté de chaque valeur (nom, modèle, serveur, IP, MAC, périphérique, dates…) : un clic copie **cette valeur seule**, l'icône devient une coche verte un instant.
+- Le bouton « Copier » (qui copiait toute la fiche) est retiré. Pas d'icône devant une valeur vide.
 
 ## v5.6.1
 > Rapport HTML plus lisible, format choisi au moment de l'export, serveur pré-rempli à la connexion.

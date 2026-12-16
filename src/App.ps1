@@ -247,7 +247,7 @@ $contentKeys = [ordered]@{
     BtnAnalyse = 'HM_BtnAnalyse'; BtnCamAnalyse = 'HM_BtnAnalyse'; BtnDbRefresh = 'HM_BtnRerun'; BtnDbReport = 'HM_BtnClientReport'
     ChkDbRetention = 'DB_ChkRetention'; ChkDbRetention2 = 'DB_ChkRetention'; ChkDbMac = 'DB_ChkMac'; ChkDbMac2 = 'DB_ChkMac'
     BtnCamExport = 'CV_BtnExport'; BtnCamSnapshot = 'CV_BtnSnap'; BtnCamRefresh = 'CV_BtnRefresh'
-    BtnCamCsv = 'CV_BtnCsv'; BtnDetCopy = 'CV_BtnCopy'; BtnDevCopy = 'CV_BtnCopy'
+    BtnCamCsv = 'CV_BtnCsv'
     BtnDetStreamSource = 'SC_BtnSource'; BtnStreamCancel = 'SC_BtnStop'; ChkStreamSettings = 'SC_ChkSettings'; ChkStreamLayout = 'SC_ChkLayout'
     ViewCameras = 'DV_ViewCameras'; ViewDevices = 'DV_ViewDevices'
     BtnOutputDir = 'MW_BtnOutputDir'; BtnOpenOutput = 'MW_BtnOpenOutput'
@@ -1935,35 +1935,45 @@ $C.BtnCamCsv.Add_Click({
             -FileName $TaskArgs.File -SheetName $TaskArgs.Title -Title $TaskArgs.Title -Log $logCallback
     }
 })
-$C.BtnDevCopy.Add_Click({
-    $row = $C.DevGrid.SelectedItem
-    if (-not $row) { return }
-    $lines = @(
-        "$($row.Name)"
-        "$($script:T.CV_ColModel) : $($row.Model)"
-        "$($script:T.CV_Address) : $($row.Address)"
-        "$($script:T.CV_Mac) : $($row.Mac)"
-        "$($script:T.CV_ColServer) : $($row.Server)"
-        "$($script:T.DV_ColCameras) : $($row.CamerasText)"
-    )
-    try { [System.Windows.Clipboard]::SetText(($lines -join "`r`n")); $C.BtnDevCopy.Content = $script:T.AB_Copied }
-    catch { Write-UILog ($script:T.App_OpenFailed -f $_) 'WARN' }
+# --- Fiches camera / peripherique : une petite icone "copier" a cote de chaque valeur.
+# Le bouton porte dans Tag le nom du texte a copier (ex. CpDetAddress -> DetAddress).
+$script:CopyValueNames = @('DetName', 'DetModel', 'DetServer', 'DetAddress', 'DetMac', 'DetHardware', 'DetRetention', 'DetFirst', 'DetLast',
+                           'DevName', 'DevModel', 'DevServer', 'DevAddress', 'DevMac')
+$script:CopyIcons = @($script:CopyValueNames | ForEach-Object { $C["Cp$_"] } | Where-Object { $_ })
+$script:CopyGlyph = [string][char]0xE8C8   # icone "copier"
+$script:CopyDone  = [string][char]0xE73E   # coche
+$script:CopyResetTimer = [System.Windows.Threading.DispatcherTimer]::new()
+$script:CopyResetTimer.Interval = [TimeSpan]::FromSeconds(1.5)
+$script:CopyResetTimer.Add_Tick({
+    $script:CopyResetTimer.Stop()
+    foreach ($b in $script:CopyIcons) { $b.Content = $script:CopyGlyph; $b.ClearValue([System.Windows.Controls.Control]::ForegroundProperty) }
 })
-$C.DevGrid.Add_SelectionChanged({ $C.BtnDevCopy.Content = $script:T.CV_BtnCopy; Update-CameraDetail })
-$C.BtnDetCopy.Add_Click({
-    $row = $C.CamGrid.SelectedItem
-    if (-not $row) { return }
-    $lines = @(
-        "$($row.Name)"
-        "$($script:T.CV_ColModel) : $($row.Model)"
-        "$($script:T.CV_Address) : $($row.Address)"
-        "$($script:T.CV_Mac) : $($row.Mac)"
-        "$($script:T.CV_ColServer) : $($row.Server)"
-    )
-    try { [System.Windows.Clipboard]::SetText(($lines -join "`r`n")); $C.BtnDetCopy.Content = $script:T.AB_Copied }
-    catch { Write-UILog ($script:T.App_OpenFailed -f $_) 'WARN' }
-})
-$C.CamGrid.Add_SelectionChanged({ $C.BtnDetCopy.Content = $script:T.CV_BtnCopy })
+function Update-CopyIcons {
+    # Pas d'icone devant une valeur vide ou "-"
+    foreach ($b in $script:CopyIcons) {
+        $v = "$($C["$($b.Tag)"].Text)".Trim()
+        $b.IsEnabled = ($v -and $v -ne '-')
+    }
+}
+foreach ($b in $script:CopyIcons) {
+    $label = $C["Lbl$($b.Tag)"]
+    $what  = if ($label) { $label.Text } elseif ("$($b.Tag)" -eq 'DevName') { $C.LblDetHardware.Text } else { $script:T.CV_ColName }
+    $b.ToolTip = $script:T.CV_CopyValue -f $what
+    Set-AutomationName $b ($script:T.CV_CopyValue -f $what) ''
+    $b.Add_Click({
+        param($sender)
+        $v = "$($C["$($sender.Tag)"].Text)".Trim()
+        if (-not $v -or $v -eq '-') { return }
+        try {
+            [System.Windows.Clipboard]::SetText($v)
+            $sender.Content = $script:CopyDone
+            $sender.Foreground = New-SolidBrush '#0F7B0F'
+            $script:CopyResetTimer.Stop(); $script:CopyResetTimer.Start()
+        }
+        catch { Write-UILog ($script:T.App_OpenFailed -f $_) 'WARN' }
+    })
+}
+$C.DevGrid.Add_SelectionChanged({ Update-CameraDetail; Update-CopyIcons })
 
 # --- Copie des parametres de flux : camera modele (bouton de la fiche), puis cameras
 # cibles selectionnees dans la liste (Ctrl+clic, Maj+clic), puis "Appliquer".
@@ -2042,7 +2052,7 @@ foreach ($chip in @($C.ChipAll, $C.ChipOnline, $C.ChipOffline, $C.ChipUnknown, $
     $chip.Add_Checked({ $script:CamSpecialFilter = ''; Update-CameraView })
 }
 foreach ($v in @($C.ViewCameras, $C.ViewDevices)) { $v.Add_Checked({ Update-CameraView; Update-StreamCopyBar }) }
-$C.CamGrid.Add_SelectionChanged({ Update-CameraDetail })
+$C.CamGrid.Add_SelectionChanged({ Update-CameraDetail; Update-CopyIcons })
 
 # Lien "Voir la liste" d'un point d'attention : ouvre la page Cameras filtree sur les hors ligne.
 # Un seul gestionnaire pour toute la liste (les boutons sont crees par le modele XAML).

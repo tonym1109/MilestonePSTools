@@ -172,3 +172,28 @@ Describe 'Integration v5.7.0' {
         $app | Should -Match "'Copy-CameraStreamSettings'"
     }
 }
+
+Describe 'Icones de copie des fiches (v5.7.0)' {
+    BeforeAll {
+        [xml]$script:X = Get-Content -Raw -Encoding UTF8 (Join-Path $script:SrcPath 'UI\MainWindow.xaml')
+        $script:Ns = 'http://schemas.microsoft.com/winfx/2006/xaml'
+        $script:Named = @{}
+        foreach ($n in $script:X.SelectNodes('//*')) { $v = $n.GetAttribute('Name', $script:Ns); if ($v) { $script:Named[$v] = $n } }
+    }
+    It 'chaque valeur des fiches a son icone, qui vise un texte existant' {
+        foreach ($n in 'DetName', 'DetModel', 'DetServer', 'DetAddress', 'DetMac', 'DetHardware', 'DetRetention', 'DetFirst', 'DetLast',
+                       'DevName', 'DevModel', 'DevServer', 'DevAddress', 'DevMac') {
+            $script:Named.ContainsKey("Cp$n") | Should -BeTrue -Because $n
+            $script:Named["Cp$n"].GetAttribute('Tag') | Should -Be $n
+            $script:Named.ContainsKey($n) | Should -BeTrue
+        }
+    }
+    It 'les anciens boutons Copier sont retires' {
+        $script:Named.ContainsKey('BtnDetCopy') | Should -BeFalse
+        $script:Named.ContainsKey('BtnDevCopy') | Should -BeFalse
+        Get-Content -Raw (Join-Path $script:SrcPath 'App.ps1') | Should -Not -Match 'BtnDetCopy|BtnDevCopy'
+    }
+    It 'le style LCopyIcon existe dans le theme' {
+        Get-Content -Raw -Encoding UTF8 (Join-Path $script:SrcPath 'UI\Theme.xaml') | Should -Match 'x:Key="LCopyIcon"'
+    }
+}

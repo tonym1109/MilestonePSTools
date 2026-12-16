@@ -111,7 +111,7 @@ Describe 'Fenetre principale v5.5.0' {
         }
     }
     It 'fiche camera : MAC, boitier, bouton Copier ; export de la liste' {
-        foreach ($n in 'DetMac', 'DetHardware', 'BtnDetCopy', 'BtnCamCsv') {
+        foreach ($n in 'DetMac', 'DetHardware', 'CpDetMac', 'BtnCamCsv') {
             $script:Xaml | Should -Match "x:Name=""$n"""
         }
     }
