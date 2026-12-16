@@ -80,3 +80,10 @@ Describe 'Plus de trace de l ancien nom dans le code' {
         Get-Content -Raw (Join-Path $script:SrcPath 'Core\Updater.ps1') | Should -Not -Match 'MilestoneToolkit'
     }
 }
+
+Describe 'release-files.txt' {
+    It 'sans BOM (le script de publication lit la premiere ligne telle quelle)' {
+        $bytes = [System.IO.File]::ReadAllBytes((Join-Path $script:RootPath 'release-files.txt'))
+        ($bytes.Length -ge 3 -and $bytes[0] -eq 0xEF -and $bytes[1] -eq 0xBB -and $bytes[2] -eq 0xBF) | Should -BeFalse
+    }
+}
