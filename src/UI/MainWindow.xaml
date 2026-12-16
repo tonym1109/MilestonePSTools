@@ -551,6 +551,24 @@
                                 <RadioButton x:Name="ChipUnknown" GroupName="camfilter" Style="{DynamicResource LChip}" Content="État inconnu" Margin="0,0,0,4"/>
                                 <RadioButton x:Name="ChipDisabled" GroupName="camfilter" Style="{DynamicResource LChip}" Content="Désactivées" Margin="0,0,0,4"/>
                             </WrapPanel>
+                            <!-- Copie des flux : visible une fois une camera modele choisie (bouton de la fiche) -->
+                            <Border x:Name="StreamCopyBar" Visibility="Collapsed" Background="{DynamicResource LOrangeBg}" BorderBrush="{DynamicResource LOrangeBorder}"
+                                    BorderThickness="1" CornerRadius="6" Padding="14,10" Margin="0,0,0,12">
+                                <DockPanel>
+                                    <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
+                                        <Button x:Name="BtnStreamApply" Content="Appliquer" Style="{DynamicResource LPrimaryButton}" MinHeight="34" Padding="14,0" Margin="12,0,6,0"/>
+                                        <Button x:Name="BtnStreamCancel" Content="Annuler" Style="{DynamicResource LSecondaryButton}" MinHeight="34"/>
+                                    </StackPanel>
+                                    <StackPanel>
+                                        <TextBlock x:Name="StreamCopyText" Text="" FontWeight="SemiBold" Foreground="{DynamicResource LOrangeText}" TextWrapping="Wrap"/>
+                                        <TextBlock x:Name="StreamCopyHint" Text="" FontSize="12" Foreground="{DynamicResource LOrangeText}" TextWrapping="Wrap" Margin="0,2,0,6"/>
+                                        <WrapPanel Orientation="Horizontal">
+                                            <CheckBox x:Name="ChkStreamSettings" Content="Réglages des flux" IsChecked="True" Margin="0,0,18,0"/>
+                                            <CheckBox x:Name="ChkStreamLayout" Content="Organisation des flux" IsChecked="True"/>
+                                        </WrapPanel>
+                                    </StackPanel>
+                                </DockPanel>
+                            </Border>
                         </StackPanel>
 
                         <!-- Etat vide : pas encore d'analyse -->
@@ -570,7 +588,7 @@
                             <Border Style="{DynamicResource LCardBorder}" Padding="0" Margin="0,0,14,0">
                                 <Grid>
                                     <DataGrid x:Name="CamGrid" AutoGenerateColumns="False" IsReadOnly="True" CanUserAddRows="False"
-                                              CanUserDeleteRows="False" CanUserResizeRows="False" SelectionMode="Single" SelectionUnit="FullRow"
+                                              CanUserDeleteRows="False" CanUserResizeRows="False" SelectionMode="Extended" SelectionUnit="FullRow"
                                               HeadersVisibility="Column" GridLinesVisibility="Horizontal" HorizontalGridLinesBrush="{DynamicResource LBg}"
                                               BorderThickness="0" Background="Transparent" RowHeaderWidth="0"
                                               RowStyle="{DynamicResource LGridRow}" CellStyle="{DynamicResource LGridCell}"
@@ -647,7 +665,10 @@
                                         <TextBlock x:Name="DetFirst" Text="" TextWrapping="Wrap" Margin="0,0,0,8"/>
                                         <TextBlock x:Name="LblDetLast" Text="Dernier enregistrement" FontSize="12" Foreground="{DynamicResource LTextMuted}"/>
                                         <TextBlock x:Name="DetLast" Text="" TextWrapping="Wrap"/>
-                                        <Button x:Name="BtnDetCopy" Content="Copier" Style="{DynamicResource LSecondaryButton}" HorizontalAlignment="Left" MinHeight="30" Margin="0,12,0,0"/>
+                                        <WrapPanel Orientation="Horizontal" Margin="0,12,0,0">
+                                            <Button x:Name="BtnDetCopy" Content="Copier" Style="{DynamicResource LSecondaryButton}" MinHeight="30" Margin="0,0,6,6"/>
+                                            <Button x:Name="BtnDetStreamSource" Content="Copier ses flux…" Style="{DynamicResource LSecondaryButton}" MinHeight="30" Margin="0,0,0,6"/>
+                                        </WrapPanel>
                                     </StackPanel>
                                     <!-- Carte d'un peripherique : memes informations + cameras qu'il porte -->
                                     <StackPanel x:Name="DevPanel" Visibility="Collapsed">
@@ -868,6 +889,19 @@
                         <TextBlock x:Name="DescAlarms" Text="" FontSize="13" Foreground="{DynamicResource LTextMuted}" TextWrapping="Wrap" Margin="0,3,0,0"/>
                         <Border x:Name="TagAlarms" Background="{DynamicResource LOrangeBg}" BorderBrush="{DynamicResource LOrangeBorder}" BorderThickness="1" CornerRadius="4" Padding="8,1" HorizontalAlignment="Left" Margin="0,8,0,0">
                             <TextBlock x:Name="TagTextAlarms" Text="Modifie le serveur" FontSize="12" FontWeight="SemiBold" Foreground="{DynamicResource LOrangeText}"/>
+                        </Border>
+                    </StackPanel>
+                </DockPanel>
+            </Border>
+            <Border Style="{DynamicResource LCardBorder}" Padding="18,14" Margin="0,0,0,10">
+                <DockPanel>
+                    <Button x:Name="BtnStreamCopy" DockPanel.Dock="Right" Style="{DynamicResource LSecondaryButton}" MinWidth="96" MinHeight="34"
+                            Content="Lancer" VerticalAlignment="Center" Margin="20,0,0,0"/>
+                    <StackPanel>
+                        <TextBlock x:Name="TxtStreamCopy" Text="Copier les paramètres de flux" FontWeight="SemiBold"/>
+                        <TextBlock x:Name="DescStreamCopy" Text="" FontSize="13" Foreground="{DynamicResource LTextMuted}" TextWrapping="Wrap" Margin="0,3,0,0"/>
+                        <Border x:Name="TagStreamCopy" Background="{DynamicResource LOrangeBg}" BorderBrush="{DynamicResource LOrangeBorder}" BorderThickness="1" CornerRadius="4" Padding="8,1" HorizontalAlignment="Left" Margin="0,8,0,0">
+                            <TextBlock x:Name="TagTextStreamCopy" Text="Modifie le serveur" FontSize="12" FontWeight="SemiBold" Foreground="{DynamicResource LOrangeText}"/>
                         </Border>
                     </StackPanel>
                 </DockPanel>

@@ -1,5 +1,20 @@
 ﻿# Release Notes
 
+## v5.7.0
+> Nouvelle action : copier les paramètres de flux d'une caméra modèle vers une ou plusieurs caméras.
+
+### Copie des paramètres de flux
+- Page **Caméras** : sélectionnez la caméra modèle, puis **Copier ses flux…** dans sa fiche. Un bandeau orange apparaît.
+- Sélectionnez les caméras cibles dans la liste (Ctrl+clic, Maj+clic, Ctrl+A), choisissez quoi copier, puis **Appliquer à N caméra(s)**.
+  - **Réglages des flux** : codec, résolution, images/s, débit, GOP… (onglet Paramètres du Management Client).
+  - **Organisation des flux** : flux actifs, flux du direct par défaut, flux enregistré, mode du direct (onglet Flux).
+- Caméras de modèles différents : seul ce qui est **compatible** est copié. Un réglage absent de la caméra cible, ou une valeur qu'elle ne propose pas (ex. résolution 4K sur une caméra 1080p), est ignoré et signalé.
+- Jamais copiés : adresses multicast, identifiants, mots de passe, stockage embarqué (propres à chaque caméra).
+- Confirmation obligatoire avant l'écriture, avec le nombre de caméras et de réglages ; le **mode simulation** montre ce qui changerait sans rien modifier.
+- Après l'écriture, les flux sont **relus** : un réglage refusé ou arrondi par la caméra est marqué en erreur.
+- **Rapport** (HTML par défaut) : une ligne par réglage, avec la valeur **avant** et **après**, et le résultat (appliqué, ignoré, erreur). La colonne « Avant » permet de revenir en arrière à la main.
+- Page **Modifications** : nouvelle carte qui explique la marche à suivre et ouvre la page Caméras.
+
 ## v5.6.1
 > Rapport HTML plus lisible, format choisi au moment de l'export, serveur pré-rempli à la connexion.
 
