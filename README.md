@@ -11,7 +11,7 @@ création d'alarmes et de groupes, le tout **sans toucher à la configuration pa
 ![Windows](https://img.shields.io/badge/Windows-10%2F11%20%7C%20Server%202016%2B-0078D6?logo=windows)
 ![PowerShell](https://img.shields.io/badge/PowerShell-5.1-5391FE?logo=powershell)
 ![Langues](https://img.shields.io/badge/Langues-FR%20%7C%20EN-brightgreen)
-[![Tests](https://github.com/tonym1109/MilestonePSTools/actions/workflows/ci.yml/badge.svg)](https://github.com/tonym1109/MilestonePSTools/actions/workflows/ci.yml)
+[![Tests](https://github.com/tonym1109/MilestoneXTool/actions/workflows/ci.yml/badge.svg)](https://github.com/tonym1109/MilestoneXTool/actions/workflows/ci.yml)
 [![Licence MIT](https://img.shields.io/badge/Licence-MIT-blue)](LICENSE)
 
 Créé et maintenu par **Tony MATTINA**
@@ -36,7 +36,7 @@ ni d'export exploitable de sa configuration. Milestone XTool comble ce manque :
 
 ## 🚀 Lancement
 
-1. Télécharger la dernière version : page [**Releases**](https://github.com/tonym1109/MilestonePSTools/releases/latest),
+1. Télécharger la dernière version : page [**Releases**](https://github.com/tonym1109/MilestoneXTool/releases/latest),
    fichier **`MilestoneXTool-<version>.zip`**
 2. Décompresser l'archive : on obtient un dossier **`MilestoneXTool-<version>`**
 3. Double-cliquer sur **`Demarrer Milestone XTool.bat`**
@@ -185,7 +185,7 @@ dépôt. Si une version plus récente existe, l'accueil affiche un bandeau **« 
    nouvelle version (`MilestoneXTool-5.8.0`). Pensez à mettre à jour un éventuel raccourci.
 
 En cas d'échec, l'ancienne version est restaurée. Mise à jour manuelle : télécharger le ZIP de la
-[dernière release](https://github.com/tonym1109/MilestonePSTools/releases/latest), le décompresser,
+[dernière release](https://github.com/tonym1109/MilestoneXTool/releases/latest), le décompresser,
 et recopier le dossier **`UserData`** (paramètres et préréglages).
 
 La vérification peut être désactivée dans ⚙ Paramètres (« Vérifier les mises à jour au démarrage »).

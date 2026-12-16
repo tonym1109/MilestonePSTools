@@ -143,3 +143,16 @@ Describe 'Nom de l outil' {
         Get-Content -Raw (Join-Path $script:SrcPath 'Lang\en.ps1') | Should -Not -Match 'Milestone Toolkit'
     }
 }
+
+Describe 'Depot renomme (v5.7.2)' {
+    It 'interroge le nouveau depot, accepte encore l ancien' {
+        $script:TrustedUpdateRepo | Should -Be 'tonym1109/MilestoneXTool'
+        (Get-ToolkitUpdateLinks).VersionUrl | Should -Be 'https://raw.githubusercontent.com/tonym1109/MilestoneXTool/main/src/Version.ps1'
+        Test-TrustedUpdateUrl 'https://api.github.com/repos/tonym1109/MilestonePSTools/zipball/v5.7.2' | Should -BeTrue
+    }
+    It 'les liens du README et de A propos visent le nouveau depot' {
+        Get-Content -Raw (Join-Path $script:RootPath 'README.md') | Should -Not -Match 'github\.com/tonym1109/MilestonePSTools'
+        Get-Content -Raw (Join-Path $script:SrcPath 'Core\Show-SettingsWindow.ps1') | Should -Match "ToolkitProjectUrl = 'https://github.com/tonym1109/MilestoneXTool'"
+    }
+}
+

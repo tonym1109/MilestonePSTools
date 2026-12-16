@@ -9,7 +9,7 @@
 #>
 
 # Page du projet (section A propos). Adresse fixe : jamais lue depuis le reseau.
-$script:ToolkitProjectUrl = 'https://github.com/tonym1109/MilestonePSTools'
+$script:ToolkitProjectUrl = 'https://github.com/tonym1109/MilestoneXTool'
 
 function Show-SettingsWindow {
     param(

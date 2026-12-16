@@ -64,8 +64,8 @@ Describe 'Verification de mise a jour par la branche main (lien de telechargemen
         $r = New-ToolkitUpdateCheckResult -RemoteContent "`$script:AppVersion = '5.4.0'" -CurrentVersion '5.3.1'
         $r.Status | Should -Be 'Available'
         $r.Update.Version | Should -Be '5.4.0'
-        $r.Update.DownloadUrl | Should -Be 'https://github.com/tonym1109/MilestonePSTools/archive/refs/heads/main.zip'
-        $r.Update.NotesUrl | Should -Be 'https://github.com/tonym1109/MilestonePSTools/blob/main/CHANGELOG.md'
+        $r.Update.DownloadUrl | Should -Be 'https://github.com/tonym1109/MilestoneXTool/archive/refs/heads/main.zip'
+        $r.Update.NotesUrl | Should -Be 'https://github.com/tonym1109/MilestoneXTool/blob/main/CHANGELOG.md'
         $r.Update.ContainsKey('ZipUrl') | Should -BeFalse
     }
     It 'a jour si la version distante est egale ou inferieure ; erreur si illisible' {
@@ -74,7 +74,7 @@ Describe 'Verification de mise a jour par la branche main (lien de telechargemen
         (New-ToolkitUpdateCheckResult -RemoteContent $null -CurrentVersion '5.3.1').Status | Should -Be 'Error'
     }
     It 'lit la branche main (version livrable) sur raw.githubusercontent.com' {
-        (Get-ToolkitUpdateLinks).VersionUrl | Should -Be 'https://raw.githubusercontent.com/tonym1109/MilestonePSTools/main/src/Version.ps1'
+        (Get-ToolkitUpdateLinks).VersionUrl | Should -Be 'https://raw.githubusercontent.com/tonym1109/MilestoneXTool/main/src/Version.ps1'
     }
     It 'installation directe activee (toujours apres confirmation)' {
         $script:UpdateAutoInstall | Should -BeTrue
