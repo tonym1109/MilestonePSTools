@@ -14,7 +14,7 @@
 
 $script:SnapshotTimeoutSeconds   = 30   # delai par camera (si Get-Snapshot le permet)
 $script:SnapshotRecorderMaxSlow  = 3    # cameras trop lentes d'affilee avant d'ignorer leur serveur
-$script:ToolkitTempPrefix        = 'MilestoneToolkit_'
+$script:ToolkitTempPrefix        = 'MilestoneXTool_'
 
 function Get-CameraKey {
     <#

@@ -35,7 +35,7 @@ $script:UpdaterExcludeDirs = @('Dependencies', 'Output', 'Logs', 'UserData', '.g
 # (Dependencies/<Nom>/<Version>/) ne sont jamais touches : le chargeur redecompresse
 # seulement si la version du manifeste a change.
 $script:UpdaterMirrorDirs = @('Dependencies/packages')
-$script:UpdaterLog = Join-Path ([System.IO.Path]::GetTempPath()) 'MilestoneToolkitUpdate_error.txt'
+$script:UpdaterLog = Join-Path ([System.IO.Path]::GetTempPath()) 'MilestoneXToolUpdate_error.txt'
 
 function Write-UpdErr([string]$m) {
     try { "[$(Get-Date -Format 'yyyy-MM-dd HH:mm:ss')] $m" | Out-File -FilePath $script:UpdaterLog -Encoding UTF8 -Append }
@@ -209,7 +209,7 @@ function Invoke-ToolkitUpdate {
         [Parameter(Mandatory)] [string]$Source,
         [int]$ParentPid = 0,
         [int]$TimeoutSec = 60,
-        [string]$BackupDir = (Join-Path ([System.IO.Path]::GetTempPath()) ("MilestoneToolkitBackup_{0}" -f [guid]::NewGuid().ToString('N')))
+        [string]$BackupDir = (Join-Path ([System.IO.Path]::GetTempPath()) ("MilestoneXToolBackup_{0}" -f [guid]::NewGuid().ToString('N')))
     )
 
     if (-not (Wait-ToolkitExit -ProcessId $ParentPid -TimeoutSec $TimeoutSec)) {

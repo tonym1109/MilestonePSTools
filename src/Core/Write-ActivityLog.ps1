@@ -1,6 +1,7 @@
 ﻿<#
 .SYNOPSIS
-    Systeme de journalisation centralise (fichiers Logs/MilestoneToolkit_AAAA-MM-JJ.log).
+    Systeme de journalisation centralise (fichiers Logs/MilestoneXTool_AAAA-MM-JJ.log).
+    Avant la 5.7.3 : MilestoneToolkit_AAAA-MM-JJ.log (encore lus et purges, voir Test-ToolkitLogFileName).
 .DESCRIPTION
     Format d'une ligne :
         2026-12-11 14:30:05.123 [INFO ] [a1b2c3] Message
@@ -50,7 +51,7 @@ function Write-ActivityLog {
             if (-not (Test-Path -LiteralPath $LogDirectory)) {
                 New-Item -Path $LogDirectory -ItemType Directory -Force | Out-Null
             }
-            $logFile   = Join-Path $LogDirectory ("MilestoneToolkit_{0}.log" -f (Get-Date -Format 'yyyy-MM-dd'))
+            $logFile   = Join-Path $LogDirectory ("MilestoneXTool_{0}.log" -f (Get-Date -Format 'yyyy-MM-dd'))
             $utf8NoBom = [System.Text.UTF8Encoding]::new($false)
             # Deux fils (fenetre + taches en arriere-plan) ecrivent dans le meme fichier :
             # si l'autre fil l'a ouvert a cet instant, on reessaie brievement.
@@ -149,6 +150,12 @@ function Write-ToolkitErrorLog {
 .PARAMETER RetentionDays
     Age maximal (jours) au-dela duquel un log est supprime. Defaut : 30.
 #>
+function Test-ToolkitLogFileName {
+    # Pure : fichier journal de l'outil ? (nom actuel, ancien nom d'avant la 5.7.3, transcription)
+    param([string]$Name)
+    return ($Name -like 'MilestoneXTool_*.log' -or $Name -like 'MilestoneToolkit_*.log' -or $Name -like 'Transcript_*.txt')
+}
+
 function Remove-OldLogs {
     [CmdletBinding()]
     param(
@@ -158,7 +165,7 @@ function Remove-OldLogs {
     if (-not (Test-Path $LogDirectory)) { return }
     $limit = (Get-Date).AddDays(-$RetentionDays)
     Get-ChildItem -Path $LogDirectory -File -ErrorAction SilentlyContinue |
-        Where-Object { $_.Name -like 'MilestoneToolkit_*.log' -or $_.Name -like 'Transcript_*.txt' } |
+        Where-Object { Test-ToolkitLogFileName $_.Name } |
         Where-Object { $_.LastWriteTime -lt $limit } |
         Remove-Item -Force -ErrorAction SilentlyContinue
 }

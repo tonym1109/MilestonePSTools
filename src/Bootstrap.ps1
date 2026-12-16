@@ -1,6 +1,6 @@
 ﻿<#
 .SYNOPSIS
-    Bootstrap interne de Milestone XTool. Appele par 'Demarrer Milestone Toolkit.bat'.
+    Bootstrap interne de Milestone XTool. Appele par 'Demarrer Milestone XTool.bat'.
     Ne pas executer directement : utiliser le fichier .bat a la racine du projet.
 #>
 
@@ -73,6 +73,11 @@ try {
     }
     $script:Lang = $script:Settings.language
     . (Join-Path $AppRoot "src/Lang/$script:Lang.ps1")
+
+    # 5.7.3 : un seul lanceur. L'ancien relais "Demarrer Milestone Toolkit.bat" (5.7.1-5.7.2)
+    # reste sur le disque apres une mise a jour : on le retire.
+    try { if (Remove-LegacyLauncher -AppRoot $AppRoot) { Write-ActivityLog 'Ancien lanceur "Demarrer Milestone Toolkit.bat" supprime.' -Level 'INFO' } }
+    catch { Write-Verbose "Ancien lanceur non supprime : $_" }
 
     # UNE seule fenetre : verifications, mise a jour (en fond) puis connexion.
     # Au retour, les modules sont charges et la connexion est etablie.

@@ -19,10 +19,8 @@
 # local modifie ne doit jamais pouvoir rediriger les mises a jour vers un depot
 # tiers (ce serait de l'execution de code arbitraire).
 $script:TrustedUpdateRepo = 'tonym1109/MilestoneXTool'
-# 5.7.2 : le depot "MilestonePSTools" a ete renomme "MilestoneXTool". L'ancien nom reste
-# accepte (GitHub redirige l'ancien vers le nouveau ; les versions 5.7.1 et anterieures
-# l'utilisent encore). Liste fermee, codee en dur, comme ci-dessus.
-$script:TrustedUpdateRepos = @('tonym1109/MilestonePSTools', 'tonym1109/MilestoneXTool')
+# Liste des depots acceptes (un seul depuis la 5.7.3, l'ancien nom n'etant plus utilise).
+$script:TrustedUpdateRepos = @($script:TrustedUpdateRepo)
 
 # Branche livrable lue par la verification (la branche de developpement n'est jamais proposee)
 $script:UpdateReleaseBranch = 'main'
@@ -86,13 +84,10 @@ function New-ToolkitUpdateCheckResult {
         if ($tag -eq "v$remote") {
             # 5.5.2 : de preference le FICHIER JOINT a la release (statique, taille connue,
             # reprise possible) plutot que le zipball genere a la volee (coupures).
-            # 5.7.1 : nouveau nom (MilestoneXTool-<v>.zip), sinon l'ancien (meme fichier)
             $trusted   = @(@($Repo) + $script:TrustedUpdateRepos | Where-Object { $_ } | Select-Object -Unique)
-            $names     = @($Release.assets | Where-Object { $_ } | ForEach-Object { "$($_.name)" })
-            $assetName = @((Get-ToolkitUpdateAssetName -Version $remote), (Get-ToolkitUpdateAssetName -Version $remote -Legacy) |
-                           Where-Object { $_ -in $names }) | Select-Object -First 1
+            $assetName = Get-ToolkitUpdateAssetName -Version $remote
             $assetHash = Get-UpdateAssetHash -Notes $body
-            $hasAsset  = [bool]$assetName
+            $hasAsset  = @($Release.assets | Where-Object { $_ -and "$($_.name)" -eq $assetName }).Count -gt 0
             $assetUrl  = "https://github.com/$Repo/releases/download/v$remote/$assetName"
             if ($hasAsset -and $assetHash -and (Test-TrustedUpdateUrl -Url $assetUrl -Repo $trusted)) {
                 $update.ZipUrl = $assetUrl
@@ -110,11 +105,9 @@ function New-ToolkitUpdateCheckResult {
 }
 
 function Get-ToolkitUpdateAssetName {
-    # Pure : nom du fichier joint a chaque release par le workflow release-sha256.yml.
-    # -Legacy : ancien nom (avant 5.7.1), toujours joint pour les versions 5.5.2 a 5.7.0.
-    param([Parameter(Mandatory)] [string]$Version, [switch]$Legacy)
-    $prefix = if ($Legacy) { 'MilestoneToolkit' } else { 'MilestoneXTool' }
-    return "$prefix-$($Version.Trim() -replace '^v', '').zip"
+    # Pure : nom du fichier joint a chaque release par le workflow release-sha256.yml
+    param([Parameter(Mandatory)] [string]$Version)
+    return "MilestoneXTool-$($Version.Trim() -replace '^v', '').zip"
 }
 
 function Get-ToolkitUpdateHash {
@@ -142,9 +135,16 @@ function Get-ToolkitUpdaterReport {
         Lit (puis supprime) le compte rendu laisse par Updater.ps1 lors de la derniere
         mise a jour : @{ Result = 'Updated'|'RolledBack'|'Aborted'|'Failed'|'Unknown'; Text }
         ou $null s'il n'y en a pas.
+        Sans -Path : nom actuel, sinon ancien nom (une mise a jour DEPUIS une version
+        anterieure a la 5.7.3 est faite par l'updater de cette version, qui ecrit l'ancien nom).
     #>
-    param([string]$Path = (Join-Path ([System.IO.Path]::GetTempPath()) 'MilestoneToolkitUpdate_error.txt'),
-        [switch]$Keep)
+    param([string]$Path, [switch]$Keep)
+    if (-not $Path) {
+        $tmp = [System.IO.Path]::GetTempPath()
+        $Path = @('MilestoneXToolUpdate_error.txt', 'MilestoneToolkitUpdate_error.txt') |
+            ForEach-Object { Join-Path $tmp $_ } | Where-Object { Test-Path -LiteralPath $_ -PathType Leaf } | Select-Object -First 1
+        if (-not $Path) { return $null }
+    }
     if (-not (Test-Path -LiteralPath $Path -PathType Leaf)) { return $null }
     $text = try { (Get-Content -LiteralPath $Path -Raw -Encoding UTF8 -ErrorAction Stop).Trim() } catch { '' }
     if (-not $Keep) { Remove-Item -LiteralPath $Path -Force -ErrorAction SilentlyContinue }
@@ -255,9 +255,28 @@ function Get-UpdateExpectedHash {
     return $null
 }
 
-# Lanceurs, du plus recent au plus ancien ("Demarrer Milestone Toolkit.bat" : relais garde
-# pour les raccourcis et les versions 5.5.0 a 5.7.0)
-$script:ToolkitLauncherNames = @('Demarrer Milestone XTool.bat', 'Demarrer Milestone Toolkit.bat')
+# Lanceur de l'outil (a la racine du dossier)
+$script:ToolkitLauncherNames = @('Demarrer Milestone XTool.bat')
+# Ancien lanceur relais (5.7.1 et 5.7.2), supprime au demarrage par Remove-LegacyLauncher
+$script:ToolkitLegacyLauncher = 'Demarrer Milestone Toolkit.bat'
+
+function Remove-LegacyLauncher {
+    <#
+    .SYNOPSIS
+        Supprime l'ancien lanceur relais livre par les versions 5.7.1 et 5.7.2 (la mise a
+        jour ne supprime jamais de fichier). Uniquement s'il s'agit bien de ce relais :
+        petit fichier qui appelle le nouveau lanceur. Retourne $true s'il a ete supprime.
+    #>
+    param([Parameter(Mandatory)] [string]$AppRoot)
+    $p = Join-Path $AppRoot $script:ToolkitLegacyLauncher
+    if (-not (Test-Path -LiteralPath $p -PathType Leaf)) { return $false }
+    $item = Get-Item -LiteralPath $p
+    if ($item.Length -gt 2KB) { return $false }
+    $text = Get-Content -LiteralPath $p -Raw -ErrorAction SilentlyContinue
+    if ("$text" -notmatch 'call "%~dp0Demarrer Milestone XTool\.bat"') { return $false }
+    try { Remove-Item -LiteralPath $p -Force -ErrorAction Stop; return $true }
+    catch { return $false }
+}
 
 function Get-ToolkitLauncherPath {
     # Lanceur a relancer apres une mise a jour : le plus recent present
@@ -355,7 +374,7 @@ function Invoke-TrustedUpdateDownloadOnce {
         $Progress.Host = ([System.Uri]$current).Host
         $req = [System.Net.HttpWebRequest][System.Net.WebRequest]::Create($current)
         $req.AllowAutoRedirect = $false
-        $req.UserAgent = 'MilestoneToolkitUpdater'
+        $req.UserAgent = 'MilestoneXToolUpdater'
         $req.Timeout = 60000
         $req.ReadWriteTimeout = 120000
         if ($existing -gt 0) { $req.AddRange([long]$existing) }
@@ -418,7 +437,7 @@ function Start-UpdateCheckAsync {
         param($Url, $Repo, $CoreFile, $Current)
         [Net.ServicePointManager]::SecurityProtocol =
             [Net.ServicePointManager]::SecurityProtocol -bor [Net.SecurityProtocolType]::Tls12
-        $headers = @{ 'User-Agent' = 'MilestoneToolkitUpdateCheck' }
+        $headers = @{ 'User-Agent' = 'MilestoneXToolUpdateCheck' }
         $r = Invoke-WebRequest -Uri $Url -UseBasicParsing -TimeoutSec 10 -ErrorAction Stop -Headers $headers
         $content = "$($r.Content)"
         $release = $null
@@ -484,7 +503,7 @@ function Get-ToolkitUpdatePackage {
 
     [Net.ServicePointManager]::SecurityProtocol =
         [Net.ServicePointManager]::SecurityProtocol -bor [Net.SecurityProtocolType]::Tls12
-    $tempDir = Join-Path ([System.IO.Path]::GetTempPath()) ("MilestoneToolkitUpdate_{0}" -f [guid]::NewGuid().ToString('N'))
+    $tempDir = Join-Path ([System.IO.Path]::GetTempPath()) ("MilestoneXToolUpdate_{0}" -f [guid]::NewGuid().ToString('N'))
     $zipPath = Join-Path $tempDir 'release.zip'
     $extract = Join-Path $tempDir 'extract'
     try {
