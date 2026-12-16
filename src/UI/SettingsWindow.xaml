@@ -201,7 +201,7 @@
                 <Border Style="{DynamicResource LCardBorder}" Padding="20,14">
                     <StackPanel>
                         <TextBlock x:Name="LblSecAbout" Text="À propos" Style="{DynamicResource LSectionTitle}"/>
-                        <TextBlock x:Name="LblAboutVersion" Text="Milestone Toolkit" FontWeight="SemiBold"/>
+                        <TextBlock x:Name="LblAboutVersion" Text="Milestone XTool" FontWeight="SemiBold"/>
                         <TextBlock x:Name="LblAboutAuthor" Text="Tony MATTINA" Style="{DynamicResource LHint}" Margin="0,4,0,0"/>
                         <TextBlock x:Name="LblAboutLicense" Text="Licence MIT" Style="{DynamicResource LHint}" Margin="0,2,0,10" TextWrapping="Wrap"/>
 

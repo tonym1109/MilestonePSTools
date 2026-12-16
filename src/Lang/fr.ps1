@@ -60,7 +60,7 @@ $script:T = @{
     MW_StatusConnected   = 'Connecté'
     MW_LblOutputDir      = 'DOSSIER DE SORTIE'
     MW_BtnOutputDir      = 'Changer'
-    MW_AppTitle          = "Milestone Toolkit $ver"
+    MW_AppTitle          = "Milestone XTool $ver"
     MW_Version           = "v$ver - Tony MATTINA"
     MW_CbiLive           = 'Live (dernière image)'
     MW_CbiHistorique     = 'Image historique'
@@ -664,7 +664,7 @@ $script:T = @{
     MW_AutoOutputDir   = 'Dossier de sortie'
     ST_Help            = 'Réglages enregistrés sur ce poste. Ils sont conservés lors des mises à jour.'
     ST_SecAbout        = 'À propos'
-    AB_Version         = 'Milestone Toolkit - version {0}'
+    AB_Version         = 'Milestone XTool - version {0}'
     AB_Author          = 'Auteur : Tony MATTINA'
     AB_License         = 'Licence MIT : logiciel libre, fourni sans garantie.'
     AB_BtnLogs         = 'Dossier des journaux'
@@ -675,7 +675,7 @@ $script:T = @{
 
 # --- Lot 1 ---
 $script:T['SC_AppUpdateNoHash']     = "Mise à jour refusée : les notes de la release ne contiennent pas d'empreinte SHA256 (ligne 'sha256: ...'). Impossible de vérifier l'archive."
-$script:T['SC_AppUpdateBadLayout']  = "Mise à jour refusée : l'archive ne contient pas les fichiers attendus de Milestone Toolkit ({0})."
+$script:T['SC_AppUpdateBadLayout']  = "Mise à jour refusée : l'archive ne contient pas les fichiers attendus de Milestone XTool ({0})."
 $script:T['SC_AppUpdateCancelled']  = 'Fermeture annulée : la mise à jour préparée est abandonnée.'
 $script:T['Err_ExportCsv']          = 'ERREUR : échec de l''export CSV : {0}'
 

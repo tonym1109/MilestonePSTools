@@ -182,7 +182,7 @@ function Show-SettingsWindow {
     $c.BtnAboutLogs.Add_Click($openLogs)
 
     $c.BtnAboutCopy.Add_Click({
-        $text = "Milestone Toolkit $script:AppVersion`r`n" + ($moduleLines -join "`r`n")
+        $text = "Milestone XTool $script:AppVersion`r`n" + ($moduleLines -join "`r`n")
         try { [System.Windows.Clipboard]::SetText($text); $c.BtnAboutCopy.Content = $script:T.AB_Copied }
         catch { Write-ActivityLog "A propos : copie impossible : $($_.Exception.Message)" -Level 'WARN' }
     })
@@ -301,7 +301,7 @@ function Show-SettingsWindow {
         $new = Merge-Settings -Base (Get-DefaultSettings) -Override $Settings
         $new.language        = "$($c.CboLanguage.SelectedItem.Tag)"
         $new.branding.companyName = $c.TxtCompany.Text
-        $new.outputDirectory = $c.TxtOutputDir.Text
+        $new.outputDirectory = ConvertTo-ToolkitRelativePath -AppRoot $AppRoot -Path $c.TxtOutputDir.Text
         $new.timestampFiles  = [bool]$c.ChkTimestamp.IsChecked
         $new.reports.html    = [bool]$c.ChkReportHtml.IsChecked
         $new.reports.xlsx    = [bool]$c.ChkReportXlsx.IsChecked

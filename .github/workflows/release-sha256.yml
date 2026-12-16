@@ -1,6 +1,6 @@
 name: Release et empreinte SHA256
 
-# Mise a jour directe de Milestone Toolkit : l'application telecharge l'archive de la
+# Mise a jour directe de Milestone XTool : l'application telecharge l'archive de la
 # release "v<version>" et verifie son empreinte "sha256: <hash>" lue dans les notes.
 #
 # - publication sur main (tools/Publish-ToMain.sh) ou push d'un tag v* : cree le tag
@@ -68,10 +68,10 @@ jobs:
           awk -v v="$VER" '/^## / { if (found) exit; h=$0; sub(/[ \t\r]+$/, "", h); if (h == "## v" v || h == "## " v) { found=1; next } } found { print }' changelog.md > notes.md
           [ -s notes.md ] || echo "Version $VER" > notes.md
           if [ "$GITHUB_REF_TYPE" = tag ]; then
-            gh release create "$TAG" --repo "$REPO" --title "Milestone Toolkit $VER" --notes-file notes.md --verify-tag
+            gh release create "$TAG" --repo "$REPO" --title "Milestone XTool $VER" --notes-file notes.md --verify-tag
           else
             # Le tag n'existe pas encore : il est cree sur le commit publie
-            gh release create "$TAG" --repo "$REPO" --title "Milestone Toolkit $VER" --notes-file notes.md --target "$GITHUB_SHA"
+            gh release create "$TAG" --repo "$REPO" --title "Milestone XTool $VER" --notes-file notes.md --target "$GITHUB_SHA"
           fi
 
       - name: Calculer et injecter le SHA256
@@ -95,30 +95,50 @@ jobs:
         run: |
           set -euo pipefail
           VER="${TAG#v}"
-          NAME="MilestoneToolkit-$VER.zip"
+          NAME="MilestoneXTool-$VER.zip"
+          # Ancien nom, lu par les versions 5.5.2 a 5.7.0 : meme fichier, octet pour octet
+          LEGACY="MilestoneToolkit-$VER.zip"
           # Le zipball est genere a la volee (pas de taille annoncee, pas de reprise) et
           # se coupe parfois en cours de route : l'application (5.5.2+) telecharge de
           # preference ce fichier joint, statique.
-          if gh release view "$TAG" --repo "$REPO" --json assets -q '.assets[].name' | grep -qx "$NAME"; then
-            echo "Fichier $NAME deja joint."
+          # 5.7.1 : le dossier racine de l'archive porte le nom et la version de l'outil
+          # ("MilestoneXTool-5.7.1") au lieu de "<proprietaire>-<depot>-<commit>".
+          ASSETS=$(gh release view "$TAG" --repo "$REPO" --json assets -q '.assets[].name')
+          if printf '%s\n' "$ASSETS" | grep -qx "$NAME" && printf '%s\n' "$ASSETS" | grep -qx "$LEGACY"; then
+            echo "Fichiers $NAME et $LEGACY deja joints."
           else
+            rm -rf build && mkdir build
             for i in 1 2 3 4 5; do
-              curl -fsSL "https://api.github.com/repos/$REPO/zipball/$TAG" -o "$NAME" && break
+              curl -fsSL "https://api.github.com/repos/$REPO/zipball/$TAG" -o build/src.zip && break
               sleep $((i * 5))
             done
-            gh release upload "$TAG" "$NAME" --repo "$REPO"
+            (cd build && unzip -q src.zip && rm src.zip)
+            ROOTS=$(ls -A build | wc -l)
+            [ "$ROOTS" = 1 ] || { echo "::error::Archive GitHub inattendue ($ROOTS dossiers racine)"; exit 1; }
+            mv "build/$(ls -A build)" "build/MilestoneXTool-$VER"
+            (cd build && zip -q -r -X "../$NAME" "MilestoneXTool-$VER")
+            cp "$NAME" "$LEGACY"
+            printf '%s\n' "$ASSETS" | grep -qx "$NAME"   || gh release upload "$TAG" "$NAME" --repo "$REPO"
+            printf '%s\n' "$ASSETS" | grep -qx "$LEGACY" || gh release upload "$TAG" "$LEGACY" --repo "$REPO"
           fi
           BODY=$(gh release view "$TAG" --repo "$REPO" --json body -q .body)
           if printf '%s' "$BODY" | grep -qiE '^[[:space:]]*sha256-asset[[:space:]]*[:=]'; then
             echo "sha256-asset deja present."; exit 0
           fi
-          # Empreinte du fichier TEL QU'IL EST SERVI (relu depuis la release)
-          rm -f asset.zip
+          # Empreinte des fichiers TELS QU'ILS SONT SERVIS (relus depuis la release) :
+          # les deux noms doivent donner exactement le meme fichier.
+          rm -f asset.zip legacy.zip
           for i in 1 2 3 4 5; do
             curl -fsSL "https://github.com/$REPO/releases/download/$TAG/$NAME" -o asset.zip && break
             sleep $((i * 5))
           done
+          for i in 1 2 3 4 5; do
+            curl -fsSL "https://github.com/$REPO/releases/download/$TAG/$LEGACY" -o legacy.zip && break
+            sleep $((i * 5))
+          done
           HASH=$(sha256sum asset.zip | cut -d' ' -f1)
+          HASH2=$(sha256sum legacy.zip | cut -d' ' -f1)
+          [ "$HASH" = "$HASH2" ] || { echo "::error::$NAME et $LEGACY different ($HASH / $HASH2)"; exit 1; }
           echo "sha256-asset = $HASH"
           printf '%s\nsha256-asset: %s\n' "$BODY" "$HASH" > body2.md
           gh release edit "$TAG" --repo "$REPO" --notes-file body2.md

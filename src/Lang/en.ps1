@@ -60,7 +60,7 @@ $script:T = @{
     MW_StatusConnected   = 'Connected'
     MW_LblOutputDir      = 'OUTPUT FOLDER'
     MW_BtnOutputDir      = 'Change'
-    MW_AppTitle          = "Milestone Toolkit $ver"
+    MW_AppTitle          = "Milestone XTool $ver"
     MW_Version           = "v$ver - Tony MATTINA"
     MW_CbiLive           = 'Live (latest image)'
     MW_CbiHistorique     = 'Historical image'
@@ -664,7 +664,7 @@ $script:T = @{
     MW_AutoOutputDir   = 'Output folder'
     ST_Help            = 'Settings saved on this computer. They are kept across updates.'
     ST_SecAbout        = 'About'
-    AB_Version         = 'Milestone Toolkit - version {0}'
+    AB_Version         = 'Milestone XTool - version {0}'
     AB_Author          = 'Author: Tony MATTINA'
     AB_License         = 'MIT license: free software, provided without warranty.'
     AB_BtnLogs         = 'Log folder'
@@ -675,7 +675,7 @@ $script:T = @{
 
 # --- Lot 1 ---
 $script:T['SC_AppUpdateNoHash']     = "Update refused: the release notes contain no SHA256 hash ('sha256: ...' line). The archive cannot be verified."
-$script:T['SC_AppUpdateBadLayout']  = 'Update refused: the archive does not contain the expected Milestone Toolkit files ({0}).'
+$script:T['SC_AppUpdateBadLayout']  = 'Update refused: the archive does not contain the expected Milestone XTool files ({0}).'
 $script:T['SC_AppUpdateCancelled']  = 'Closing cancelled: the prepared update was discarded.'
 $script:T['Err_ExportCsv']          = 'ERROR: CSV export failed: {0}'
 

@@ -125,7 +125,7 @@ function Update-LauncherTexts {
     catch { Write-Verbose "Zone d'ecran illisible : $_" }
     # Boites de dialogue du Launcher : rattachees a cette fenetre (jamais derriere)
     $script:ToolkitDialogOwner = $win
-    $win.Title            = 'Milestone Toolkit'
+    $win.Title            = 'Milestone XTool'
     $c.TxtVersion.Text    = Get-LauncherText 'LN_Version' $script:AppVersion
     $c.BtnRetry.Content   = $script:T.LN_BtnRetry
     $c.BtnRecheck.Content = $script:T.LN_BtnRecheck

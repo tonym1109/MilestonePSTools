@@ -1,8 +1,8 @@
 ﻿<div align="center">
 
-# 🎥 Milestone Toolkit
+# 🎥 Milestone XTool
 
-**Outil d'administration, d'audit et d'export pour Milestone XProtect VMS**
+**Boîte à outils d'administration, d'audit et d'export pour Milestone XProtect VMS**
 
 Interface graphique (WPF) construite sur le module PowerShell **MilestonePSTools** :
 tableau de bord de santé du parc, exports **Excel / CSV / HTML**, snapshots en masse,
@@ -23,7 +23,7 @@ Créé et maintenu par **Tony MATTINA**
 ## ✨ Pourquoi cet outil
 
 Milestone XProtect ne propose pas nativement de vue d'ensemble simple de l'état d'un parc,
-ni d'export exploitable de sa configuration. Milestone Toolkit comble ce manque :
+ni d'export exploitable de sa configuration. Milestone XTool comble ce manque :
 
 - 🩺 **Tableau de bord santé** : caméras hors ligne, licences, rétention, en un coup d'œil
 - 📊 **Exports** Excel / CSV et **rapport HTML** imprimable pour vos clients
@@ -36,10 +36,13 @@ ni d'export exploitable de sa configuration. Milestone Toolkit comble ce manque 
 
 ## 🚀 Lancement
 
-1. Télécharger la dernière version : bouton vert **Code → Download ZIP** sur la branche `main`
-   (ou directement [main.zip](https://github.com/tonym1109/MilestonePSTools/archive/refs/heads/main.zip))
-2. Décompresser l'archive
-3. Double-cliquer sur **`Demarrer Milestone Toolkit.bat`**
+1. Télécharger la dernière version : page [**Releases**](https://github.com/tonym1109/MilestonePSTools/releases/latest),
+   fichier **`MilestoneXTool-<version>.zip`**
+2. Décompresser l'archive : on obtient un dossier **`MilestoneXTool-<version>`**
+3. Double-cliquer sur **`Demarrer Milestone XTool.bat`**
+
+> L'ancien lanceur `Demarrer Milestone Toolkit.bat` est encore livré : il relaie vers le nouveau,
+> pour que les raccourcis existants continuent de fonctionner.
 
 Une **seule fenêtre** de démarrage : elle charge les modules inclus dans l'outil, cherche une
 mise à jour en arrière-plan, puis affiche le formulaire de connexion (serveur, compte Windows
@@ -174,13 +177,16 @@ L'outil contient **la** version de MilestonePSTools pour laquelle il a été éc
 ## 🔄 Mises à jour
 
 Au démarrage, l'outil compare en arrière-plan sa version avec celle de la branche `main` de ce
-dépôt. Si une version plus récente existe, l'accueil affiche un bandeau avec **« Télécharger sur
-GitHub »** et **« Voir les nouveautés »**. Il n'y a **pas d'installation automatique** :
+dépôt. Si une version plus récente existe, l'accueil affiche un bandeau **« Installer la version X »** :
 
-1. Fermer l'outil et télécharger l'archive proposée (`main.zip`).
-2. Décompresser l'archive et remplacer le dossier de l'outil.
-3. **Conserver le dossier `UserData`** (vos paramètres et préréglages). Le dossier
-   `Dependencies` peut aussi être gardé : les modules déjà décompressés y sont réutilisés.
+1. Confirmation, puis téléchargement de l'archive de la release, **vérifiée par son empreinte SHA256**.
+2. L'outil se ferme, remplace ses fichiers (paramètres, journaux et exports conservés) et redémarre.
+3. Si le dossier porte le nom de la version (`MilestoneXTool-5.7.1`), il est **renommé** avec la
+   nouvelle version (`MilestoneXTool-5.8.0`). Pensez à mettre à jour un éventuel raccourci.
+
+En cas d'échec, l'ancienne version est restaurée. Mise à jour manuelle : télécharger le ZIP de la
+[dernière release](https://github.com/tonym1109/MilestonePSTools/releases/latest), le décompresser,
+et recopier le dossier **`UserData`** (paramètres et préréglages).
 
 La vérification peut être désactivée dans ⚙ Paramètres (« Vérifier les mises à jour au démarrage »).
 
@@ -189,8 +195,9 @@ La vérification peut être désactivée dans ⚙ Paramètres (« Vérifier les 
 ## 📁 Structure du projet
 
 ```
-Milestone Toolkit/
-├── Demarrer Milestone Toolkit.bat   # Point d'entrée (double-clic)
+MilestoneXTool-<version>/
+├── Demarrer Milestone XTool.bat     # Point d'entrée (double-clic)
+├── Demarrer Milestone Toolkit.bat   # Ancien nom, relaie vers le précédent
 ├── tools/                           # Mainteneur (branche DEV) : version embarquée, publication
 ├── UserData/                        # Réglages et préréglages de l'utilisateur (auto)
 ├── Dependencies/packages/           # Modules embarqués (paquets + manifest.json)

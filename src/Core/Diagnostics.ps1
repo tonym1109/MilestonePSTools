@@ -28,7 +28,7 @@ function Get-ToolkitEnvironmentInfo {
     )
 
     $info = [ordered]@{}
-    $info['Application']      = "Milestone Toolkit v$AppVersion"
+    $info['Application']      = "Milestone XTool v$AppVersion"
     $info['Date']             = (Get-Date).ToString('yyyy-MM-dd HH:mm:ss zzz')
     $info['Session']          = $script:LogSessionId
     $info['PowerShell']       = "$($PSVersionTable.PSVersion) ($($PSVersionTable.PSEdition))"
@@ -393,7 +393,7 @@ function Read-SharedTextFile {
 function New-DiagnosticPackage {
     <#
     .SYNOPSIS
-        Cree l'archive Diagnostic_AAAA-MM-JJ_HHmm.zip et retourne son chemin.
+        Cree l'archive Diagnostic_AAAA-MM-JJ_HHmm_v<version>.zip et retourne son chemin.
     .PARAMETER Days
         Nombre de jours de journaux a inclure.
     .PARAMETER NoAnonymize
@@ -414,10 +414,13 @@ function New-DiagnosticPackage {
         [string]$MipSdkLogDirectory = (Get-DefaultMipSdkLogDirectory),
         [int]$MipSdkDays = 2,
         [long]$MipSdkMaxBytes = 5MB,
-        [switch]$NoAnonymize
+        [switch]$NoAnonymize,
+        # 5.7.1 : version de l'outil dans le nom de l'archive ('' : aucune)
+        [AllowEmptyString()] [string]$Version = "$script:AppVersion"
     )
 
     $stamp   = Get-Date -Format 'yyyy-MM-dd_HHmm'
+    if ($Version) { $stamp += "_v$Version" }
     $workDir = Join-Path ([System.IO.Path]::GetTempPath()) ("MilestoneToolkit_diag_" + [guid]::NewGuid().ToString('N').Substring(0, 8))
     New-Item -Path $workDir -ItemType Directory -Force | Out-Null
 

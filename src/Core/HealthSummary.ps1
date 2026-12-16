@@ -706,6 +706,6 @@ function ConvertTo-HealthReportHtml {
         }
     }
 
-    [void]$sb.Append("<footer>Milestone Toolkit $(& $e $AppVersion)</footer></body></html>")
+    [void]$sb.Append("<footer>Milestone XTool $(& $e $AppVersion)</footer></body></html>")
     return $sb.ToString()
 }

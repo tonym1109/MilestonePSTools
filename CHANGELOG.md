@@ -1,5 +1,21 @@
 ﻿# Release Notes
 
+## v5.7.1
+> L'outil s'appelle maintenant **Milestone XTool**. La version apparaît dans les noms de fichiers et suit les mises à jour.
+
+### Nouveau nom
+- **Milestone XTool** dans les fenêtres, les rapports et la documentation.
+- Lanceur : **`Demarrer Milestone XTool.bat`**. L'ancien `Demarrer Milestone Toolkit.bat` reste livré et relaie vers le nouveau : les raccourcis existants continuent de fonctionner.
+- Préparation du renommage du dépôt GitHub : l'outil accepte les mises à jour sous l'ancien et le nouveau nom.
+
+### Version dans les noms
+- Le ZIP de la release (`MilestoneXTool-5.7.1.zip`) contient un dossier **`MilestoneXTool-5.7.1`**.
+- Rapports : `Inventaire_2026-12-16_1430_v5.7.1.html` : on sait avec quelle version un rapport client a été produit.
+- Packs diagnostic : `Diagnostic_2026-12-16_1430_v5.7.1.zip`.
+- Titre de la fenêtre : « Milestone XTool 5.7.1 ».
+- **Après une mise à jour depuis l'outil**, un dossier nommé `…-5.7.1` est renommé avec la nouvelle version (s'il est ouvert ailleurs, il garde son nom, sans erreur). Un dossier nommé autrement n'est jamais renommé.
+- Un dossier de sortie choisi **dans** le dossier de l'outil est enregistré en chemin relatif : il suit le dossier renommé.
+
 ## v5.7.0
 > Nouvelle action : copier les paramètres de flux d'une caméra modèle vers une ou plusieurs caméras. Icône de copie à côté de chaque valeur des fiches.
 

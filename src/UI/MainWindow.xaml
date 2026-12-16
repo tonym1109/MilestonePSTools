@@ -1,5 +1,5 @@
 ﻿<!--
-    Fenetre principale de Milestone Toolkit (style clair Windows 11, cles L* de Theme.xaml).
+    Fenetre principale de Milestone XTool (style clair Windows 11, cles L* de Theme.xaml).
     Les textes sont remplaces au chargement par les traductions (src/Lang/*.ps1) :
     les valeurs ci-dessous ne servent qu'a la previsualisation.
     Navigation : RadioButton a gauche, pages = panneaux affiches ou masques (Visibility).
@@ -7,7 +7,7 @@
 -->
 <Window xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-        Title="Milestone Toolkit"
+        Title="Milestone XTool"
         Width="1280" Height="800" MinWidth="1000" MinHeight="560"
         WindowStartupLocation="CenterScreen"
         Background="{DynamicResource LBg}" Foreground="{DynamicResource LText}"
@@ -29,7 +29,7 @@
             <StackPanel Grid.Column="0" Orientation="Horizontal" VerticalAlignment="Center">
                 <Path Data="M3,7 H15 V17 H3 Z M15,10 L21,7 V17 L15,14" Stroke="{DynamicResource LAccent}" StrokeThickness="2.2"
                       Width="16" Height="16" Stretch="Uniform" StrokeLineJoin="Round" VerticalAlignment="Center" Margin="0,0,10,0"/>
-                <TextBlock x:Name="TxtAppName" Text="Milestone Toolkit" FontSize="13" Foreground="{DynamicResource LTextSoft}" VerticalAlignment="Center"/>
+                <TextBlock x:Name="TxtAppName" Text="Milestone XTool" FontSize="13" Foreground="{DynamicResource LTextSoft}" VerticalAlignment="Center"/>
                 <TextBlock x:Name="CompanyText" Text="" FontSize="13" Foreground="{DynamicResource LTextMuted}" VerticalAlignment="Center"
                            Margin="8,0,0,0" Visibility="Collapsed"/>
             </StackPanel>
@@ -129,7 +129,7 @@
                             </Border>
 
                             <!-- En-tete du site -->
-                            <TextBlock x:Name="TxtSiteTitle" Text="Milestone Toolkit" FontSize="28" FontWeight="SemiBold" TextWrapping="Wrap"/>
+                            <TextBlock x:Name="TxtSiteTitle" Text="Milestone XTool" FontSize="28" FontWeight="SemiBold" TextWrapping="Wrap"/>
                             <TextBlock x:Name="TxtSiteSub" Text="" Foreground="{DynamicResource LTextMuted}" Margin="0,4,0,0" TextWrapping="Wrap"/>
                             <TextBlock x:Name="TxtHomeHelp" Text="" FontSize="13" Foreground="{DynamicResource LTextMuted}" TextWrapping="Wrap" Margin="0,2,0,16"/>
 

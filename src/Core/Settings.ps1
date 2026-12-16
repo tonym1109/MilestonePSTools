@@ -1,6 +1,6 @@
 ﻿<#
 .SYNOPSIS
-    Service de parametres de Milestone Toolkit — SOURCE UNIQUE DE VERITE.
+    Service de parametres de Milestone XTool — SOURCE UNIQUE DE VERITE.
 .DESCRIPTION
     Les reglages de l'utilisateur sont stockes dans UserData/settings.json.
     Ce dossier n'est jamais livre dans les mises a jour : les reglages du client
@@ -438,6 +438,27 @@ function Save-ToolkitSettings {
     return $clean
 }
 
+function ConvertTo-ToolkitRelativePath {
+    <#
+    .SYNOPSIS
+        Pure (5.7.1) : un dossier situe DANS le dossier de l'outil est enregistre en
+        chemin relatif ("./Exports/Client") ; il suit ainsi le dossier quand celui-ci est
+        renomme a la mise a jour (MilestoneXTool-5.7.1 -> MilestoneXTool-5.8.0).
+        Un dossier ailleurs (D:\Audits) est garde tel quel.
+    #>
+    param([Parameter(Mandatory)] [string]$AppRoot, [AllowEmptyString()] [string]$Path)
+    if (-not $Path -or -not [System.IO.Path]::IsPathRooted($Path)) { return $Path }
+    $root = [System.IO.Path]::GetFullPath($AppRoot).TrimEnd('\', '/')
+    $full = [System.IO.Path]::GetFullPath($Path).TrimEnd('\', '/')
+    if ($full -ieq $root) { return '.' }
+    foreach ($sep in '\', '/') {
+        if ($full.StartsWith($root + $sep, [System.StringComparison]::OrdinalIgnoreCase)) {
+            return './' + ($full.Substring($root.Length + 1) -replace '\\', '/')
+        }
+    }
+    return $Path
+}
+
 function Resolve-OutputDirectory {
     <#
     .SYNOPSIS
@@ -457,21 +478,24 @@ function New-OutputFilePath {
         Construit le chemin d'un fichier de sortie. Avec -Timestamp, insere la date
         et l'heure avant l'extension : Etat_Cameras.csv -> Etat_Cameras_2026-12-11_1430.csv.
         Ainsi un nouvel export n'ecrase plus le precedent (historique des audits).
+        5.7.1 : la version de l'outil termine le nom (Inventaire_2026-12-16_1430_v5.7.1.xlsx) :
+        on sait avec quelle version un rapport remis au client a ete produit.
     #>
     param(
         [Parameter(Mandatory)] [string]$Directory,
         [Parameter(Mandatory)] [string]$FileName,
         [switch]$Timestamp,
-        [datetime]$Now = (Get-Date)
+        [datetime]$Now = (Get-Date),
+        # Version ajoutee au nom ('' : aucune)
+        [AllowEmptyString()] [string]$Version = "$script:AppVersion"
     )
     if (-not (Test-Path -LiteralPath $Directory)) {
         New-Item -Path $Directory -ItemType Directory -Force | Out-Null
     }
-    $name = $FileName
-    if ($Timestamp) {
-        $base = [System.IO.Path]::GetFileNameWithoutExtension($FileName)
-        $ext  = [System.IO.Path]::GetExtension($FileName)
-        $name = '{0}_{1}{2}' -f $base, $Now.ToString('yyyy-MM-dd_HHmm'), $ext
-    }
+    $base = [System.IO.Path]::GetFileNameWithoutExtension($FileName)
+    $ext  = [System.IO.Path]::GetExtension($FileName)
+    if ($Timestamp) { $base = '{0}_{1}' -f $base, $Now.ToString('yyyy-MM-dd_HHmm') }
+    if ($Version) { $base = '{0}_v{1}' -f $base, $Version }
+    $name = $base + $ext
     return [System.IO.Path]::GetFullPath((Join-Path $Directory $name))
 }
