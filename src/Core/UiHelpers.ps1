@@ -12,6 +12,26 @@
 #>
 
 $script:UiPath = Join-Path (Split-Path -Parent $PSScriptRoot) 'UI'
+$script:ToolkitWindowIconPath = Join-Path (Join-Path $script:UiPath 'Assets') 'MilestoneXTool.ico'
+
+function Set-ToolkitWindowIcon {
+    <#
+    .SYNOPSIS
+        Icone de l'outil dans le coin de la fenetre et dans la barre des taches
+        (sinon Windows affiche celle de PowerShell). Le fichier .ico contient
+        plusieurs tailles : Windows choisit la plus nette pour chaque usage.
+    #>
+    param($Window)
+    if (-not ($Window -is [System.Windows.Window])) { return }
+    if (-not (Test-Path -LiteralPath $script:ToolkitWindowIconPath -PathType Leaf)) { return }
+    try {
+        $Window.Icon = [System.Windows.Media.Imaging.BitmapFrame]::Create(
+            [Uri]::new($script:ToolkitWindowIconPath),
+            [System.Windows.Media.Imaging.BitmapCreateOptions]::None,
+            [System.Windows.Media.Imaging.BitmapCacheOption]::OnLoad)
+    }
+    catch { Write-Verbose "Icone de fenetre non chargee : $_" }
+}
 
 function Get-XamlControlNames {
     <#
@@ -56,6 +76,7 @@ function Import-ToolkitXaml {
     $themeReader = [System.Xml.XmlReader]::Create([System.IO.StringReader]::new($themeXaml))
     $theme       = [System.Windows.Markup.XamlReader]::Load($themeReader)
     $window.Resources.MergedDictionaries.Add($theme)
+    Set-ToolkitWindowIcon -Window $window
 
     $controls = @{}
     foreach ($n in (Get-XamlControlNames -Xaml $Xaml)) { $controls[$n] = $window.FindName($n) }

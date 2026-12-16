@@ -48,7 +48,7 @@ $script:ActionFiles = @(
 )
 
 # ServerConnection / UpdateCheck : utiles a la fenetre principale seulement (changer de serveur, mise a jour)
-foreach ($core in @('ConsoleWindow') + $script:TaskCoreFiles + @('CameraView', 'Show-SettingsWindow', 'ServerConnection', 'UpdateCheck')) {
+foreach ($core in @('ConsoleWindow') + $script:TaskCoreFiles + @('CameraView', 'Show-SettingsWindow', 'ServerConnection', 'UpdateCheck', 'Shortcut')) {
     . (Join-Path $script:SrcPath "Core/$core.ps1")
 }
 foreach ($action in $script:ActionFiles) { . (Join-Path $script:SrcPath "Actions/$action.ps1") }

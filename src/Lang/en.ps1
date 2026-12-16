@@ -1127,3 +1127,7 @@ $script:T['SC_ReasonNotKept'] = 'The camera did not keep the value (current valu
 $script:T['SC_Yes'] = 'Yes'
 $script:T['SC_No'] = 'No'
 $script:T['CV_CopyValue'] = 'Copy: {0}'
+$script:T['AB_BtnDesktopShortcut'] = 'Desktop shortcut'
+$script:T['AB_DesktopShortcutTip'] = "Creates a 'MilestoneXTool' shortcut with the tool's icon on the Desktop. It is refreshed automatically after each update."
+$script:T['AB_DesktopShortcutDone'] = "The 'MilestoneXTool' shortcut was created on the Desktop."
+$script:T['AB_DesktopShortcutFailed'] = 'The shortcut could not be created: {0}'

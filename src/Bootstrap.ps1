@@ -1,6 +1,6 @@
 ﻿<#
 .SYNOPSIS
-    Bootstrap interne de Milestone XTool. Appele par 'Demarrer Milestone XTool.bat'.
+    Bootstrap interne de Milestone XTool. Appele par 'MilestoneXTool.bat'.
     Ne pas executer directement : utiliser le fichier .bat a la racine du projet.
 #>
 
@@ -57,7 +57,7 @@ if ($PSVersionTable.PSVersion.Major -ge 6 -and -not $IsWindows) {
 
 try {
     foreach ($core in @('RequiredModules', 'Initialize-Modules', 'UpdateCheck', 'ServerConnection',
-                        'Settings', 'UiHelpers', 'Show-Launcher')) {
+                        'Settings', 'UiHelpers', 'Show-Launcher', 'Shortcut')) {
         . (Join-Path $AppRoot "src/Core/$core.ps1")
     }
 
@@ -74,10 +74,12 @@ try {
     $script:Lang = $script:Settings.language
     . (Join-Path $AppRoot "src/Lang/$script:Lang.ps1")
 
-    # 5.7.3 : un seul lanceur. L'ancien relais "Demarrer Milestone Toolkit.bat" (5.7.1-5.7.2)
-    # reste sur le disque apres une mise a jour : on le retire.
-    try { if (Remove-LegacyLauncher -AppRoot $AppRoot) { Write-ActivityLog 'Ancien lanceur "Demarrer Milestone Toolkit.bat" supprime.' -Level 'INFO' } }
-    catch { Write-Verbose "Ancien lanceur non supprime : $_" }
+    # Raccourci "MilestoneXTool" avec l'icone : cree dans le dossier de l'outil, et remis a
+    # jour (dossier renomme apres une mise a jour, outil deplace) ici et sur le Bureau.
+    try {
+        foreach ($lnk in @(Update-ToolkitShortcuts -AppRoot $AppRoot)) { Write-ActivityLog "Raccourci mis a jour : $lnk" -Level 'INFO' }
+    }
+    catch { Write-ActivityLog "Raccourci non mis a jour : $($_.Exception.Message)" -Level 'WARN' }
 
     # UNE seule fenetre : verifications, mise a jour (en fond) puis connexion.
     # Au retour, les modules sont charges et la connexion est etablie.

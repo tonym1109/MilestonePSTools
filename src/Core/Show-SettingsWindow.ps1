@@ -78,6 +78,11 @@ function Show-SettingsWindow {
     $c.LblAboutLicense.Text   = $script:T.AB_License
     $c.BtnAboutLogs.Content   = $script:T.AB_BtnLogs
     $c.BtnGitHub.Content      = $script:T.AB_BtnGitHub
+    $c.BtnDesktopShortcut.Content = $script:T.AB_BtnDesktopShortcut
+    $c.BtnDesktopShortcut.ToolTip = $script:T.AB_DesktopShortcutTip
+    if (-not ((Get-Command Test-ToolkitShortcutSupported -ErrorAction SilentlyContinue) -and (Test-ToolkitShortcutSupported))) {
+        $c.BtnDesktopShortcut.Visibility = 'Collapsed'
+    }
     $c.BtnGitHub.ToolTip      = $script:ToolkitProjectUrl
     $c.BtnAboutUpdate.Content = $script:T.AB_BtnUpdateCheck
     $c.BtnAboutNotes.Content  = $script:T.HM_UpdateNotes
@@ -259,6 +264,18 @@ function Show-SettingsWindow {
     $c.BtnAboutNotes.Add_Click({
         $st = $script:_ST_Update
         if ($st.Found) { & $openSafeLink "$($st.Found.NotesUrl)" }
+    })
+
+    $c.BtnDesktopShortcut.Add_Click({
+        try {
+            $lnk = New-ToolkitDesktopShortcut -AppRoot $AppRoot
+            Write-ActivityLog "Raccourci cree sur le Bureau : $lnk" -Level 'INFO'
+            Show-ToolkitMessage -Text $script:T.AB_DesktopShortcutDone -Title $script:T.ST_Title -Icon Information -Owner $win | Out-Null
+        }
+        catch {
+            Write-ActivityLog "Raccourci du Bureau non cree : $($_.Exception.Message)" -Level 'WARN'
+            Show-ToolkitMessage -Text ($script:T.AB_DesktopShortcutFailed -f $_.Exception.Message) -Title $script:T.ST_Title -Icon Warning -Owner $win | Out-Null
+        }
     })
 
     $c.BtnGitHub.Add_Click({
