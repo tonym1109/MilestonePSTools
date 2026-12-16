@@ -39,7 +39,12 @@ ni d'export exploitable de sa configuration. Milestone XTool comble ce manque :
 1. Télécharger la dernière version : page [**Releases**](https://github.com/tonym1109/MilestoneXTool/releases/latest),
    fichier **`MilestoneXTool-<version>.zip`**
 2. Décompresser l'archive : on obtient un dossier **`MilestoneXTool-<version>`**
-3. Double-cliquer sur **`Demarrer Milestone XTool.bat`**
+3. Double-cliquer sur **`MilestoneXTool.bat`**
+
+Au premier démarrage, l'outil crée dans son dossier un raccourci **`MilestoneXTool`** avec son
+icône : c'est lui qu'on utilise ensuite. Un raccourci sur le Bureau se crée depuis
+⚙ Paramètres → À propos → **Raccourci sur le Bureau**. Les deux sont remis à jour tout seuls
+après une mise à jour (le dossier change de nom avec la version).
 
 Une **seule fenêtre** de démarrage : elle charge les modules inclus dans l'outil, cherche une
 mise à jour en arrière-plan, puis affiche le formulaire de connexion (serveur, compte Windows
@@ -193,7 +198,8 @@ La vérification peut être désactivée dans ⚙ Paramètres (« Vérifier les 
 
 ```
 MilestoneXTool-<version>/
-├── Demarrer Milestone XTool.bat     # Point d'entrée (double-clic)
+├── MilestoneXTool.bat               # Point d'entrée (double-clic)
+├── MilestoneXTool.lnk               # Raccourci avec l'icône (créé au démarrage)
 ├── tools/                           # Mainteneur (branche DEV) : version embarquée, publication
 ├── UserData/                        # Réglages et préréglages de l'utilisateur (auto)
 ├── Dependencies/packages/           # Modules embarqués (paquets + manifest.json)

@@ -256,27 +256,7 @@ function Get-UpdateExpectedHash {
 }
 
 # Lanceur de l'outil (a la racine du dossier)
-$script:ToolkitLauncherNames = @('Demarrer Milestone XTool.bat')
-# Ancien lanceur relais (5.7.1 et 5.7.2), supprime au demarrage par Remove-LegacyLauncher
-$script:ToolkitLegacyLauncher = 'Demarrer Milestone Toolkit.bat'
-
-function Remove-LegacyLauncher {
-    <#
-    .SYNOPSIS
-        Supprime l'ancien lanceur relais livre par les versions 5.7.1 et 5.7.2 (la mise a
-        jour ne supprime jamais de fichier). Uniquement s'il s'agit bien de ce relais :
-        petit fichier qui appelle le nouveau lanceur. Retourne $true s'il a ete supprime.
-    #>
-    param([Parameter(Mandatory)] [string]$AppRoot)
-    $p = Join-Path $AppRoot $script:ToolkitLegacyLauncher
-    if (-not (Test-Path -LiteralPath $p -PathType Leaf)) { return $false }
-    $item = Get-Item -LiteralPath $p
-    if ($item.Length -gt 2KB) { return $false }
-    $text = Get-Content -LiteralPath $p -Raw -ErrorAction SilentlyContinue
-    if ("$text" -notmatch 'call "%~dp0Demarrer Milestone XTool\.bat"') { return $false }
-    try { Remove-Item -LiteralPath $p -Force -ErrorAction Stop; return $true }
-    catch { return $false }
-}
+$script:ToolkitLauncherNames = @('MilestoneXTool.bat')
 
 function Get-ToolkitLauncherPath {
     # Lanceur a relancer apres une mise a jour : le plus recent present
@@ -298,8 +278,9 @@ function Test-UpdateArchiveLayout {
     param([Parameter(Mandatory)] [string]$Root)
     $expected = @('src/App.ps1', 'src/Version.ps1', 'src/Bootstrap.ps1', 'src/Core/Updater.ps1')
     $missing = @($expected | Where-Object { -not (Test-Path -LiteralPath (Join-Path $Root $_) -PathType Leaf) })
-    # Lanceur : nouveau nom (5.7.1+) ou ancien
-    $launchers = @($script:ToolkitLauncherNames | Where-Object { Test-Path -LiteralPath (Join-Path $Root $_) -PathType Leaf })
+    # Lanceur : n'importe quel .bat a la racine. Volontairement souple : si le lanceur
+    # change encore de nom, cette version saura quand meme installer la suivante.
+    $launchers = @(Get-ChildItem -LiteralPath $Root -Filter '*.bat' -File -ErrorAction SilentlyContinue)
     if ($launchers.Count -eq 0) { $missing += $script:ToolkitLauncherNames[0] }
     return $missing
 }

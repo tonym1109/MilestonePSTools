@@ -1127,3 +1127,7 @@ $script:T['SC_ReasonNotKept'] = 'La caméra n''a pas gardé la valeur (valeur ac
 $script:T['SC_Yes'] = 'Oui'
 $script:T['SC_No'] = 'Non'
 $script:T['CV_CopyValue'] = 'Copier : {0}'
+$script:T['AB_BtnDesktopShortcut'] = 'Raccourci sur le Bureau'
+$script:T['AB_DesktopShortcutTip'] = "Crée un raccourci « MilestoneXTool » avec l'icône de l'outil sur le Bureau. Il est remis à jour automatiquement après chaque mise à jour."
+$script:T['AB_DesktopShortcutDone'] = "Le raccourci « MilestoneXTool » a été créé sur le Bureau."
+$script:T['AB_DesktopShortcutFailed'] = "Le raccourci n'a pas pu être créé : {0}"

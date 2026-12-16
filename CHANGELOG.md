@@ -1,5 +1,16 @@
 ﻿# Release Notes
 
+## v5.8.0
+> L'outil a maintenant **son icône**, et un lanceur au nom simple : **`MilestoneXTool.bat`**.
+
+- **Icône** : un objectif de caméra et un voyant orange « caméra active », sur le bleu de l'outil. Elle apparaît dans le coin des fenêtres, dans la barre des tâches (à la place de l'icône PowerShell) et sur l'écran de démarrage.
+- **Raccourci `MilestoneXTool`** avec l'icône, créé automatiquement dans le dossier de l'outil au démarrage. Un `.bat` ne peut pas avoir d'icône (limite de Windows) : c'est le raccourci qui la porte.
+- **Raccourci sur le Bureau** à la demande : ⚙ Paramètres → À propos → « Raccourci sur le Bureau ».
+- Les raccourcis se **réparent tout seuls** : après une mise à jour, le dossier change de nom avec la version, et l'outil remet le raccourci à jour au démarrage suivant. Un raccourci du Bureau qui vise une autre installation toujours présente n'est jamais modifié.
+- **Lanceur renommé** : `MilestoneXTool.bat` (au lieu de `Demarrer Milestone XTool.bat`).
+- La vérification d'une archive de mise à jour accepte désormais n'importe quel lanceur `.bat` : un futur renommage n'empêchera plus la mise à jour automatique.
+- ⚠️ **Installation à faire à la main** depuis une 5.7.x : télécharger `MilestoneXTool-5.8.0.zip`, le décompresser, recopier le dossier `UserData` (paramètres et préréglages). La mise à jour automatique d'une 5.7.x refusera cette version, à cause du nouveau nom du lanceur.
+
 ## v5.7.3
 > Nettoyage après le renommage : plus de « Milestone Toolkit » dans les noms internes de l'outil.
 

@@ -167,7 +167,7 @@ Describe 'Get-ToolkitUpdatePackage' {
             [System.IO.Compression.ZipFile]::CreateFromDirectory($dir, $zip)
             return $zip
         }
-        $full = @('src/App.ps1', 'src/Version.ps1', 'src/Bootstrap.ps1', 'src/Core/Updater.ps1', 'Demarrer Milestone XTool.bat')
+        $full = @('src/App.ps1', 'src/Version.ps1', 'src/Bootstrap.ps1', 'src/Core/Updater.ps1', 'MilestoneXTool.bat')
         $script:zipSource = & $build $full
         Mock Save-TrustedUpdateArchive { Copy-Item -LiteralPath $script:zipSource -Destination $OutFile }
         $hash = (Get-FileHash $script:zipSource -Algorithm SHA256).Hash.ToLowerInvariant()

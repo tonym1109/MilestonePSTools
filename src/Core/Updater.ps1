@@ -278,11 +278,18 @@ if ($MyInvocation.InvocationName -ne '.') {
     if ($result -eq 'Updated' -and -not $stillRunning) {
         # 5.7.1 : le dossier "MilestoneXTool-<version>" suit la version installee
         $newRoot = Rename-VersionedFolder -Target $Target -OldVersion $oldVersion -NewVersion (Get-UpdaterVersion -Root $Target)
-        # Lanceur : le plus recent present dans le dossier (final)
-        foreach ($n in @('Demarrer Milestone XTool.bat', (Split-Path -Leaf $Launcher))) {
+        # Lanceur : le nom actuel, sinon le nom d'avant, sinon le premier .bat du dossier
+        # (au cas ou le lanceur serait renomme dans une version future)
+        $found = $null
+        foreach ($n in @('MilestoneXTool.bat', (Split-Path -Leaf $Launcher))) {
             $p = Join-Path $newRoot $n
-            if (Test-Path -LiteralPath $p -PathType Leaf) { $Launcher = $p; break }
+            if (Test-Path -LiteralPath $p -PathType Leaf) { $found = $p; break }
         }
+        if (-not $found) {
+            $found = Get-ChildItem -LiteralPath $newRoot -Filter '*.bat' -File -ErrorAction SilentlyContinue |
+                Select-Object -First 1 -ExpandProperty FullName
+        }
+        if ($found) { $Launcher = $found }
     }
     if (-not $stillRunning -and (Test-Path -LiteralPath $Launcher)) {
         Start-Process -FilePath $Launcher -WorkingDirectory (Split-Path -Parent $Launcher)

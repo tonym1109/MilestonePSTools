@@ -4,7 +4,7 @@
 # (tests/, docs/, tools/, les autres workflows, ce fichier...).
 # Utilise par tools/Publish-ToMain.sh.
 
-Demarrer Milestone XTool.bat
+MilestoneXTool.bat
 src/
 Dependencies/packages/
 Logs/.gitkeep

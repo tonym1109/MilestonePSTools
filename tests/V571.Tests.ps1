@@ -47,33 +47,7 @@ Describe 'Fichier joint a la release' {
     }
 }
 
-Describe 'Lanceur' {
-    It 'archive valide seulement avec le lanceur' {
-        $base = @('src/App.ps1', 'src/Version.ps1', 'src/Bootstrap.ps1', 'src/Core/Updater.ps1')
-        $root = Join-Path $TestDrive ([guid]::NewGuid())
-        foreach ($f in $base + 'Demarrer Milestone XTool.bat') { New-Item -ItemType File -Path (Join-Path $root $f) -Force | Out-Null }
-        @(Test-UpdateArchiveLayout -Root $root).Count | Should -Be 0
-        Remove-Item (Join-Path $root 'Demarrer Milestone XTool.bat')
-        Test-UpdateArchiveLayout -Root $root | Should -Contain 'Demarrer Milestone XTool.bat'
-    }
-    It 'le depot livre un seul lanceur' {
-        Test-Path (Join-Path $script:RootPath 'Demarrer Milestone XTool.bat') | Should -BeTrue
-        Test-Path (Join-Path $script:RootPath 'Demarrer Milestone Toolkit.bat') | Should -BeFalse
-        $list = Get-Content (Join-Path $script:RootPath 'release-files.txt')
-        $list | Should -Contain 'Demarrer Milestone XTool.bat'
-        $list | Should -Not -Contain 'Demarrer Milestone Toolkit.bat'
-    }
-    It 'supprime l ancien relais (5.7.1-5.7.2), jamais un autre fichier du meme nom' {
-        $root = Join-Path $TestDrive ([guid]::NewGuid()); New-Item -ItemType Directory $root | Out-Null
-        $old = Join-Path $root 'Demarrer Milestone Toolkit.bat'
-        Set-Content $old "@echo off`r`ncall `"%~dp0Demarrer Milestone XTool.bat`" %*"
-        Remove-LegacyLauncher -AppRoot $root | Should -BeTrue
-        Test-Path $old | Should -BeFalse
-        Set-Content $old "@echo off`r`necho lanceur personnel"
-        Remove-LegacyLauncher -AppRoot $root | Should -BeFalse
-        Test-Path $old | Should -BeTrue
-    }
-}
+# Tests du lanceur : voir V580.Tests.ps1 (lanceur renomme MilestoneXTool.bat en 5.8.0)
 
 Describe 'Dossier renomme apres une mise a jour' {
     It 'suit la version seulement si le nom finit par la version installee' {
